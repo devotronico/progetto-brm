@@ -1,6 +1,6 @@
 # progetto-brm
 
-Monorepo pnpm + Turborepo di **Miccia Corta**, gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo che gira nel browser.
+Monorepo pnpm + Turborepo di **Miccia Corta**, gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo che gira nel browser, e della sua landing page.
 
 ## Avvio
 
@@ -8,8 +8,10 @@ Servono Node.js 24 o superiore e pnpm; la versione del monorepo (campo `packageM
 
 ```bash
 pnpm install          # dipendenze e hook git
+pnpm dev              # gioco e landing page insieme
 pnpm dev:brm-game     # gioco in sviluppo su http://localhost:3040
-pnpm build            # build di produzione in apps/brm-game/dist/
+pnpm dev:brm-web      # landing page in sviluppo su http://localhost:3041
+pnpm build            # build di produzione in apps/brm-game/dist/ e apps/brm-web/dist/
 pnpm check-types      # type check
 pnpm test             # test
 pnpm lint             # lint
@@ -19,12 +21,13 @@ L'elenco completo dei comandi è in [`AGENTS.md`](./AGENTS.md), sezione «Build 
 
 ## Struttura
 
-| Percorso                     | Contenuto                                                       |
-| ---------------------------- | --------------------------------------------------------------- |
-| `apps/brm-game`              | Il gioco: Vite, TypeScript, three.js, Web Audio                 |
-| `packages/eslint-config`     | Configurazioni ESLint condivise (`@repo/eslint-config`)         |
-| `packages/typescript-config` | Preset TypeScript condivisi (`@repo/typescript-config`)         |
-| `scripts/clean.mjs`          | Pulizia del monorepo (`pnpm clean`, `clean:dry`, `clean:build`) |
+| Percorso                     | Contenuto                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `apps/brm-game`              | Il gioco: Vite, TypeScript, three.js, Web Audio                               |
+| `apps/brm-web`               | La landing page del gioco, con un campo di prova giocabile: Vite e TypeScript |
+| `packages/eslint-config`     | Configurazioni ESLint condivise (`@repo/eslint-config`)                       |
+| `packages/typescript-config` | Preset TypeScript condivisi (`@repo/typescript-config`)                       |
+| `scripts/clean.mjs`          | Pulizia del monorepo (`pnpm clean`, `clean:dry`, `clean:build`)               |
 
 Come si gioca: [`apps/brm-game/README.md`](./apps/brm-game/README.md).
 
@@ -38,5 +41,6 @@ Come si gioca: [`apps/brm-game/README.md`](./apps/brm-game/README.md).
 | [`SDD.md`](./SDD.md)                             | Com'è progettato?                 |
 | [`TSD.md`](./TSD.md)                             | Con quali specifiche è costruito? |
 | [`apps/brm-game/PRD.md`](./apps/brm-game/PRD.md) | Com'è fatta l'app del gioco?      |
+| [`apps/brm-web/PRD.md`](./apps/brm-web/PRD.md)   | Com'è fatta la landing page?      |
 
 Le regole per chi lavora sul repository, persone e agenti AI, sono in [`AGENTS.md`](./AGENTS.md).

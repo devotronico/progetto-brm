@@ -1,13 +1,13 @@
 # PRD — `brm-game`
 
-> **Documentazione di progetto** — [BRD](../../BRD.md) (perché) · [MRD](../../MRD.md) (per chi) · [PRD](../../PRD.md) (cosa) · [SDD](../../SDD.md) (come) · [TSD](../../TSD.md) (con quali specifiche) · **PRD di `brm-game`** (dettaglio dell'app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](../../AGENTS.md).
+> **Documentazione di progetto** — [BRD](../../BRD.md) (perché) · [MRD](../../MRD.md) (per chi) · [PRD](../../PRD.md) (cosa) · [SDD](../../SDD.md) (come) · [TSD](../../TSD.md) (con quali specifiche) · **PRD di `brm-game`** e [PRD di `brm-web`](../brm-web/PRD.md) (dettaglio delle app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](../../AGENTS.md).
 
-| Campo                | Valore                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| Progetto             | `progetto-brm` — monorepo con l'app `brm-game` («Miccia Corta»)                      |
-| Oggetto              | Design system, schermate, comandi, audio, testi e configurazione dell'app `brm-game` |
-| Ultimo aggiornamento | 2026-12-14                                                                           |
-| Stato                | Prima stesura, ricavata dal codice                                                   |
+| Campo                | Valore                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
+| Oggetto              | Design system, schermate, comandi, audio, testi e configurazione dell'app `brm-game`           |
+| Ultimo aggiornamento | 2026-12-14                                                                                     |
+| Stato                | Prima stesura, ricavata dal codice                                                             |
 
 I percorsi sono relativi a `apps/brm-game/`. Funzioni, contenuti e backlog del prodotto sono nel [PRD](../../PRD.md); qui non si ripetono.
 
@@ -167,7 +167,7 @@ Tutto il suono è sintetizzato al momento con Web Audio: non ci sono file audio 
 
 I valori completi sono nel [TSD](../../TSD.md) §12.10 (Vite e Vitest) e §8.2 (`tsconfig.json`).
 
-- **Vite.** `base: './'`, così la build funziona anche da una sottocartella; target `es2022`; soglia di avviso sulla dimensione dei file alzata, perché three.js sta nel bundle unico ([TSD](../../TSD.md) §18.2, PN-04).
+- **Vite.** `base: './'`, così la build funziona anche da una sottocartella; target `es2022`; soglia di avviso sulla dimensione dei file alzata, perché three.js sta nel bundle unico ([TSD](../../TSD.md) §19.2, PN-04).
 - **Porta.** `dev` e `preview` usano la porta 3040 con `--strictPort`: se è occupata il comando fallisce invece di cambiare porta (`package.json`).
 - **TypeScript.** `tsconfig.json` estende il preset `@repo/typescript-config/vite.json`.
 - **ESLint.** Usa il preset `@repo/eslint-config/vite`; la regola `turbo/no-undeclared-env-vars` è spenta per `dev/**` e `scripts/**`, script lanciati a mano con Node e non come task di Turbo ([TSD](../../TSD.md) §9.1).
@@ -175,11 +175,11 @@ I valori completi sono nel [TSD](../../TSD.md) §12.10 (Vite e Vitest) e §8.2 (
 
 ## 9. Decisioni
 
-Le decisioni prese il 2026-12-14 sull'app (nome del workspace, porta, preset, strumenti) sono nel [SDD](../../SDD.md) §6.1; quelle di prodotto nel [PRD](../../PRD.md) §13.
+Le decisioni prese il 2026-12-14 sull'app (nome del workspace, porta, preset, strumenti) sono nel [SDD](../../SDD.md) §7.1; quelle di prodotto nel [PRD](../../PRD.md) §13.
 
 ## 10. Limiti noti
 
-Limiti dei browser e dell'hardware, non difetti del codice. Le fonti sono `README.md` e `src/input/`. I problemi del codice e della configurazione sono nel [TSD](../../TSD.md) §18.
+Limiti dei browser e dell'hardware, non difetti del codice. Le fonti sono `README.md` e `src/input/`. I problemi del codice e della configurazione sono nel [TSD](../../TSD.md) §19.
 
 | Limite                       | Effetto                                                                                                                                                              | Cosa fare                                                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |

@@ -1,13 +1,13 @@
 # TSD — Technical Specification Document
 
-> **Documentazione di progetto** — [BRD](./BRD.md) (perché) · [MRD](./MRD.md) (per chi) · [PRD](./PRD.md) (cosa) · [SDD](./SDD.md) (come) · **TSD** (con quali specifiche) · [PRD di `brm-game`](./apps/brm-game/PRD.md) (dettaglio dell'app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](./AGENTS.md).
+> **Documentazione di progetto** — [BRD](./BRD.md) (perché) · [MRD](./MRD.md) (per chi) · [PRD](./PRD.md) (cosa) · [SDD](./SDD.md) (come) · **TSD** (con quali specifiche) · [PRD di `brm-game`](./apps/brm-game/PRD.md) e [PRD di `brm-web`](./apps/brm-web/PRD.md) (dettaglio delle app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](./AGENTS.md).
 
-| Campo                | Valore                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| Progetto             | `progetto-brm` — monorepo con l'app `brm-game` («Miccia Corta»)                     |
-| Oggetto              | Versioni, configurazioni, comandi, specifiche di dettaglio, problemi noti           |
-| Ultimo aggiornamento | 2026-12-14                                                                          |
-| Stato                | Prima stesura, ricavata dal repository dopo la migrazione a monorepo del 2026-12-14 |
+| Campo                | Valore                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page)                                       |
+| Oggetto              | Versioni, configurazioni, comandi, specifiche di dettaglio, problemi noti                                                            |
+| Ultimo aggiornamento | 2026-12-14                                                                                                                           |
+| Stato                | Prima stesura, ricavata dal repository dopo la migrazione a monorepo del 2026-12-14; lo stesso giorno aggiunta l'app `brm-web` (§13) |
 
 ## 1. Scopo
 
@@ -15,48 +15,51 @@ Questo documento raccoglie i dati tecnici puntuali del progetto: con quali strum
 
 Il perché delle scelte è nel [SDD](./SDD.md). Le regole operative per gli agenti AI (branch, type check e test, gestione delle dipendenze, aggiornamento dei documenti) sono in [`AGENTS.md`](./AGENTS.md) e qui sono solo richiamate. Le regole del gioco descritte a parole sono nel [PRD](./PRD.md) §4: qui ci sono i loro numeri (§12.6).
 
-Salvo indicazione diversa, i percorsi sono relativi alla root del repository; nel §12 sono relativi a `apps/brm-game/`.
+Salvo indicazione diversa, i percorsi sono relativi alla root del repository; nel §12 sono relativi a `apps/brm-game/`, nel §13 ad `apps/brm-web/`.
 
 ## 2. Stack e versioni
 
 Le versioni dichiarate con un intervallo sono riportate come major.minor. La versione esatta installata è in `pnpm-lock.yaml` e si legge con `pnpm list -r --depth 0`.
 
-| Tecnologia                                                                            | Versione               | Dove è dichiarata                                                      |
-| ------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------- |
-| Node.js                                                                               | `>=24.x`               | `engines` di ogni `package.json` tranne `@repo/typescript-config`      |
-| pnpm                                                                                  | 12.29.0                | `packageManager`, root                                                 |
-| Turborepo                                                                             | 2.11                   | root                                                                   |
-| Vite (bundler Rolldown)                                                               | 8.4                    | `apps/brm-game`                                                        |
-| Vitest                                                                                | 5.1                    | `apps/brm-game`                                                        |
-| three.js, `@types/three`                                                              | 0.187, 0.187           | `apps/brm-game`                                                        |
-| TypeScript, compilatore `tsc`                                                         | 7.0                    | catalog, voce `@typescript/native`; dichiarata solo da `apps/brm-game` |
-| TypeScript, API JavaScript                                                            | 6.0                    | catalog, voce `typescript`; root e `packages/eslint-config`            |
-| ESLint                                                                                | 10.16                  | catalog; `apps/brm-game` e `packages/eslint-config`                    |
-| typescript-eslint, `@eslint/js`                                                       | 8.75, 10.0             | `packages/eslint-config`                                               |
-| `eslint-config-prettier`, `eslint-plugin-only-warn`, `eslint-plugin-turbo`, `globals` | 10.2, 1.2, 2.11, 17.15 | `packages/eslint-config`                                               |
-| Prettier                                                                              | 3.10                   | root                                                                   |
-| Husky, lint-staged, commitlint, validate-branch-name                                  | 9.1, 17.7, 21.3, 1.3   | root                                                                   |
-| `@fontsource/fredoka`, `@fontsource/titan-one`                                        | 5.3, 5.3               | `apps/brm-game`                                                        |
-| playwright-core                                                                       | 1.66                   | `apps/brm-game`                                                        |
+| Tecnologia                                                                            | Versione               | Dove è dichiarata                                                    |
+| ------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| Node.js                                                                               | `>=24.x`               | `engines` di ogni `package.json` tranne `@repo/typescript-config`    |
+| pnpm                                                                                  | 12.29.0                | `packageManager`, root                                               |
+| Turborepo                                                                             | 2.11                   | root                                                                 |
+| Vite (bundler Rolldown)                                                               | 8.4                    | catalog; `apps/brm-game` e `apps/brm-web`                            |
+| Vitest                                                                                | 5.1                    | catalog; `apps/brm-game` e `apps/brm-web`                            |
+| three.js, `@types/three`                                                              | 0.187, 0.187           | `apps/brm-game`                                                      |
+| TypeScript, compilatore `tsc`                                                         | 7.0                    | catalog, voce `@typescript/native`; `apps/brm-game` e `apps/brm-web` |
+| TypeScript, API JavaScript                                                            | 6.0                    | catalog, voce `typescript`; root e `packages/eslint-config`          |
+| ESLint                                                                                | 10.16                  | catalog; `apps/brm-game`, `apps/brm-web` e `packages/eslint-config`  |
+| typescript-eslint, `@eslint/js`                                                       | 8.75, 10.0             | `packages/eslint-config`                                             |
+| `eslint-config-prettier`, `eslint-plugin-only-warn`, `eslint-plugin-turbo`, `globals` | 10.2, 1.2, 2.11, 17.15 | `packages/eslint-config`                                             |
+| Prettier                                                                              | 3.10                   | root                                                                 |
+| Husky, lint-staged, commitlint, validate-branch-name                                  | 9.1, 17.7, 21.3, 1.3   | root                                                                 |
+| `@fontsource/fredoka`, `@fontsource/titan-one`                                        | 5.3, 5.3               | catalog; `apps/brm-game` e `apps/brm-web`                            |
+| playwright-core                                                                       | 1.66                   | `apps/brm-game`                                                      |
 
-Web Audio, WebGL 2 e la Gamepad API sono API del browser: nessuna dipendenza.
+Web Audio, WebGL 2 e la Gamepad API sono API del browser: nessuna dipendenza. La landing page `brm-web` non usa three.js, Web Audio né un framework di interfaccia: oltre ai font ha solo dipendenze di sviluppo, e usa API del browser come Canvas 2D, Web Animations, `IntersectionObserver` e `ResizeObserver` (§13.5).
 
 ## 3. Ambiente e avvio
 
-Requisiti: Node.js 24 o successivo e pnpm 12.29.0. pnpm scarica da solo la versione fissata in `packageManager`. Per `apps/brm-game/scripts/shot.mjs` e i flussi in `apps/brm-game/dev/` serve anche Chrome o Edge installato (§12.11).
+Requisiti: Node.js 24 o successivo e pnpm 12.29.0. pnpm scarica da solo la versione fissata in `packageManager`. Per `apps/brm-game/scripts/shot.mjs`, i flussi in `apps/brm-game/dev/` e gli screenshot della landing page (`pnpm --filter brm-web screens`) serve anche Chrome o Edge installato (§12.11, §13.8).
 
 ```bash
 pnpm install              # dipendenze e hook git
+pnpm dev                  # le due app insieme: gioco sulla 3040, landing page sulla 3041
 pnpm dev:brm-game         # http://localhost:3040
-pnpm build                # type check e build di produzione (apps/brm-game/dist)
+pnpm dev:brm-web          # http://localhost:3041
+pnpm build                # type check e build di produzione (apps/brm-game/dist, apps/brm-web/dist)
 pnpm preview:brm-game     # build, poi vite preview su http://localhost:3040
+pnpm preview:brm-web      # build, poi vite preview su http://localhost:3041
 pnpm check-types          # type check di tutti i workspace
 pnpm test                 # test Vitest
 pnpm lint                 # lint di tutti i workspace
 pnpm format               # Prettier su tutto il repository
 ```
 
-`dev` e `preview` usano la porta 3040 con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. Dopo un `pnpm clean` completo serve `pnpm install`. Il gioco non genera file di tipi: il type check non dipende da una build precedente.
+`dev` e `preview` usano la porta 3040 nel gioco e la 3041 nella landing page, sempre con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. I pulsanti «Gioca nel browser» della landing page puntano a `VITE_GAME_URL`, di default `http://localhost:3040/`, cioè il dev server del gioco (§11). Dopo un `pnpm clean` completo serve `pnpm install`. Le app non generano file di tipi: il type check non dipende da una build precedente.
 
 ## 4. File di configurazione a root
 
@@ -74,21 +77,22 @@ La struttura delle cartelle è nel [SDD](./SDD.md) §3.
 | `.gitignore`                                                         | `node_modules`, `dist`, `.shots`, `.turbo`, `coverage`, `.vercel`, `.mcp.json`, file `.env` locali, `*.tsbuildinfo` |
 | `.prettierrc.json`, `.prettierignore`                                | `singleQuote: true`, `printWidth: 120`; cartelle escluse (§9.2)                                                     |
 | `.commitlintrc.json`                                                 | Conventional Commits, intestazione di 145 caratteri al massimo                                                      |
-| `lint-staged.config.js`                                              | Task di pre-commit per i file fuori da `apps/brm-game` (§10.2)                                                      |
+| `lint-staged.config.js`                                              | Task di pre-commit per i file fuori da `apps/brm-game` e `apps/brm-web` (§10.2)                                     |
 | `.husky/`                                                            | Hook `pre-commit`, `commit-msg`, `pre-push`; `install.mjs`                                                          |
-| `scripts/clean.mjs`                                                  | Script di pulizia (§14)                                                                                             |
-| `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`, `.agents/`, `.claude/` | Regole e strumenti per agenti AI (§15)                                                                              |
-| `.vscode/settings.json`, `.vscode/sessions.json`                     | Impostazioni dell'editor e sessioni di terminale (§15)                                                              |
+| `scripts/clean.mjs`                                                  | Script di pulizia (§15)                                                                                             |
+| `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`, `.agents/`, `.claude/` | Regole e strumenti per agenti AI (§16)                                                                              |
+| `.vscode/settings.json`, `.vscode/sessions.json`                     | Impostazioni dell'editor e sessioni di terminale (§16)                                                              |
 
 Non esistono `eslint.config.js` di root né file `.env`.
 
 ## 5. Workspace e script
 
-| Workspace                 | Percorso                     | Versione | Tipo                  | Script                                                                         |
-| ------------------------- | ---------------------------- | -------- | --------------------- | ------------------------------------------------------------------------------ |
-| `brm-game`                | `apps/brm-game`              | 0.1.0    | App Vite, client-only | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `shot` |
-| `@repo/eslint-config`     | `packages/eslint-config`     | 0.0.1    | Configurazione        | —                                                                              |
-| `@repo/typescript-config` | `packages/typescript-config` | 0.0.1    | Configurazione        | —                                                                              |
+| Workspace                 | Percorso                     | Versione | Tipo                                  | Script                                                                            |
+| ------------------------- | ---------------------------- | -------- | ------------------------------------- | --------------------------------------------------------------------------------- |
+| `brm-game`                | `apps/brm-game`              | 0.1.0    | App Vite, client-only                 | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `shot`    |
+| `brm-web`                 | `apps/brm-web`               | 0.1.0    | App Vite, client-only, pagina statica | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `screens` |
+| `@repo/eslint-config`     | `packages/eslint-config`     | 0.0.1    | Configurazione                        | —                                                                                 |
+| `@repo/typescript-config` | `packages/typescript-config` | 0.0.1    | Configurazione                        | —                                                                                 |
 
 Tutti i workspace sono privati. I pacchetti interni si dichiarano con `"workspace:*"`.
 
@@ -105,27 +109,43 @@ Script di `apps/brm-game/package.json`:
 | `test:watch`  | `vitest`                                |
 | `shot`        | `node scripts/shot.mjs` (§12.11)        |
 
+Script di `apps/brm-web/package.json`:
+
+| Script        | Comando                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `dev`         | `vite --port 3041 --strictPort`                                                                                        |
+| `build`       | `tsc --noEmit && vite build`                                                                                           |
+| `preview`     | `vite preview --port 3041 --strictPort`                                                                                |
+| `lint`        | `eslint`                                                                                                               |
+| `check-types` | `tsc --noEmit`                                                                                                         |
+| `test`        | `vitest run`                                                                                                           |
+| `test:watch`  | `vitest`                                                                                                               |
+| `screens`     | `pnpm --filter brm-game shot --url "dev/render-sandbox.html?paused=1" --script ../brm-web/scripts/screens.mjs` (§13.8) |
+
 Script di root:
 
-| Comando                 | Esegue                                | Note                                         |
-| ----------------------- | ------------------------------------- | -------------------------------------------- |
-| `pnpm dev`              | `turbo dev`                           | Tutte le app: oggi solo `brm-game`           |
-| `pnpm dev:brm-game`     | `turbo run dev --filter=brm-game`     | Porta 3040                                   |
-| `pnpm build`            | `turbo run build`                     |                                              |
-| `pnpm build:brm-game`   | `turbo run build --filter=brm-game`   |                                              |
-| `pnpm preview:brm-game` | `turbo run preview --filter=brm-game` | Esegue prima `build` (§6)                    |
-| `pnpm graph`            | `turbo run build --graph`             | Grafo dei task                               |
-| `pnpm test`             | `turbo run test`                      |                                              |
-| `pnpm lint`             | `turbo lint`                          |                                              |
-| `pnpm check-types`      | `turbo run check-types`               |                                              |
-| `pnpm format`           | `prettier --write .`                  | Tutto il repository, salvo `.prettierignore` |
-| `pnpm format:check`     | `prettier --check .`                  | Solo controllo                               |
-| `pnpm clean` e varianti | `node scripts/clean.mjs`              | §14                                          |
-| `pnpm prepare`          | `node .husky/install.mjs`             | Lanciato da `pnpm install`                   |
-| `pnpm commitlint`       | `commitlint --edit`                   | Usato dall'hook `commit-msg`                 |
-| `pnpm message`          | `echo 'I love JavaScript'`            | Usato dall'hook `pre-commit`                 |
+| Comando                 | Esegue                                | Note                                                       |
+| ----------------------- | ------------------------------------- | ---------------------------------------------------------- |
+| `pnpm dev`              | `turbo dev`                           | Tutte le app: `brm-game` sulla 3040 e `brm-web` sulla 3041 |
+| `pnpm dev:brm-game`     | `turbo run dev --filter=brm-game`     | Porta 3040                                                 |
+| `pnpm dev:brm-web`      | `turbo run dev --filter=brm-web`      | Porta 3041                                                 |
+| `pnpm build`            | `turbo run build`                     | Tutte le app                                               |
+| `pnpm build:brm-game`   | `turbo run build --filter=brm-game`   |                                                            |
+| `pnpm build:brm-web`    | `turbo run build --filter=brm-web`    |                                                            |
+| `pnpm preview:brm-game` | `turbo run preview --filter=brm-game` | Esegue prima `build` (§6)                                  |
+| `pnpm preview:brm-web`  | `turbo run preview --filter=brm-web`  | Esegue prima `build` (§6)                                  |
+| `pnpm graph`            | `turbo run build --graph`             | Grafo dei task                                             |
+| `pnpm test`             | `turbo run test`                      |                                                            |
+| `pnpm lint`             | `turbo lint`                          |                                                            |
+| `pnpm check-types`      | `turbo run check-types`               |                                                            |
+| `pnpm format`           | `prettier --write .`                  | Tutto il repository, salvo `.prettierignore`               |
+| `pnpm format:check`     | `prettier --check .`                  | Solo controllo                                             |
+| `pnpm clean` e varianti | `node scripts/clean.mjs`              | §15                                                        |
+| `pnpm prepare`          | `node .husky/install.mjs`             | Lanciato da `pnpm install`                                 |
+| `pnpm commitlint`       | `commitlint --edit`                   | Usato dall'hook `commit-msg`                               |
+| `pnpm message`          | `echo 'I love JavaScript'`            | Usato dall'hook `pre-commit`                               |
 
-Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`. `test:watch` e `shot` non hanno uno script di root: si lanciano con `pnpm --filter brm-game <script>`.
+Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`; `pnpm build`, `pnpm test`, `pnpm lint` e `pnpm check-types` coprono entrambe le app. `test:watch`, `shot` e `screens` non hanno uno script di root: si lanciano con `pnpm --filter <app> <script>`.
 
 ## 6. Turborepo
 
@@ -143,18 +163,20 @@ Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`. `test:wat
 | `lint`        | `^lint`        | —               | Sì              | —            | —                                                                  |
 | `check-types` | `^check-types` | —               | Sì              | —            | —                                                                  |
 
-I task `build`, `dev` e `test` aggiungono i file d'ambiente agli input predefiniti (`$TURBO_DEFAULT$`). Nel repository non esiste alcun file `.env`: quelle voci oggi non hanno effetto. `turbo` gestisce in coda ad `AGENTS.md` il blocco `turborepo-agent-rules`; `agentGuidance` non è impostato in `turbo.json`.
+I task `build`, `dev` e `test` aggiungono i file d'ambiente agli input predefiniti (`$TURBO_DEFAULT$`). Nel repository nessuno di quei file esiste (c'è solo `apps/brm-web/.env.example`, §11): quelle voci oggi non hanno effetto.
+
+L'aggiunta di `brm-web` non ha cambiato `turbo.json`: i task sono gli stessi per le due app. `VITE_GAME_URL` (§11) non è dichiarata in `env`, ma entra comunque nella chiave di cache dei task di `brm-web` per la Framework Inference di Turborepo, che per un pacchetto che usa Vite include le variabili `VITE_*` (doc in `node_modules/turbo/docs/crafting-your-repository/using-environment-variables.mdx`, «Framework Inference»). Anche un `apps/brm-web/.env.production` cambia la chiave di cache di `build`, perché è tra i suoi input. `turbo` gestisce in coda ad `AGENTS.md` il blocco `turborepo-agent-rules`; `agentGuidance` non è impostato in `turbo.json`.
 
 ## 7. Dipendenze
 
 Le regole complete sono in [`AGENTS.md`](./AGENTS.md), sezione «Dipendenze esterne condivise (catalog pnpm)». In sintesi:
 
-- ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione nel `catalog:` di `pnpm-workspace.yaml` e si dichiara con `"catalog:"`; oggi le voci sono `@typescript/native`, `eslint`, `typescript`;
+- ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione nel `catalog:` di `pnpm-workspace.yaml` e si dichiara con `"catalog:"`; oggi le voci sono `@fontsource/fredoka`, `@fontsource/titan-one`, `@typescript/native`, `eslint`, `typescript`, `vite`, `vitest`. I due font, Vite e Vitest sono entrati nel catalog il 2026-12-14, quando li ha dichiarati anche `brm-web`; `pnpm why -r vite` mostra una sola versione (8.4.2);
 - `catalogMode: strict`: `pnpm add` con una versione fuori dal range del catalog fallisce con `ERR_PNPM_CATALOG_VERSION_MISMATCH`;
-- le dipendenze di un solo workspace (`turbo`, `three`, `vite`, `vitest`, …) hanno la versione nel loro `package.json`;
-- eccezione: `@typescript/native` è nel catalog ma la dichiara solo `brm-game` (§8.4);
+- le dipendenze di un solo workspace (`turbo` e gli altri strumenti di root; `three`, `@types/three`, `playwright-core` in `brm-game`; …) hanno la versione nel loro `package.json`;
+- `@typescript/native` la dichiarano le due app, mai la root (§8.4);
 - `@types/three` segue la minor di `three`;
-- le dipendenze non sono hoistate a root: i tipi di three.js, Vite e Vitest stanno in `apps/brm-game/node_modules/`.
+- le dipendenze non sono hoistate a root: i tipi di three.js stanno in `apps/brm-game/node_modules/`, quelli di Vite e Vitest nel `node_modules/` di ciascuna app.
 
 ## 8. TypeScript
 
@@ -167,9 +189,9 @@ Le regole complete sono in [`AGENTS.md`](./AGENTS.md), sezione «Dipendenze este
 
 ### 8.2 `tsconfig.json` dei workspace
 
-Solo `apps/brm-game` ha un `tsconfig.json`. Estende `@repo/typescript-config/vite.json`, aggiunge `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride` e include `src`, `tests`, `dev`, `vite.config.ts`.
+Hanno un `tsconfig.json` le due app, `apps/brm-game` e `apps/brm-web`. Entrambi estendono `@repo/typescript-config/vite.json` e aggiungono `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`. Cambia solo `include`: `src`, `tests`, `dev`, `vite.config.ts` in `brm-game`; `src`, `tests`, `vite.config.ts` in `brm-web`, che non ha una cartella `dev/`. `apps/brm-web/scripts/screens.mjs` è JavaScript e resta fuori dal type check.
 
-Opzioni effettive, da `pnpm exec tsc --showConfig` in `apps/brm-game`: `target` es2022, `lib` es2023/dom/dom.iterable, `module` esnext, `moduleResolution` bundler, `types` vite/client, `strict`, `isolatedModules`, `verbatimModuleSyntax`, `skipLibCheck`, `esModuleInterop`, `forceConsistentCasingInFileNames`, `noEmit`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, `preserveConstEnums`; `composite`, `declaration`, `declarationMap`, `inlineSources` false.
+Opzioni effettive, da `pnpm exec tsc --showConfig` in `apps/brm-game`, identiche in `apps/brm-web`: `target` es2022, `lib` es2023/dom/dom.iterable, `module` esnext, `moduleResolution` bundler, `types` vite/client, `strict`, `isolatedModules`, `verbatimModuleSyntax`, `skipLibCheck`, `esModuleInterop`, `forceConsistentCasingInFileNames`, `noEmit`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, `preserveConstEnums`; `composite`, `declaration`, `declarationMap`, `inlineSources` false.
 
 Rispetto al `tsconfig.json` del gioco prima della migrazione le opzioni sono le stesse, più alcune ereditate dai preset che non cambiano il risultato: `forceConsistentCasingInFileNames` ed `esModuleInterop`, che il codice già rispettava, e `composite`, `declaration`, `declarationMap`, `inlineSources` a false.
 
@@ -179,15 +201,15 @@ Nessun alias: `paths` non è definito. Il codice importa con percorsi relativi. 
 
 ### 8.4 TypeScript 7 e 6 affiancati
 
-| Dipendenza           | Risolve a                                               | Fornisce                         | Chi la dichiara                |
-| -------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------ |
-| `@typescript/native` | `npm:typescript@^7.0.2` (installata 7.0.2)              | Il comando `tsc`, TypeScript 7   | `apps/brm-game`                |
-| `typescript`         | `npm:@typescript/typescript6@^6.0.2` (installata 6.0.2) | L'API JavaScript di TypeScript 6 | root, `packages/eslint-config` |
+| Dipendenza           | Risolve a                                               | Fornisce                         | Chi la dichiara                 |
+| -------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------- |
+| `@typescript/native` | `npm:typescript@^7.0.2` (installata 7.0.2)              | Il comando `tsc`, TypeScript 7   | `apps/brm-game`, `apps/brm-web` |
+| `typescript`         | `npm:@typescript/typescript6@^6.0.2` (installata 6.0.2) | L'API JavaScript di TypeScript 6 | root, `packages/eslint-config`  |
 
 - `@typescript/typescript6` è un involucro: il suo `lib/` contiene solo moduli che riesportano `@typescript/old`, cioè `typescript@6.0.3`.
 - `pnpm check-types` e lo script `build` eseguono `tsc --noEmit` con TypeScript 7.
 - typescript-eslint, in `packages/eslint-config`, usa l'API di TypeScript 6.
-- `@typescript/native` non è dichiarata a root: pnpm la userebbe per la peer facoltativa `@typescript/native` di typescript-eslint 8.75, che chiede TypeScript 7.1 o successivo, e segnalerebbe una peer non soddisfatta. Resta nel catalog per le prossime app.
+- `@typescript/native` la dichiarano le app, che eseguono `tsc`, e mai la root: a root pnpm la userebbe per la peer facoltativa `@typescript/native` di typescript-eslint 8.75, che chiede TypeScript 7.1 o successivo, e segnalerebbe una peer non soddisfatta. È nel catalog perché la dichiarano due workspace, `brm-game` e `brm-web`.
 - Vite e Vitest traspilano il TypeScript senza controllare i tipi: per questo lo script `build` esegue prima `tsc --noEmit`. `pnpm test` non controlla i tipi.
 - VS Code: `.vscode/settings.json` punta a `node_modules\typescript\lib`, che non contiene `tsserver.js`; l'editor ripiega sul TypeScript incluso (PN-06).
 
@@ -209,10 +231,11 @@ Chi usa cosa:
 | Workspace                                        | Configurazione                                                                                                                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `brm-game`                                       | `apps/brm-game/eslint.config.mjs`: `@repo/eslint-config/vite`; `turbo/no-undeclared-env-vars` spenta per `dev/**` e `scripts/**`, script lanciati a mano con `node` e non task di Turborepo; esclusi `dist/**`, `.shots/**`, `coverage/**` |
+| `brm-web`                                        | `apps/brm-web/eslint.config.mjs`: `@repo/eslint-config/vite`, senza regole cambiate (`scripts/screens.mjs` non legge variabili d'ambiente); esclusi `dist/**`, `.shots/**`, `coverage/**`                                                  |
 | `@repo/eslint-config`, `@repo/typescript-config` | Nessuna: non hanno script `lint`                                                                                                                                                                                                           |
 | root                                             | Nessun `eslint.config.js` e nessun `eslint` installato                                                                                                                                                                                     |
 
-Esito attuale: 0 errori, 4 avvisi (PN-01).
+Esito attuale: 0 errori; 4 avvisi in `brm-game` (PN-01), nessuno in `brm-web`.
 
 ### 9.2 Prettier ed EditorConfig
 
@@ -237,17 +260,17 @@ Nessun hook esegue i test (PN-05).
 
 ### 10.2 Cosa fa lint-staged, file per file
 
-lint-staged applica a ogni file in stage la configurazione più vicina, e non fonde le configurazioni tra loro. Nel repository ce ne sono due.
+lint-staged applica a ogni file in stage la configurazione più vicina, e non fonde le configurazioni tra loro. Nel repository ce ne sono tre: quella di root e quelle delle due app, identiche.
 
-| File in stage                                                                               | Configurazione usata                   | Task                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dentro `apps/brm-game/`                                                                     | `apps/brm-game/lint-staged.config.mjs` | `.ts` e `.tsx` ovunque (`**/*.ts?(x)`): `pnpm tsc -p tsconfig.json --noEmit`, una volta per commit. `.js`, `.mjs`, `.jsx`, `.ts`, `.tsx` nelle sottocartelle (`*/**/…`): `prettier --write`, `eslint --fix`, `eslint`. `.json`, `.css`, `.md`, `.yaml`, `.html` nelle sottocartelle: `prettier --write` |
-| Tutti gli altri: root, `packages/eslint-config/`, `packages/typescript-config/`, `scripts/` | `lint-staged.config.js` di root        | `.js`, `.mjs`, `.cjs`, `.ts` e `.json`: `prettier --write`. Nessun ESLint: a root non è installato                                                                                                                                                                                                      |
+| File in stage                                                                               | Configurazione usata              | Task                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dentro `apps/brm-game/` o `apps/brm-web/`                                                   | `lint-staged.config.mjs` dell'app | `.ts` e `.tsx` ovunque (`**/*.ts?(x)`): `pnpm tsc -p tsconfig.json --noEmit`, una volta per commit. `.js`, `.mjs`, `.jsx`, `.ts`, `.tsx` nelle sottocartelle (`*/**/…`): `prettier --write`, `eslint --fix`, `eslint`. `.json`, `.css`, `.md`, `.yaml`, `.html` nelle sottocartelle: `prettier --write` |
+| Tutti gli altri: root, `packages/eslint-config/`, `packages/typescript-config/`, `scripts/` | `lint-staged.config.js` di root   | `.js`, `.mjs`, `.cjs`, `.ts` e `.json`: `prettier --write`. Nessun ESLint: a root non è installato                                                                                                                                                                                                      |
 
 Conseguenze pratiche:
 
-- un commit che tocca un `.ts` dell'app esegue il type check dell'intera app, oltre a Prettier ed ESLint sui file toccati nelle sottocartelle;
-- i pattern che iniziano con `*/**` non trovano i file nella cartella principale dell'app: `apps/brm-game/index.html`, `package.json`, `README.md`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs` non attivano task; lì solo i `.ts` (per esempio `vite.config.ts`) attivano il type check, senza Prettier né ESLint;
+- un commit che tocca un `.ts` di un'app esegue il type check dell'intera app, oltre a Prettier ed ESLint sui file toccati nelle sottocartelle;
+- i pattern che iniziano con `*/**` non trovano i file nella cartella principale di un'app: in `apps/brm-game` `index.html`, `package.json`, `tsconfig.json`, `README.md`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs`, in `apps/brm-web` `index.html`, `package.json`, `tsconfig.json`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs` non attivano task (PN-08); lì solo i `.ts` (per esempio `vite.config.ts`) attivano il type check, senza Prettier né ESLint;
 - i file Markdown e YAML di root, questi documenti compresi, non vengono formattati al commit: si usa `pnpm format`, e `pnpm format:check` per controllare.
 
 ### 10.3 Messaggi di commit
@@ -272,20 +295,29 @@ Branch esistenti: `main` e `chore/ai/create-monorepo`. Nessun remote configurato
 
 ## 11. Variabili d'ambiente
 
-| Variabile                                                                                 | Origine                           | Uso                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VERCEL_ENV`                                                                              | Ambiente di Vercel                | Entra nella chiave di cache dei task `build`, `dev`, `test`; letta da `.husky/install.mjs`                                                                |
-| `CI`                                                                                      | Ambiente di integrazione continua | Letta da `.husky/install.mjs`                                                                                                                             |
-| `npm_execpath`                                                                            | Impostata da pnpm                 | Letta da `scripts/clean.mjs` per richiamare pnpm                                                                                                          |
-| `VITE_BOT_TOURNAMENT`                                                                     | Impostata a mano                  | Letta da `apps/brm-game/tests/bot/tournament.test.ts` tramite `import.meta.env`: se presente esegue il torneo tra CPU, altrimenti il test è saltato (§16) |
-| `VITE_BOT_ROUNDS`, `VITE_BOT_ROWS`, `VITE_BOT_DIAGNOSE`, `VITE_BOT_DUMP`, `VITE_BOT_TUNE` | Impostate a mano                  | Opzioni del torneo tra CPU, lette dallo stesso file (`apps/brm-game/tests/bot/tournament.test.ts:7-11`, `:20-33`)                                         |
-| `ARENA`                                                                                   | Impostata a mano                  | `apps/brm-game/dev/app-flows/real-match.mjs`                                                                                                              |
-| `ARENAS`                                                                                  | Impostata a mano                  | `apps/brm-game/dev/render-flows/real-arenas.mjs`                                                                                                          |
-| `PERF_SIZES`, `PERF_QUALITY`, `PERF_ARENA`, `PERF_REPEATS`                                | Impostate a mano                  | `apps/brm-game/dev/render-flows/perf.mjs`                                                                                                                 |
+| Variabile                                                                                 | Origine                                   | Uso                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERCEL_ENV`                                                                              | Ambiente di Vercel                        | Entra nella chiave di cache dei task `build`, `dev`, `test`; letta da `.husky/install.mjs`                                                                |
+| `CI`                                                                                      | Ambiente di integrazione continua         | Letta da `.husky/install.mjs`                                                                                                                             |
+| `npm_execpath`                                                                            | Impostata da pnpm                         | Letta da `scripts/clean.mjs` per richiamare pnpm                                                                                                          |
+| `VITE_GAME_URL`                                                                           | Ambiente o file `.env*` di `apps/brm-web` | Indirizzo del gioco aperto dai pulsanti «Gioca nel browser» della landing page, letto da `apps/brm-web/vite.config.ts` (sotto e §13.7)                    |
+| `VITE_BOT_TOURNAMENT`                                                                     | Impostata a mano                          | Letta da `apps/brm-game/tests/bot/tournament.test.ts` tramite `import.meta.env`: se presente esegue il torneo tra CPU, altrimenti il test è saltato (§17) |
+| `VITE_BOT_ROUNDS`, `VITE_BOT_ROWS`, `VITE_BOT_DIAGNOSE`, `VITE_BOT_DUMP`, `VITE_BOT_TUNE` | Impostate a mano                          | Opzioni del torneo tra CPU, lette dallo stesso file (`apps/brm-game/tests/bot/tournament.test.ts:7-11`, `:20-33`)                                         |
+| `ARENA`                                                                                   | Impostata a mano                          | `apps/brm-game/dev/app-flows/real-match.mjs`                                                                                                              |
+| `ARENAS`                                                                                  | Impostata a mano                          | `apps/brm-game/dev/render-flows/real-arenas.mjs`                                                                                                          |
+| `PERF_SIZES`, `PERF_QUALITY`, `PERF_ARENA`, `PERF_REPEATS`                                | Impostate a mano                          | `apps/brm-game/dev/render-flows/perf.mjs`                                                                                                                 |
 
 Il gioco (`apps/brm-game/src/`) non legge variabili d'ambiente. Le variabili dei flussi in `apps/brm-game/dev/` valgono solo quando li si lancia a mano con `apps/brm-game/scripts/shot.mjs` e non sono dichiarate in `turbo.json` (§9.1).
 
-Sono esclusi da git `.env`, `.env.local` e i file `.env.*.local`, `*.local`; dentro l'app tutti i file `.env*` tranne `.env.example`. Nel repository non esiste alcun file `.env`.
+**`VITE_GAME_URL`** (`brm-web`):
+
+- la legge solo `vite.config.ts`, nel plugin `gameUrl()`, da `config.env`: variabile d'ambiente o file `.env*` dell'app. Il JavaScript della pagina non la legge: il valore è scritto in `index.html` al posto di `%GAME_URL%`, nel dev server e nella build, così i collegamenti funzionano anche senza JavaScript;
+- vuota o assente vale `http://localhost:3040/`, il dev server del gioco;
+- deve essere un URL assoluto (`new URL()`), altrimenti dev server e build si fermano con un errore; il valore è normalizzato e `&` e `"` sono sostituiti dalle loro entità prima di finire negli `href` (dettaglio al §13.7);
+- `apps/brm-web/.env.example`, l'unico file d'ambiente del repository, la imposta al valore predefinito e spiega, in italiano, che per la pubblicazione va copiato in `.env.production` con l'indirizzo vero. `.env.production` resta fuori da git, come ogni `.env*` dell'app diverso da `.env.example`;
+- non è dichiarata in `turbo.json`, ma entra lo stesso nella chiave di cache dei task di `brm-web` (§6).
+
+Sono esclusi da git `.env`, `.env.local` e i file `.env.*.local`, `*.local`; dentro ogni app tutti i file `.env*` tranne `.env.example`. Nel repository non esiste alcun file `.env`: c'è solo `apps/brm-web/.env.example`.
 
 ## 12. Specifiche dell'app `brm-game`
 
@@ -587,7 +619,7 @@ Un solo file, `vite.config.ts`, con `defineConfig` di `vitest/config`:
 | `test.include`                | `tests/**/*.test.ts` |                                                                                      |
 | `test.environment`            | `node`               | Test senza DOM né WebGL                                                              |
 
-Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `dist/`, 23 file, con un solo chunk JavaScript (`index-*.js`) e un CSS (`index-*.css`) (§16).
+Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `dist/`, 23 file, con un solo chunk JavaScript (`index-*.js`) e un CSS (`index-*.css`) (§17).
 
 ### 12.11 Strumenti di sviluppo e verifica
 
@@ -651,18 +683,239 @@ Lo scopo di ciascun flusso è scritto nelle prime righe del file.
 
 Un solo blocco saltato: `describe.skipIf(!enabled)('bot tournament')` in `tests/bot/tournament.test.ts:108`, attivo con `VITE_BOT_TOURNAMENT=1 pnpm exec vitest run tests/bot/tournament.test.ts` lanciato in `apps/brm-game` (dura minuti). Nessun `.skip`, `.todo` od `.only` altrove.
 
-## 13. Pacchetti condivisi
+## 13. Specifiche dell'app `brm-web`
 
-| Pacchetto                 | Export                                                | Usato da                                     | Dettaglio                                              |
-| ------------------------- | ----------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
-| `@repo/eslint-config`     | `./base` (`config`), `./vite` (`viteConfig`)          | `apps/brm-game/eslint.config.mjs` (`./vite`) | §9.1; note d'uso in `packages/eslint-config/README.md` |
-| `@repo/typescript-config` | `base.json`, `vite.json` (file JSON, senza `exports`) | `apps/brm-game/tsconfig.json` (`vite.json`)  | §8.1                                                   |
+I percorsi di questa sezione sono relativi a `apps/brm-web/`. Palette, tipografia, sezioni, movimento e testi sono nel [PRD di `brm-web`](./apps/brm-web/PRD.md); i requisiti nel [PRD](./PRD.md) §4.2; i perché delle scelte nel [SDD](./SDD.md) §5.
 
-Entrambi sono sorgenti di configurazione: nessuna build, nessuno script, nessun test. `@repo/typescript-config` non dichiara dipendenze né `engines`; il suo `package.json` contiene `license: MIT` e `publishConfig.access: public`, senza effetto perché il pacchetto è privato. Non esiste ancora un pacchetto di codice condiviso: tutto il codice del gioco è in `apps/brm-game/src/`.
+### 13.1 Pagina, sezioni e ancore
 
-## 14. Script di pulizia
+Una sola pagina, `index.html`, unico ingresso della build: contiene tutto il testo, leggibile anche senza JavaScript, e carica `/src/main.ts`. Uno script inline nel `<head>` aggiunge la classe `js` a `<html>`: da quella classe dipendono la barra, che senza JavaScript non c'è, e le regole per la pagina senza JavaScript (aiuto e riga di stato del campo nascosti, posti della sala d'attesa senza ritratto). Le schede delle arene dipendono invece dalla classe `is-tabbed`, che aggiunge `src/arenas/tabs.ts`.
 
-`scripts/clean.mjs` riporta il repository allo stato che precede `pnpm install`. Usa solo le API di Node.js, così funziona anche senza `node_modules`.
+| Ancora                                                                                                                                                  | Elemento                                  | Contenuto                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#inizio`                                                                                                                                               | `header`                                  | Apertura: ghirlanda, logo (`h1`), motto, pulsante «Gioca nel browser», palco del gioco. Destinazione del nome del gioco nella barra                                                                             |
+| `#contenuto`                                                                                                                                            | `main`, `tabindex="-1"`                   | Destinazione del collegamento «Vai al contenuto»                                                                                                                                                                |
+| `#come-si-gioca`                                                                                                                                        | `section`, titolo `#come-si-gioca-titolo` | Campo di prova (titolo `#campo-titolo`, aiuto `#campo-aiuto`, che lo etichettano e lo descrivono), regole con il riquadro «Finale», legenda dei potenziamenti                                                   |
+| `#chi-gioca`                                                                                                                                            | `section`, titolo `#chi-gioca-titolo`     | Sala d'attesa d'esempio, tastiera con i quattro schemi, controller, automi del paese, pausa                                                                                                                     |
+| `#arene`                                                                                                                                                | `section`, titolo `#arene-titolo`         | Le sei arene                                                                                                                                                                                                    |
+| `#arena-piazza-grande`, `#arena-orto-stretto`, `#arena-molo-lungo`, `#arena-fontana-vecchia`, `#arena-tetti-e-comignoli`, `#arena-parco-delle-lucciole` | `section.arena`                           | Una per arena; con JavaScript diventano i pannelli delle schede. Un collegamento a una di queste ancore apre la sua scheda e la porta in vista, al caricamento e su `hashchange` (`src/arenas/tabs.ts:105-112`) |
+| `#gioca`                                                                                                                                                | `section`, titolo `#gioca-titolo`         | Invito finale «Accendi la miccia»                                                                                                                                                                               |
+
+- La barra (`nav` «Sezioni») collega `#come-si-gioca`, `#chi-gioca` e `#arene`.
+- I tre pulsanti «Gioca nel browser» (barra, apertura, invito finale) hanno `href="%GAME_URL%"`, sostituito da Vite con `VITE_GAME_URL` (§13.7).
+- Agganci per gli script: `data-bar`; `data-hero`, `data-hero-cta`, `data-hero-fx`, `data-hero-flash`, `data-logo`, `data-fuse` con `data-rope` e `data-spark`; `data-field`, `data-field-status`, `data-field-restart`, `data-rules` con `data-rule`; `data-pickup`; `data-seat`, `data-portrait`; `data-keyboard`, `data-schemes`, `data-scheme`; `data-arenas`, `data-arena`. La tastiera si monta su `.keys`.
+- Il codice non legge parametri dell'indirizzo: l'unica parte letta è l'ancora, da `src/arenas/tabs.ts`.
+
+### 13.2 Metadati della pagina
+
+Da `index.html:1-28`:
+
+| Elemento                      | Valore                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lang`                        | `it`                                                                                                                                               |
+| `<title>`                     | Miccia Corta: gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo                                                                           |
+| `<meta name="description">`   | «Alla sagra dei botti, automi di latta si sfidano a colpi di mortaretti. Gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo, nel browser.» |
+| `theme-color`, `color-scheme` | `#141b3a`, `dark`                                                                                                                                  |
+| Open Graph                    | `og:type` website, `og:locale` it_IT, `og:site_name` e `og:title` «Miccia Corta», `og:description` uguale alla descrizione                         |
+| `og:image`, `og:url`          | Assenti: non c'è ancora un indirizzo pubblico (B-12 del [PRD](./PRD.md))                                                                           |
+| Favicon                       | Lo stesso SVG inline del gioco (§12.2), identico byte per byte                                                                                     |
+| Script                        | Inline nel `<head>` (classe `js`); modulo `/src/main.ts` in fondo al `body`                                                                        |
+
+### 13.3 Font
+
+| Pacchetto               | Pesi importati | Variabile CSS    | Pila completa                                        |
+| ----------------------- | -------------- | ---------------- | ---------------------------------------------------- |
+| `@fontsource/fredoka`   | 500, 600, 700  | `--font-body`    | `'Fredoka', 'Trebuchet MS', 'Segoe UI', sans-serif`  |
+| `@fontsource/titan-one` | 400            | `--font-display` | `'Titan One', 'Fredoka', 'Trebuchet MS', sans-serif` |
+
+- Gli import sono in `src/main.ts:1-4`; le variabili in `src/styles/tokens.css:27-28`, con gli stessi valori del gioco. Il gioco importa anche Fredoka 400 (§12.3), la pagina no.
+- Pesi in uso: testo 500 (`base.css:22`), titoli display 400, pulsanti e nomi 600, valori e sigle 700; il dettaglio dei ruoli è nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §3.2.
+- Nella build ogni sottoinsieme di caratteri ha il suo `woff2` e il suo `woff` (Fredoka: latin e hebrew; Titan One: latin e latin-ext); il CSS li dichiara tutti con `@font-face` e il browser scarica solo quelli che servono al testo della pagina.
+- L'apertura aspetta Titan One al massimo 0,9 s prima di partire (§13.6).
+
+### 13.4 Token, classi e animazioni CSS
+
+I fogli sono in `src/styles/` e `src/main.ts` li importa in quest'ordine: `tokens.css`, `base.css`, `hero.css`, `play.css`, `players.css`, `arenas.css`, `closing.css`. `tokens.css` è una copia dei token del gioco (`apps/brm-game/src/app/styles/base.css`, §12.4): colori, font, `--ease-pop`, `--ring`, `--garland`. I ruoli dei colori sono nel [PRD di `brm-game`](./apps/brm-game/PRD.md) §3.1 e, per le aggiunte della pagina, nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §3.1.
+
+Aggiunte della pagina:
+
+| Token                          | Valore                                                                                                                                                                                                                                                               | Fonte                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `--cream-dim`, `--cream-faint` | `rgba(255, 244, 220, 0.8)`, `rgba(255, 244, 220, 0.14)`                                                                                                                                                                                                              | `tokens.css:38-39`                                                                                  |
+| Scala del testo                | `--text-xs` 0,875rem, `--text-s` 1rem, `--text-m` 1,125rem (corpo, interlinea 1,55), `--text-l` 1,3125rem, `--text-xl` 1,5rem, `--text-2xl` 1,875rem, `--text-title` `clamp(2.25rem, 1.55rem + 2.9vw, 3.75rem)`, `--text-logo` `clamp(4rem, 1.9rem + 8.6vw, 9.4rem)` | `tokens.css:42-49`, `base.css:21-23`                                                                |
+| Radice                         | Nessuna scala su `html`, a differenza del gioco: 1rem è la dimensione del testo del browser, 16 px di norma                                                                                                                                                          | `base.css:9-15`                                                                                     |
+| Larghezze e spazi              | `--wrap` 72rem; `--gutter` `clamp(1.25rem, 0.6rem + 2.8vw, 3rem)`, 0,75rem fino a 22,5rem; `--section` `clamp(5rem, 3.2rem + 6vw, 8.5rem)`                                                                                                                           | `tokens.css:51-53`, `:59-63`                                                                        |
+| `--bar-height`                 | 4rem; anche `scroll-padding-top: calc(var(--bar-height) + 1rem)`, così i titoli raggiunti da un'ancora restano sotto la barra                                                                                                                                        | `tokens.css:54`, `base.css:12`                                                                      |
+| Raggi e ombre a gradino        | Foglio 1,75rem, `0 0.5rem 0 var(--night-deep)` più un'ombra morbida; pulsante 1,1rem (piccolo 0,85rem), `0 var(--lift) 0 var(--ink)` con `--lift` 0,35rem (piccolo 0,25rem)                                                                                          | `base.css:199-260`                                                                                  |
+| Durate delle transizioni       | Pulsanti 110 ms; barra 220 ms; regole 250 ms (numero 300 ms); schede delle arene 150 ms; schemi della tastiera 200 ms                                                                                                                                                | `base.css:243`, `hero.css:226-236`, `play.css:356-380`, `arenas.css:144`, `players.css:134`, `:188` |
+| Proprietà impostate a runtime  | `--cols`, `--rows` (griglia del campo); `--ms` (durata della fiamma, 500 ms) e `--origin` (punto di partenza dei bracci) dello scoppio; `--seat` del nastro del vincitore; `--seat`, `--seat-dark`, `--seat-light` dei posti; `--at` (punto del lampo sul palco)     | `src/board/view.ts:88-89`, `:253-269`, `:382`, `src/ui/decorate.ts:15-17`, `src/hero/hero.ts:319`   |
+| z-index                        | Collegamento «Vai al contenuto» 100; barra 50; strati dell'apertura 0-2; nastro del risultato 3                                                                                                                                                                      | `base.css:76`, `hero.css:214`, `:15-31`, `:83`, `play.css:278`                                      |
+
+Senza JavaScript i colori dei posti della sala d'attesa vengono da regole per `data-seat`, copiate da `SEATS` (`players.css:13-24`).
+
+Convenzione dei nomi delle classi:
+
+- nessun prefisso (il gioco usa `mc-`); elementi con `__` (`.hero__stage`, `.field__status`), modificatori con `--` (`.button--primary`, `.cell--wall`);
+- stati con `is-`: `is-shown` (barra), `is-lighting` (apertura), `is-lit` (regola), `is-burning`, `is-hurry`, `is-waiting`, `is-new`, `is-out`, `is-winner`, `is-refused` (campo), `is-tabbed`, `is-entering` (arene);
+- l'ombreggiatura dei pavimenti del campo usa `data-tone`, lo schema puntato della tastiera `data-active` su `.keys`.
+
+Keyframe:
+
+| File         | Keyframe e durata                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base.css`   | `ring` (anello di focus dei pulsanti, 1,1 s, infinito), `pop` (nuovi elementi del campo, 0,38 s)                                                                                                                                                                                                                                                                                    |
+| `hero.css`   | `sizzle` (scintilla del logo, 0,36 s a scatti, infinito; anche la scintilla dei mortaretti, 0,3 s)                                                                                                                                                                                                                                                                                  |
+| `play.css`   | `flicker` (casse in fiamme, 150 ms), `throb` (mortaretto acceso, 0,5 s; 0,18 s negli ultimi 48 tick), `beckon` (anello del mortaretto da accendere, 1,5 s), `knocked` (automa KO, 0,45 s), `hop` (vincitore, 0,55 s per 3 volte), `refuse` (mossa rifiutata, 0,42 s), `blast-across`, `blast-along`, `blast-core` (scoppio, `var(--ms)`), `ribbon-in` (nastro del risultato, 0,5 s) |
+| `arenas.css` | `shot-in` (screenshot dell'arena scelta, 360 ms)                                                                                                                                                                                                                                                                                                                                    |
+
+Con la Web Animations API, da TypeScript: scossone del campo 260 ms (`src/board/view.ts:231-245`), lampo sul palco 900 ms e sobbalzo del logo 420 ms (`src/hero/hero.ts:319-335`).
+
+Media query:
+
+| Condizione                                 | Effetto                                                                                                                                                                                          | Dove                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `(max-width: 22.5rem)`                     | `--gutter` 0,75rem e margine interno del foglio del campo 0,5rem: caselle larghe almeno 24 px anche a 320 px                                                                                     | `tokens.css:59-63`, `play.css:598-603`                                           |
+| `(max-width: 25rem)`                       | La barra nasconde il nome del gioco e tiene solo «Gioca nel browser»                                                                                                                             | `hero.css:284-288`                                                               |
+| `(max-width: 40rem)`                       | Palco quadrato (`stage-square.webp`); riga di stato del campo alta almeno 5,8em; nome e frase dell'arena in colonna                                                                              | `index.html` (`<source media>`), `play.css:606-611`, `arenas.css:98-106`         |
+| `(max-width: 48rem)`                       | Tastiera disegnata nascosta: restano gli schemi scritti                                                                                                                                          | `players.css:215-219`                                                            |
+| `(max-width: 52rem)`, `(min-width: 52rem)` | Fino a 52rem collegamenti della barra nascosti; da 52rem, senza schede, ogni arena ha screenshot e testo affiancati                                                                              | `hero.css:273-281`, `arenas.css:15-20`                                           |
+| `(min-width: 62rem)`                       | Campo di prova (31rem) e regole affiancati; schede delle arene in una colonna di 15,5rem a sinistra, verticali                                                                                   | `play.css:11-16`, `arenas.css:71-77`, `:118-125`                                 |
+| `(hover: none) and (pointer: coarse)`      | Mostra la nota sugli schermi touch nell'apertura                                                                                                                                                 | `hero.css:74-78`                                                                 |
+| `(hover: hover)`                           | Anello sulla casella libera sotto il puntatore; l'anello del focus ha la precedenza                                                                                                              | `play.css:93-100`                                                                |
+| `(prefers-reduced-motion: reduce)`         | Animazioni a 0,01 ms e una sola iterazione, transizioni istantanee, niente scorrimento morbido; fiamme, anello del mortaretto da accendere e rifiuto restano visibili, fermi (`animation: none`) | `base.css:298-310`, `play.css:574-587`                                           |
+| `(forced-colors: active)`                  | `.field__frame` tiene la sua palette (`forced-color-adjust: none`); la scheda scelta prende `Highlight` e `HighlightText`                                                                        | `play.css:590-595`, `arenas.css:162-169`                                         |
+| `print`                                    | Niente collegamento «Vai al contenuto», barra, strati degli effetti, riga di stato e «Ricomincia», striscia delle schede; tutte le arene una sotto l'altra                                       | `base.css:313-317`, `hero.css:291-297`, `play.css:613-617`, `arenas.css:197-209` |
+
+### 13.5 Inventario dei moduli
+
+Ingresso: `src/main.ts` importa i font e i fogli di stile, poi monta in ordine apertura, barra, campo di prova, icone della legenda e colori dei posti, tastiera e schede delle arene; ogni parte si salta in silenzio se il suo elemento non c'è (`src/main.ts:56-73`). Il campo riceve tre callback: `say` scrive la riga di stato, `rule` accende per 1600 ms (`RULE_GLOW`) la regola corrispondente con `is-lit`, `started` mostra «Ricomincia». La composizione è descritta nel [SDD](./SDD.md) §5.2. Nessun modulo importa da `apps/brm-game`.
+
+| Cartella              | Moduli                                         | Scopo                                                                                                                                                                                                                                                                          |
+| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/`                | `main.ts`                                      | Avvio e composizione                                                                                                                                                                                                                                                           |
+| `src/content/`        | `game.ts`                                      | Dati copiati dal gioco: `TICK_RATE`, `RULES`, `PICKUP_KINDS`, `LOOT`, `PICKUPS`, `SEATS`, `ARENAS`, `findArena`. Fonti nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §5                                                                                                        |
+| `src/board/`          | `sim.ts`, `practice.ts`, `view.ts`             | Simulazione pura del campo di prova, senza DOM né orologio (`createField`, `placeCharge`, `stepField`, `isBusy`, `lootQuota`); pianta, densità e primo seme del campo; vista nel DOM: griglia, disegni, effetti, input da puntatore e tastiera, messaggi, nastro del risultato |
+| `src/hero/`           | `hero.ts`                                      | Apertura: miccia lunga che brucia, fuochi d'artificio, lampo, sobbalzo del logo                                                                                                                                                                                                |
+| `src/fx/`             | `particles.ts`                                 | Particelle su Canvas 2D (forme `glow`, `streak`, `chip`; gravità, attrito, scie); ciclo `requestAnimationFrame` che si ferma quando non ci sono particelle; ridimensionamento con `ResizeObserver` e al cambio di `devicePixelRatio`                                           |
+| `src/arenas/`         | `miniMap.ts`, `tabs.ts`                        | Mini mappe SVG delle arene (copiate dal gioco); schede ARIA delle arene                                                                                                                                                                                                        |
+| `src/players/`        | `keyboard.ts`                                  | Tastiera italiana ISO in SVG con i quattro schemi; puntando uno schema gli altri si attenuano                                                                                                                                                                                  |
+| `src/ui/`             | `art.ts`, `bar.ts`, `decorate.ts`, `motion.ts` | SVG copiati dal gioco (icone dei potenziamenti, ritratti degli automi, cassa, mortaretto con miccia); barra in alto con `IntersectionObserver` sul pulsante dell'apertura; colori e ritratti dei posti, icone della legenda; `reducedMotion()`                                 |
+| `src/styles/`         | sette fogli                                    | §13.4                                                                                                                                                                                                                                                                          |
+| `src/assets/screens/` | otto WebP                                      | §13.8                                                                                                                                                                                                                                                                          |
+| `tests/`              | `board-sim.test.ts`                            | 26 test Vitest della simulazione del campo (§13.7)                                                                                                                                                                                                                             |
+| `scripts/`            | `screens.mjs`                                  | Rigenera gli screenshot (§13.8)                                                                                                                                                                                                                                                |
+
+Il codice non contiene `TODO`, `FIXME`, `HACK` né `XXX`.
+
+### 13.6 Parametri del campo di prova e dell'apertura
+
+**Regole copiate dal gioco** (`src/content/game.ts`, valori del §12.6):
+
+| Costante              | Valore                                                  | Significato                                                                 |
+| --------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `TICK_RATE`           | 60                                                      | Passi al secondo                                                            |
+| `RULES.fuseTicks`     | 144 (2,4 s)                                             | Miccia                                                                      |
+| `RULES.flameTicks`    | 30 (0,5 s)                                              | Durata di una fiamma e di una cassa che brucia                              |
+| `RULES.chainTicks`    | 5                                                       | Ritardo di una carica raggiunta da una fiamma; una carica spenta si accende |
+| `RULES.range`         | 2                                                       | Gittata, come a inizio round nel gioco                                      |
+| `RULES.roundEndTicks` | 90 (1,5 s)                                              | Tolleranza prima della fine del round                                       |
+| `LOOT.crateShare`     | 0,42                                                    | Quota delle casse con un potenziamento                                      |
+| `LOOT.weights`        | bomb 30, range 30, speed 18, kick 8, pierce 6, shield 8 | Ripartizione a resti maggiori                                               |
+
+**Campo** (`src/board/practice.ts`, `src/board/sim.ts`, `src/board/view.ts`):
+
+| Costante o parametro | Valore                                                                                                                                                                                                                                                                                                                                                                                       | Fonte                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `PRACTICE_LAYOUT`    | 11 × 11 con la notazione delle arene del gioco (§12.6), più `*` per un mortaretto da accendere e una lettera minuscola per una cassa che nasconde quel potenziamento (`r` = Polvere extra). Automi negli angoli (`1` Rosso in alto a sinistra, `3` Giallo in alto a destra, `4` Verde in basso a sinistra, `2` Blu in basso a destra), mortaretto da accendere al centro tra due casse fisse | `practice.ts:10-22`                 |
+| `PRACTICE_DENSITY`   | 0,5 (le arene del gioco vanno da 0,68 a 0,76)                                                                                                                                                                                                                                                                                                                                                | `practice.ts:25`                    |
+| `FIRST_SEED`         | 7; ogni nuovo round e ogni «Ricomincia» usano il seme successivo                                                                                                                                                                                                                                                                                                                             | `practice.ts:28`, `view.ts:391-392` |
+| Generatore           | mulberry32 con `(floor(seed) ^ 0x9e3779b9) >>> 0`, come `seedRng` del gioco; i tipi dei potenziamenti, nel loro ordine fisso, vanno alle casse in ordine mescolato: stessa pianta, densità e seme danno le stesse casse e gli stessi potenziamenti del gioco                                                                                                                                 | `sim.ts:120-123`, `:194-215`        |
+| `MAX_LIT`            | 3 mortaretti accesi insieme, compreso quello da accendere (nel gioco si parte con 1)                                                                                                                                                                                                                                                                                                         | `sim.ts:24`, `:268`, `:275`         |
+| Fine del round       | Quando restano al più min(1, automi − 1) automi, dopo `roundEndTicks`; con il round finito (`over`) `isBusy()` è falso                                                                                                                                                                                                                                                                       | `sim.ts:370-378`, `:391-400`        |
+| Passo                | 1/60 s, guidato da `requestAnimationFrame`; buco massimo recuperato tra due frame `MAX_GAP` 0,1 s; il ciclo gira solo mentre succede qualcosa                                                                                                                                                                                                                                                | `view.ts:29-31`                     |
+| `RESET_DELAY`        | 3200 ms tra il risultato e il nuovo round                                                                                                                                                                                                                                                                                                                                                    | `view.ts:33`                        |
+| `HURRY_TICKS`        | 48 (0,8 s): sotto questa soglia la miccia trema più in fretta (`is-hurry`)                                                                                                                                                                                                                                                                                                                   | `view.ts:36`                        |
+| Scossone             | 260 ms, ampiezza 2,5 px per unità di forza                                                                                                                                                                                                                                                                                                                                                   | `view.ts:231-245`                   |
+| Particelle           | Per scoppio 16 strisce; 7 braci quando una cassa prende fuoco, 12 schegge quando è distrutta; sbuffo di 10 particelle per un potenziamento distrutto, di 14 per un automa KO; niente particelle con movimento ridotto                                                                                                                                                                        | `view.ts:282-361`                   |
+| Rifiuto              | Classe `is-refused` per 450 ms                                                                                                                                                                                                                                                                                                                                                               | `view.ts:370`                       |
+
+**Apertura** (`src/hero/hero.ts`, `src/fx/particles.ts`):
+
+| Costante o parametro | Valore                                                                                                                      | Fonte                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Condizioni           | Parte solo se il logo è in vista al caricamento e dopo l'attesa del font, e se non è chiesto meno movimento; una volta sola | `hero.ts:108-115`                       |
+| Attesa del font      | Titan One, al massimo 900 ms                                                                                                | `hero.ts:100-111`                       |
+| `BURN_DELAY`         | 450 ms tra la comparsa della miccia lunga e la partenza della scintilla                                                     | `hero.ts:28`                            |
+| `BURN_SPEED`         | 560 px/s, con la durata limitata tra `BURN_MIN` 1,1 s e `BURN_MAX` 2,1 s                                                    | `hero.ts:24-26`                         |
+| `ROCKET_CLIMB`       | 0,62 s: i razzi partono con questo anticipo sull'arrivo della scintilla al logo                                             | `hero.ts:30`                            |
+| Razzi                | 5, o 3 se l'apertura è larga meno di 640 px; uno ogni 240 ms; nei colori dei quattro posti                                  | `hero.ts:222-245`                       |
+| Scoppio di un razzo  | 78 particelle (56 sotto i 640 px) più 18 di brillantini bianchi                                                             | `hero.ts:281-310`                       |
+| Lampo e sobbalzo     | Lampo caldo sul palco 900 ms; sobbalzo del logo 420 ms con `--ease-pop`, al primo scoppio                                   | `hero.ts:319-335`                       |
+| Particelle           | Passo massimo 1/30 s; rapporto di pixel del canvas al massimo 1,5 nell'apertura (2, il predefinito, nel campo di prova)     | `particles.ts:43`, `:56`, `hero.ts:174` |
+
+### 13.7 Configurazione di Vite e Vitest
+
+Un solo file, `vite.config.ts`, con `defineConfig` di `vitest/config`:
+
+| Opzione            | Valore               | Effetto                                                                         |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------- |
+| `base`             | `'./'`               | Percorsi relativi, come nel gioco: la build funziona anche da una sottocartella |
+| `plugins`          | `gameUrl()`          | Scrive `VITE_GAME_URL` al posto di ogni `%GAME_URL%` di `index.html` (sotto)    |
+| `build.target`     | `'es2022'`           |                                                                                 |
+| `test.include`     | `tests/**/*.test.ts` |                                                                                 |
+| `test.environment` | `node`               | Si prova solo la simulazione del campo, che non tocca il DOM                    |
+
+Il plugin `gameUrl()` (nome `brm-web:game-url`) legge `VITE_GAME_URL` da `config.env` in `configResolved`: variabile d'ambiente o file `.env*` dell'app. Vuota o assente, vale `http://localhost:3040/`; altrimenti deve essere un URL assoluto (`new URL()`), o dev server e build si fermano con l'errore `VITE_GAME_URL is not an absolute URL`. In `transformIndexHtml` scrive il valore normalizzato (`href`) con `&` e `"` sostituiti da `&amp;` e `&quot;`, passando una funzione a `replaceAll`, così sequenze come `$&` nell'indirizzo non diventano modelli di sostituzione. Vale nel dev server e nella build; il JavaScript della pagina non legge la variabile.
+
+Porte: `dev` e `preview` usano la 3041 con `--strictPort` (§5). Non c'è `chunkSizeWarningLimit`: il JavaScript è di circa 39 kB. Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `dist/`, 27 file: `index.html`, un JavaScript (`index-*.js`), un CSS (`index-*.css`), 16 file di font e gli 8 screenshot; tutti tranne `index.html` hanno l'hash nel nome.
+
+Test (`tests/board-sim.test.ts`, 26): parità con il gioco di casse e potenziamenti (Orto Stretto, seme 2026), lettura della pianta, caselle sempre libere, determinismo, quota e ripartizione dei potenziamenti, bracci dello scoppio, tempi della miccia e delle fiamme, muri, casse che bruciano e lasciano il potenziamento, cassa in fiamme non riaccesa, potenziamento distrutto, tempi della catena, mortaretto da accendere acceso da una fiamma, rifiuti, limite di tre mortaretti (anche per quello da accendere), vincitore, pareggio, tolleranza di fine round, `isBusy()` falso a round finito. Nessun `.skip`, `.todo` od `.only`.
+
+### 13.8 Screenshot e verifiche
+
+**Screenshot del gioco** (`src/assets/screens/`). Pesi in kB da 1000 byte, come li riporta Vite:
+
+| File                                                                                                                                                                            | Pixel       | Peso       | Uso                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `stage-wide.webp`                                                                                                                                                               | 2400 × 1000 | 328 kB     | Palco dell'apertura da 40rem in su: Piazza Grande con la camera orbitante della schermata del titolo; `fetchpriority="high"` |
+| `stage-square.webp`                                                                                                                                                             | 1200 × 1200 | 205 kB     | Palco dell'apertura sotto i 40rem (`<source media="(max-width: 40rem)">`), lo stesso momento più vicino                      |
+| `arena-piazza-grande.webp`, `arena-orto-stretto.webp`, `arena-molo-lungo.webp`, `arena-fontana-vecchia.webp`, `arena-tetti-e-comignoli.webp`, `arena-parco-delle-lucciole.webp` | 1600 × 900  | 173–208 kB | Una per arena, con la camera di gioco; `loading="lazy"`                                                                      |
+
+In tutto circa 1,68 MB; le sei immagini delle arene si caricano solo quando servono, perché è visibile solo la scheda scelta.
+
+Come nascono le immagini (renderer vero del gioco, round con seme fisso, momento dopo uno scoppio, copia PNG in `apps/brm-game/.shots/landing/`) è descritto nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §6. Dettagli tecnici: `scripts/screens.mjs` gira come `--script` di `apps/brm-game/scripts/shot.mjs` (§12.11) e pilota `apps/brm-game/dev/render-sandbox.html` con l'API `window.__sandbox`; durante il round gli automi sono invulnerabili e tornano vulnerabili nell'ultimo tick, gli scudi sono tolti perché la bolla non copra l'automa; il fotogramma, disegnato al doppio, è ridotto e codificato nella pagina con `toDataURL('image/webp')`, qualità 0,82 (0,86 per i due palchi, 0,78 per Parco delle Lucciole). Su un'altra GPU i pixel possono variare di poco. Lo script dipende da campi privati del renderer (PN-10).
+
+| Cosa              | Comando                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tutte, circa 40 s | `pnpm --filter brm-web screens`                                                                                                                               |
+| Solo alcune       | Da `apps/brm-game`: `node scripts/shot.mjs --url "dev/render-sandbox.html?paused=1&only=stage-wide,arena-molo-lungo" --script ../brm-web/scripts/screens.mjs` |
+
+Ogni esecuzione lascia una cartella di cache in `apps/brm-game/node_modules/.vite-shot/` (PN-11).
+
+**Pesi della build** (`pnpm build:brm-web`, 2026-12-14): `dist/index.html` 21,1 kB; JavaScript 39,3 kB (14,4 kB gzip secondo Vite); CSS 54,1 kB (25,8 kB gzip), in gran parte le regole `@font-face` di tutti i sottoinsiemi dei font; i file dei font, `woff2` e `woff` per sottoinsieme; gli 8 WebP.
+
+**Verifiche nel browser**, fatte a mano il 2026-12-14 con screenshot in Chrome:
+
+| Cosa           | Dettaglio                                                                                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Larghezze      | 320, 360, 375, 390 e 414 px come schermi touch (390 × 844 a 2×), 1024 × 768, 1440 × 900                                                                                       |
+| Modalità       | Movimento ridotto, colori forzati, stampa, senza JavaScript, apertura da un collegamento a un'arena                                                                           |
+| Parti guardate | Miccia che brucia e fuochi dell'apertura; campo di prova (scoppio, casse, potenziamenti, KO, nastro del risultato); tastiera puntata; schede delle arene con mouse e tastiera |
+| Esito          | Nessun errore né avviso di console                                                                                                                                            |
+| Non fatto      | Test automatici della pagina nel browser (ha test solo la simulazione del campo), analisi con axe o Lighthouse, prove in Firefox e Safari (B-15 del [PRD](./PRD.md))          |
+
+## 14. Pacchetti condivisi
+
+| Pacchetto                 | Export                                                | Usato da                                                                        | Dettaglio                                              |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `@repo/eslint-config`     | `./base` (`config`), `./vite` (`viteConfig`)          | `apps/brm-game/eslint.config.mjs` e `apps/brm-web/eslint.config.mjs` (`./vite`) | §9.1; note d'uso in `packages/eslint-config/README.md` |
+| `@repo/typescript-config` | `base.json`, `vite.json` (file JSON, senza `exports`) | `apps/brm-game/tsconfig.json` e `apps/brm-web/tsconfig.json` (`vite.json`)      | §8.1                                                   |
+
+Entrambi sono sorgenti di configurazione: nessuna build, nessuno script, nessun test. `@repo/typescript-config` non dichiara dipendenze né `engines`; il suo `package.json` contiene `license: MIT` e `publishConfig.access: public`, senza effetto perché il pacchetto è privato. Non esiste un pacchetto di codice condiviso: il codice del gioco è in `apps/brm-game/src/`, quello della landing page in `apps/brm-web/src/`, e le due app non si importano a vicenda (i dati del gioco che servono alla pagina sono copiati, §13.5; il perché nel [SDD](./SDD.md) §7.1).
+
+## 15. Script di pulizia
+
+`scripts/clean.mjs` riporta il repository allo stato che precede `pnpm install`. Usa solo le API di Node.js, così funziona anche senza `node_modules`. Cerca le cartelle e i file da rimuovere percorrendo tutto il repository, senza un elenco di app: copre quindi anche `apps/brm-web` (`node_modules`, `.turbo`, `dist`) senza modifiche allo script.
 
 | Comando            | Opzioni                    | Rimuove                                                                                                        |
 | ------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -676,25 +929,25 @@ Entrambi sono sorgenti di configurazione: nessuna build, nessuno script, nessun 
 - Guardia: lo script si ferma senza cancellare nulla se il `package.json` della root (la cartella che contiene `scripts/`) non ha `name` `progetto-brm` o se manca `pnpm-workspace.yaml` (`scripts/clean.mjs:97`). Ogni percorso da rimuovere deve stare dentro la root.
 - Un'opzione sconosciuta stampa l'aiuto ed esce con codice 1.
 - Non attraversa `.git` né i collegamenti simbolici, quindi non segue le junction `@repo/*` verso `packages/`.
-- `.shots`, gli screenshot di `scripts/shot.mjs`, non è mai toccata.
+- `.shots`, gli screenshot di `scripts/shot.mjs`, non è mai toccata; gli screenshot della landing page in `apps/brm-web/src/assets/screens/` sono sorgenti e non sono tra i percorsi rimossi.
 - `pnpm store prune` agisce sullo store globale di pnpm, condiviso con altri progetti della macchina. Se il prune esce con un codice diverso da 0 lo script lo ritenta una volta (su Windows lo shim `pnpm.cmd` esce con 1 anche quando il prune ha fatto il lavoro), poi riscarica la copia di pnpm fissata in `packageManager`, che il prune rimuove (`scripts/clean.mjs:166-211`). Un prune fallito produce un avviso, non un errore.
 - Le rimozioni fallite, di solito per file aperti da un dev server o dall'editor, sono elencate ed escono con codice 1.
 
-## 15. Strumenti per agenti AI ed editor
+## 16. Strumenti per agenti AI ed editor
 
-| Elemento                             | Contenuto                                                                                                                                                                                                                                                         |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTS.md`                          | Regole per gli agenti: fonte unica. In coda ha il blocco `turborepo-agent-rules`, gestito da `turbo`                                                                                                                                                              |
-| `CLAUDE.md`                          | Importa `AGENTS.md` (`@AGENTS.md`)                                                                                                                                                                                                                                |
-| `apps/brm-game/AGENTS.md`            | Istruzioni specifiche dell'app e rimando ad `AGENTS.md`; interamente manuale, nessun blocco gestito                                                                                                                                                               |
-| `.agents/skills/`, `.claude/skills/` | Due skill, copiate senza modifiche: `turborepo` da `vercel/turborepo`; `frontend-design` da `anthropics/skills` (ultima modifica upstream: commit `41bbe19`, 2026-09-03), con la sua licenza Apache 2.0 in `LICENSE.txt`                                          |
-| `skills-lock.json`                   | Sorgente, percorso di `SKILL.md` e hash di ogni skill. L'hash di `frontend-design` è quello che la CLI `skills` 1.5 calcola su un clone del repository: SHA-256 di percorso e contenuto di ogni file, con fine riga LF                                            |
-| `.claude/settings.json`              | Variabile `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`; plugin `frontend-design@claude-plugins-official` attivo (PN-09)                                                                                                                                                 |
-| `.vscode/settings.json`              | `js/ts.tsdk.path` = `node_modules\typescript\lib` (PN-06); colori di Peacock da `#ff5a3c`, il rosso della carica nella favicon; `folder-path-color`: A1 `apps/brm-game`, P1 `packages/eslint-config`, P2 `packages/typescript-config`; opzioni di Terminal Keeper |
-| `.vscode/sessions.json`              | Sessioni di terminale di Terminal Keeper, in cinque gruppi: `default`, `root` (installazione, aggiornamenti, pnpm e turbo), `clean` (le quattro varianti di §14), `git` (utente e remote), `BRM-GAME` (dev, build, preview, test, check-types, lint, shot)        |
-| `.gitignore`                         | Esclude `.mcp.json` e `.vercel`                                                                                                                                                                                                                                   |
+| Elemento                                            | Contenuto                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md`                                         | Regole per gli agenti: fonte unica. In coda ha il blocco `turborepo-agent-rules`, gestito da `turbo`                                                                                                                                                                                                                                                                                                                                          |
+| `CLAUDE.md`                                         | Importa `AGENTS.md` (`@AGENTS.md`)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `apps/brm-game/AGENTS.md`, `apps/brm-web/AGENTS.md` | Istruzioni specifiche di ciascuna app e rimando ad `AGENTS.md`; interamente manuali, nessun blocco gestito                                                                                                                                                                                                                                                                                                                                    |
+| `.agents/skills/`, `.claude/skills/`                | Due skill, copiate senza modifiche: `turborepo` da `vercel/turborepo`; `frontend-design` da `anthropics/skills` (ultima modifica upstream: commit `41bbe19`, 2026-09-03), con la sua licenza Apache 2.0 in `LICENSE.txt`                                                                                                                                                                                                                      |
+| `skills-lock.json`                                  | Sorgente, percorso di `SKILL.md` e hash di ogni skill. L'hash di `frontend-design` è quello che la CLI `skills` 1.5 calcola su un clone del repository: SHA-256 di percorso e contenuto di ogni file, con fine riga LF                                                                                                                                                                                                                        |
+| `.claude/settings.json`                             | Variabile `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`; plugin `frontend-design@claude-plugins-official` attivo (PN-09)                                                                                                                                                                                                                                                                                                                             |
+| `.vscode/settings.json`                             | `js/ts.tsdk.path` = `node_modules\typescript\lib` (PN-06); colori di Peacock da `#ff5a3c`, il rosso della carica nella favicon; `folder-path-color`: A1 `apps/brm-game`, A2 `apps/brm-web` (giallo), P1 `packages/eslint-config`, P2 `packages/typescript-config`; opzioni di Terminal Keeper                                                                                                                                                 |
+| `.vscode/sessions.json`                             | Sessioni di terminale di Terminal Keeper, in sei gruppi: `default` (tra gli altri, i dev server delle due app), `root` (installazione, aggiornamenti, pnpm e turbo), `clean` (le quattro varianti di §15), `git` (utente e remote), `BRM-GAME` (dev, build, preview, test, check-types, lint, shot), `BRM-WEB` (dev, build, preview, test, check-types, lint, screens, cartella dell'app; terminali in ciano, quelli di `BRM-GAME` in giallo) |
+| `.gitignore`                                        | Esclude `.mcp.json` e `.vercel`                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-## 16. Stato delle verifiche
+## 17. Stato delle verifiche
 
 Rilevato il 2026-12-14 su Windows 11, Node.js 24.16.0, pnpm 12.29.0, prima e dopo la migrazione a monorepo.
 
@@ -714,44 +967,61 @@ Rilevato il 2026-12-14 su Windows 11, Node.js 24.16.0, pnpm 12.29.0, prima e dop
 | Formattazione           | `pnpm format:check`                                                                                           | Verde                                                                                                                                                                                                                                                                                                                            |
 | Hook                    | Commit `6287bca`                                                                                              | Superati: lint-staged (tsc, Prettier, ESLint) e commitlint                                                                                                                                                                                                                                                                       |
 
+Dopo l'aggiunta di `brm-web`, sempre il 2026-12-14:
+
+| Verifica      | Comando                                     | Esito                                                                                                                                                                                                |
+| ------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installazione | `pnpm install`, `pnpm why -r vite`          | `pnpm-lock.yaml` aggiornato con le nuove voci del catalog e il workspace `brm-web`; Vite risolto a una sola versione, 8.4.2                                                                          |
+| Type check    | `pnpm check-types`                          | Verde in `brm-game` e `brm-web`                                                                                                                                                                      |
+| Test          | `pnpm test`                                 | `brm-web`: 1 file, 26 test superati. `brm-game`: invariato, 39 file superati più 1 saltato, 898 test superati più 8 saltati                                                                          |
+| Lint          | `pnpm lint`                                 | `brm-web`: 0 problemi. `brm-game`: 0 errori, i 4 avvisi preesistenti (PN-01)                                                                                                                         |
+| Build         | `pnpm build:brm-web`                        | Verde; pesi dei file in §13.8                                                                                                                                                                        |
+| Formattazione | `pnpm exec prettier --check` sui file nuovi | Verde                                                                                                                                                                                                |
+| Nel browser   | Screenshot della pagina controllati a mano  | Nessun errore né avviso di console; larghezze, modalità e casi provati in §13.8                                                                                                                      |
+| Non eseguito  | —                                           | Nessun test automatico della pagina nel browser (solo la simulazione del campo di prova ha test), nessuna analisi con axe o Lighthouse, nessuna prova in Firefox o Safari (B-15 del [PRD](./PRD.md)) |
+
 Il torneo tra CPU (`tests/bot/tournament.test.ts`) non è stato eseguito: parte solo con `VITE_BOT_TOURNAMENT` (§12.11). Non esiste un'integrazione continua (PN-05).
 
-## 17. Rilascio
+## 18. Rilascio
 
-Il repository non contiene la configurazione del rilascio: nessun `vercel.json`, nessuna cartella `.vercel`, nessun workflow in `.github/`, nessun remote git. Il remote previsto è annotato nella sessione «Git add origin» di `.vscode/sessions.json`.
+Nessuna delle due app è pubblicata. Il repository non contiene la configurazione del rilascio: nessun `vercel.json`, nessuna cartella `.vercel`, nessun workflow in `.github/`, nessun remote git. Il remote previsto è annotato nella sessione «Git add origin» di `.vscode/sessions.json`.
 
 Ciò che il codice permette di dire:
 
-- `pnpm build` produce `apps/brm-game/dist/`, un sito statico: `index.html`, un JavaScript, un CSS e i file dei font;
-- i percorsi sono relativi (`base: './'`), quindi il sito funziona da qualunque cartella di un host statico, senza server applicativo;
+- `pnpm build` produce due siti statici: `apps/brm-game/dist/` (`index.html`, un JavaScript, un CSS e i file dei font) e `apps/brm-web/dist/` (`index.html`, un JavaScript, un CSS, i file dei font e gli otto screenshot WebP, §13.8);
+- in entrambe le app i percorsi sono relativi (`base: './'`), quindi ogni sito funziona da qualunque cartella di un host statico, senza server applicativo;
 - il gioco non richiede variabili d'ambiente né servizi esterni;
-- serve un browser con WebGL 2; senza, compare il pannello d'errore ([PRD di `brm-game`](./apps/brm-game/PRD.md) §4).
+- serve un browser con WebGL 2; senza, compare il pannello d'errore ([PRD di `brm-game`](./apps/brm-game/PRD.md) §4);
+- la landing page ha bisogno, al momento della build, dell'indirizzo pubblico del gioco in `VITE_GAME_URL` (§11): senza, i pulsanti «Gioca nel browser» puntano a `http://localhost:3040/`. L'indirizzo è scritto nell'HTML, quindi cambiarlo richiede una nuova build;
+- alla landing page mancano `og:image` e `og:url`, che dipendono dal suo indirizzo pubblico (§13.2).
 
-Mancano: la scelta dell'host, un remote, un'integrazione continua che esegua type check, test e build prima del rilascio.
+Mancano: la scelta dell'host e dei domini, un remote, un'integrazione continua che esegua type check, test e build prima del rilascio. La pubblicazione della landing page è la voce B-12 del [PRD](./PRD.md).
 
-## 18. Problemi noti e debito tecnico
+## 19. Problemi noti e debito tecnico
 
 Ogni voce è stata verificata sul codice o sull'output dei comandi alla data del documento. Gli ID non vengono riusati: quando un problema è risolto la voce si toglie e il suo numero resta libero.
 
-### 18.1 Difetti visibili nel gioco
+### 19.1 Difetti visibili nel gioco e nella landing page
 
-Nessuno noto alla data del documento.
+Nessuno noto alla data del documento, né nel gioco né nella landing page. I limiti della landing page che dipendono da scelte o da lavoro non ancora fatto (contenuti copiati dal gioco, `og:image` e `og:url` mancanti, indirizzo del gioco) sono nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §11.
 
-### 18.2 Comandi e configurazione
+### 19.2 Comandi e configurazione
 
-| ID    | Problema                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Dove                                       |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| PN-02 | `.npmrc` contiene `auto-install-peers = true`, ma con pnpm 12 `pnpm config get auto-install-peers` restituisce `undefined`: molto probabilmente la riga è ignorata, perché le versioni recenti di pnpm leggono da `.npmrc` solo registry e autenticazione. Nessun effetto pratico: il valore predefinito di pnpm è già `true`. Correzione: togliere la riga, o spostarla in `pnpm-workspace.yaml` come `autoInstallPeers: true`                                                                             | `.npmrc:2`                                 |
-| PN-04 | La build produce un solo chunk JavaScript di circa 825 kB (228 kB gzip) con three.js dentro; `build.chunkSizeWarningLimit: 1500` impedisce a Vite di segnalarlo                                                                                                                                                                                                                                                                                                                                             | `apps/brm-game/vite.config.ts:8`           |
-| PN-05 | Nessuna integrazione continua: controllano in automatico solo gli hook git, e il `pre-commit` non esegue i test                                                                                                                                                                                                                                                                                                                                                                                             | `.husky/`; nessuna cartella `.github/`     |
-| PN-06 | `js/ts.tsdk.path` punta a `node_modules\typescript\lib`, ma `node_modules/typescript` è `@typescript/typescript6`: il suo `lib/` contiene solo moduli che riesportano `@typescript/old` (`typescript@6.0.3`) e nessun `tsserver.js`. VS Code 1.150 (verificato nell'estensione `typescript-language-features`) cerca `tsserver.js` in quella cartella, non lo trova, considera non valida la versione del workspace e usa il TypeScript incluso, oggi 6.0.3: stessa versione, quindi per ora nessun effetto | `.vscode/settings.json:2`                  |
-| PN-08 | I file nella cartella principale di `apps/brm-game` che non sono `.ts` non attivano alcun task al commit: i pattern `*/**/…` di `apps/brm-game/lint-staged.config.mjs` trovano solo file nelle sottocartelle, e la configurazione di root non si applica dentro l'app. `index.html`, `package.json`, `README.md`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs` vanno formattati con `pnpm format`                                                                                   | `apps/brm-game/lint-staged.config.mjs:3-4` |
-| PN-09 | `.claude/settings.json` attiva il plugin `frontend-design@claude-plugins-official`, che contiene la stessa skill `frontend-design` copiata nel progetto (`SKILL.md` identica al 2026-12-14). Su questa macchina il plugin è installato solo per un altro progetto e qui non si carica; dove lo si installa anche per questo progetto, Claude Code carica la skill due volte, `frontend-design` dalla copia e `frontend-design:frontend-design` dal plugin. Correzione: tenere una sola delle due fonti      | `.claude/settings.json:6`                  |
+| ID    | Problema                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Dove                                                                                  |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| PN-02 | `.npmrc` contiene `auto-install-peers = true`, ma con pnpm 12 `pnpm config get auto-install-peers` restituisce `undefined`: molto probabilmente la riga è ignorata, perché le versioni recenti di pnpm leggono da `.npmrc` solo registry e autenticazione. Nessun effetto pratico: il valore predefinito di pnpm è già `true`. Correzione: togliere la riga, o spostarla in `pnpm-workspace.yaml` come `autoInstallPeers: true`                                                                                                                                                                                                                                                                                                              | `.npmrc:2`                                                                            |
+| PN-04 | La build del gioco (`brm-game`) produce un solo chunk JavaScript di circa 825 kB (228 kB gzip) con three.js dentro; `build.chunkSizeWarningLimit: 1500` impedisce a Vite di segnalarlo. Non riguarda `brm-web`, il cui JavaScript è di circa 39 kB (§13.8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `apps/brm-game/vite.config.ts:8`                                                      |
+| PN-05 | Nessuna integrazione continua: controllano in automatico solo gli hook git, e il `pre-commit` non esegue i test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `.husky/`; nessuna cartella `.github/`                                                |
+| PN-06 | `js/ts.tsdk.path` punta a `node_modules\typescript\lib`, ma `node_modules/typescript` è `@typescript/typescript6`: il suo `lib/` contiene solo moduli che riesportano `@typescript/old` (`typescript@6.0.3`) e nessun `tsserver.js`. VS Code 1.150 (verificato nell'estensione `typescript-language-features`) cerca `tsserver.js` in quella cartella, non lo trova, considera non valida la versione del workspace e usa il TypeScript incluso, oggi 6.0.3: stessa versione, quindi per ora nessun effetto                                                                                                                                                                                                                                  | `.vscode/settings.json:2`                                                             |
+| PN-08 | I file nella cartella principale di `apps/brm-game` e di `apps/brm-web` che non sono `.ts` non attivano alcun task al commit: i pattern `*/**/…` del `lint-staged.config.mjs` di ciascuna app (le due configurazioni sono identiche) trovano solo file nelle sottocartelle, e la configurazione di root non si applica dentro le app. In `brm-game` `index.html`, `package.json`, `tsconfig.json`, `README.md`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs`; in `brm-web` `index.html`, `package.json`, `tsconfig.json`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs`. Vanno formattati con `pnpm format`. In entrambe `vite.config.ts` attiva solo il type check, senza Prettier né ESLint | `apps/brm-game/lint-staged.config.mjs:3-4`, `apps/brm-web/lint-staged.config.mjs:3-4` |
+| PN-09 | `.claude/settings.json` attiva il plugin `frontend-design@claude-plugins-official`, che contiene la stessa skill `frontend-design` copiata nel progetto (`SKILL.md` identica al 2026-12-14). Su questa macchina il plugin è installato solo per un altro progetto e qui non si carica; dove lo si installa anche per questo progetto, Claude Code carica la skill due volte, `frontend-design` dalla copia e `frontend-design:frontend-design` dal plugin. Correzione: tenere una sola delle due fonti                                                                                                                                                                                                                                       | `.claude/settings.json:6`                                                             |
+| PN-11 | `apps/brm-game/scripts/shot.mjs` dà a ogni esecuzione una cache di Vite propria, in `apps/brm-game/node_modules/.vite-shot/<porta>`, e non la cancella mai: a ogni lancio, compresi quelli di `pnpm --filter brm-web screens`, resta una cartella in più. Comportamento precedente alla landing page, notato generando i suoi screenshot. Le cartelle spariscono con `node_modules` (`pnpm clean`, `pnpm clean:soft`)                                                                                                                                                                                                                                                                                                                        | `apps/brm-game/scripts/shot.mjs:121`                                                  |
 
-### 18.3 File e codice da ripulire
+### 19.3 File e codice da ripulire
 
-| ID    | Problema                                                                                                                                                                                         | Dove                                                                                                                    |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| PN-01 | `pnpm lint` dà 4 avvisi `@typescript-eslint/no-unused-vars` nei flussi di sviluppo: il parametro `log` non usato, `assert` importato e non usato, `GLYPH_TOP` e `TAG_TOP` dichiarate e non usate | `apps/brm-game/dev/app-flows/qa-settings.mjs:41`, `dev/app-flows/tour.mjs:9`, `dev/render-flows/framing.mjs:37` e `:38` |
-| PN-03 | L'intestazione di `scripts/shot.mjs` porta come esempio `scripts/flows/my-flow.mjs`, ma i flussi stanno in `dev/*-flows/`                                                                        | `apps/brm-game/scripts/shot.mjs:7`                                                                                      |
-| PN-07 | `T.common.on` («Attivo») e `T.common.off` («Spento») non sono usati da nessun file: la schermata delle impostazioni usa Sì/No                                                                    | `apps/brm-game/src/app/strings.ts:29-30`                                                                                |
+| ID    | Problema                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Dove                                                                                                                    |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| PN-01 | `pnpm lint` dà 4 avvisi `@typescript-eslint/no-unused-vars` nei flussi di sviluppo: il parametro `log` non usato, `assert` importato e non usato, `GLYPH_TOP` e `TAG_TOP` dichiarate e non usate                                                                                                                                                                                                                                                                                                                                    | `apps/brm-game/dev/app-flows/qa-settings.mjs:41`, `dev/app-flows/tour.mjs:9`, `dev/render-flows/framing.mjs:37` e `:38` |
+| PN-03 | L'intestazione di `scripts/shot.mjs` porta come esempio `scripts/flows/my-flow.mjs`, ma i flussi stanno in `dev/*-flows/`                                                                                                                                                                                                                                                                                                                                                                                                           | `apps/brm-game/scripts/shot.mjs:7`                                                                                      |
+| PN-07 | `T.common.on` («Attivo») e `T.common.off` («Spento») non sono usati da nessun file: la schermata delle impostazioni usa Sì/No                                                                                                                                                                                                                                                                                                                                                                                                       | `apps/brm-game/src/app/strings.ts:29-30`                                                                                |
+| PN-10 | `scripts/screens.mjs` di `brm-web` imposta la camera degli screenshot attraverso campi del renderer del gioco che TypeScript dichiara privati: `renderer.rig` e `rig.orbit` (`apps/brm-game/src/render/renderer.ts:121`, `src/render/core/camera.ts:80`), da cui passa anche `rig.camera.zoom`. Lo script è JavaScript e nessun type check lo segnala, ma se cambia il codice della camera del gioco lo script può smettere di funzionare o produrre inquadrature diverse. Correzione tracciata dalla voce B-14 del [PRD](./PRD.md) | `apps/brm-web/scripts/screens.mjs:124-127`                                                                              |
