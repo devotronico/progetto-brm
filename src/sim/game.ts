@@ -1,0 +1,795 @@
+/**
+ * The deterministic simulation. The rules implemented here are specified in the
+ * header of types.ts — keep the two in sync.
+ */
+import { LOOT, PICKUP_KINDS, SIM, TICK_RATE, secondsToTicks, type PickupKind } from '../config';
+import { parseArena } from './arenas';
+import { nextRandom, seedRng, shuffle } from './rng';
+import {
+  ALL_DIRS,
+  CELL,
+  DIR,
+  DIR_DX,
+  DIR_DY,
+  NO_INPUT,
+  type BlastPreview,
+  type BombState,
+  type Cell,
+  type CellPos,
+  type DeathCause,
+  type Dir,
+  type FlameState,
+  type GameConfig,
+  type GameEvent,
+  type GameState,
+  type PickupState,
+  type PlayerInput,
+  type PlayerState,
+} from './types';
+
+const EPS = 1e-9;
+const SNAP = 1e-6;
+
+/** Snaps a coordinate onto the cell centre when it is within rounding noise of it. */
+function snap(v: number): number {
+  const r = Math.round(v);
+  return Math.abs(v - r) < SNAP ? r : v;
+}
+
+// ───────────────────────────── queries ─────────────────────────────
+
+export function inBounds(state: GameState, cx: number, cy: number): boolean {
+  return cx >= 0 && cy >= 0 && cx < state.cols && cy < state.rows;
+}
+
+/** Grid value of a cell; anything outside the grid counts as Wall. */
+export function getCell(state: GameState, cx: number, cy: number): Cell {
+  if (!inBounds(state, cx, cy)) return CELL.Wall;
+  return state.grid[cy * state.cols + cx]!;
+}
+
+/** The charge whose cell (rounded position) is (cx, cy), if any. */
+export function bombAtCell(state: GameState, cx: number, cy: number): BombState | null {
+  for (const b of state.bombs) {
+    if (Math.round(b.x) === cx && Math.round(b.y) === cy) return b;
+  }
+  return null;
+}
+
+export function flameAtCell(state: GameState, cx: number, cy: number): FlameState | null {
+  for (const f of state.flames) {
+    if (f.cx === cx && f.cy === cy) return f;
+  }
+  return null;
+}
+
+export function pickupAtCell(state: GameState, cx: number, cy: number): PickupState | null {
+  for (const p of state.pickups) {
+    if (p.cx === cx && p.cy === cy) return p;
+  }
+  return null;
+}
+
+export function isCrateBurning(state: GameState, cx: number, cy: number): boolean {
+  for (const b of state.burning) {
+    if (b.cx === cx && b.cy === cy) return true;
+  }
+  return false;
+}
+
+/** Walking speed in tiles per second. */
+export function playerSpeed(p: PlayerState): number {
+  return SIM.baseSpeed + SIM.speedStep * p.speedLevel;
+}
+
+/** Does an entity at (x, y) overlap cell (cx, cy)? */
+export function overlapsCell(x: number, y: number, cx: number, cy: number): boolean {
+  return Math.abs(x - cx) < 1 && Math.abs(y - cy) < 1;
+}
+
+/** May this player advance towards the centre of cell (cx, cy)? */
+export function canPlayerEnter(state: GameState, p: PlayerState, cx: number, cy: number): boolean {
+  if (!inBounds(state, cx, cy)) return false;
+  if (state.grid[cy * state.cols + cx] !== CELL.Empty) return false;
+  for (const b of state.bombs) {
+    if (Math.round(b.x) === cx && Math.round(b.y) === cy && !b.passThrough.includes(p.index)) return false;
+  }
+  return true;
+}
+
+/** May a sliding charge advance towards the centre of cell (cx, cy)? */
+export function canBombEnter(state: GameState, bomb: BombState, cx: number, cy: number): boolean {
+  if (!inBounds(state, cx, cy)) return false;
+  if (state.grid[cy * state.cols + cx] !== CELL.Empty) return false;
+  for (const b of state.bombs) {
+    if (b === bomb) continue;
+    if (Math.round(b.x) === cx && Math.round(b.y) === cy) return false;
+    // A charge already sliding into (cx, cy) holds it too, so two charges never share a cell.
+    if (b.slideDir !== null) {
+      const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
+      const ty = b.slideDir === DIR.Down ? Math.ceil(b.y) : b.slideDir === DIR.Up ? Math.floor(b.y) : b.y;
+      if (tx === cx && ty === cy) return false;
+    }
+  }
+  for (const p of state.players) {
+    if (p.alive && overlapsCell(p.x, p.y, cx, cy)) return false;
+  }
+  return true;
+}
+
+/** Ring index of an interior cell (0 touches the border wall); -1 for border cells and outside. */
+export function ringOf(cols: number, rows: number, cx: number, cy: number): number {
+  if (cx < 1 || cy < 1 || cx > cols - 2 || cy > rows - 2) return -1;
+  return Math.min(cx - 1, cy - 1, cols - 2 - cx, rows - 2 - cy);
+}
+
+/** All cells of a ring, row by row. */
+export function ringCells(cols: number, rows: number, ring: number): CellPos[] {
+  const cells: CellPos[] = [];
+  for (let cy = 1; cy < rows - 1; cy++) {
+    for (let cx = 1; cx < cols - 1; cx++) {
+      if (ringOf(cols, rows, cx, cy) === ring) cells.push({ cx, cy });
+    }
+  }
+  return cells;
+}
+
+/** How many rings collapse during sudden death in an arena of this size. */
+export function collapseRingCount(cols: number, rows: number): number {
+  const shortSide = Math.min(cols - 2, rows - 2);
+  return Math.max(0, Math.floor((shortSide - SIM.minSafeSize) / 2));
+}
+
+/** Ticks left before sudden death (0 once it started, Infinity when there is no time limit). */
+export function timeLeftTicks(state: GameState): number {
+  if (state.roundTicks <= 0) return Infinity;
+  return Math.max(0, state.roundTicks - state.tick);
+}
+
+export function livingPlayers(state: GameState): PlayerState[] {
+  return state.players.filter((p) => p.alive);
+}
+
+/**
+ * Pure preview of an explosion centred on (cx, cy) with the current grid.
+ * `ignoreBombId` lets the caller exclude the exploding charge itself.
+ */
+export function computeBlast(
+  state: GameState,
+  cx: number,
+  cy: number,
+  range: number,
+  pierce: boolean,
+  ignoreBombId = -1,
+): BlastPreview {
+  const cells: CellPos[] = [{ cx, cy }];
+  const reach: [number, number, number, number] = [0, 0, 0, 0];
+  const crates: CellPos[] = [];
+  const bombIds: number[] = [];
+  for (const d of ALL_DIRS) {
+    for (let i = 1; i <= range; i++) {
+      const x = cx + DIR_DX[d]! * i;
+      const y = cy + DIR_DY[d]! * i;
+      const cell = getCell(state, x, y);
+      if (cell === CELL.Wall) break;
+      if (cell === CELL.Crate) {
+        if (!isCrateBurning(state, x, y)) {
+          crates.push({ cx: x, cy: y });
+          cells.push({ cx: x, cy: y });
+          reach[d] = i;
+        }
+        if (pierce) continue;
+        break;
+      }
+      const other = bombAtCell(state, x, y);
+      if (other && other.id !== ignoreBombId) {
+        cells.push({ cx: x, cy: y });
+        reach[d] = i;
+        bombIds.push(other.id);
+        break;
+      }
+      cells.push({ cx: x, cy: y });
+      reach[d] = i;
+    }
+  }
+  return { cells, reach, crates, bombIds };
+}
+
+/** Deep copy of a state (the state is plain data). */
+export function cloneState(state: GameState): GameState {
+  return structuredClone(state);
+}
+
+/** Short fingerprint of a state, for determinism checks. */
+export function hashState(state: GameState): string {
+  const json = JSON.stringify({ ...state, events: undefined });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) {
+    h ^= json.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+// ───────────────────────────── creation ─────────────────────────────
+
+/** Splits `count` hidden pickups among the kinds proportionally to LOOT.weights (largest remainder). */
+function allocateLoot(count: number): PickupKind[] {
+  const total = PICKUP_KINDS.reduce((sum, k) => sum + LOOT.weights[k], 0);
+  const shares = PICKUP_KINDS.map((kind, order) => {
+    const exact = (count * LOOT.weights[kind]) / total;
+    return { kind, order, n: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  let assigned = shares.reduce((sum, s) => sum + s.n, 0);
+  const byRest = [...shares].sort((a, b) => b.rest - a.rest || a.order - b.order);
+  for (let i = 0; assigned < count; i = (i + 1) % byRest.length) {
+    byRest[i]!.n += 1;
+    assigned += 1;
+  }
+  const kinds: PickupKind[] = [];
+  for (const s of shares) {
+    for (let i = 0; i < s.n; i++) kinds.push(s.kind);
+  }
+  return kinds;
+}
+
+export function createGame(config: GameConfig): GameState {
+  const { arena } = config;
+  const parsed = parseArena(arena);
+  const { cols, rows } = parsed;
+  const count = config.players.length;
+  if (count < 1 || count > 4) throw new Error(`A round needs 1 to 4 players, got ${count}`);
+  // The state must stay JSON-serialisable: no NaN / Infinity may slip into it.
+  if (!Number.isFinite(config.seed)) throw new Error(`Invalid seed ${config.seed}: expected a finite number`);
+  if (config.roundSeconds > 0 && !Number.isFinite(config.roundSeconds)) {
+    throw new Error(`Invalid round length ${config.roundSeconds}: use 0 for no time limit`);
+  }
+
+  const holder = { rng: seedRng(config.seed) };
+  const grid = parsed.walls.slice();
+  const loot = new Array<PickupKind | null>(cols * rows).fill(null);
+
+  // Spawn cells and their orthogonal neighbours always stay free.
+  const keepFree = new Set<number>();
+  for (const s of parsed.spawns) {
+    keepFree.add(s.cy * cols + s.cx);
+    for (const d of ALL_DIRS) {
+      const nx = s.cx + DIR_DX[d]!;
+      const ny = s.cy + DIR_DY[d]!;
+      if (nx >= 0 && ny >= 0 && nx < cols && ny < rows) keepFree.add(ny * cols + nx);
+    }
+  }
+
+  const density = Math.min(1, Math.max(0, config.crateDensity ?? arena.crateDensity));
+  const crateCells: number[] = [];
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] !== CELL.Empty || keepFree.has(i)) continue;
+    if (parsed.crateFixed[i]) {
+      grid[i] = CELL.Crate;
+      crateCells.push(i);
+    } else if (parsed.crateOptional[i] && nextRandom(holder) < density) {
+      grid[i] = CELL.Crate;
+      crateCells.push(i);
+    }
+  }
+
+  if (config.loot !== false && crateCells.length > 0) {
+    const kinds = allocateLoot(Math.round(crateCells.length * LOOT.crateShare));
+    const order = shuffle(holder, crateCells.slice());
+    for (let i = 0; i < kinds.length; i++) loot[order[i]!] = kinds[i]!;
+  }
+
+  const usedSpawns = new Set<number>();
+  const players: PlayerState[] = config.players.map((p, index) => {
+    const spawnIndex = p.spawn ?? index;
+    if (!Number.isInteger(spawnIndex) || spawnIndex < 0 || spawnIndex > 3) {
+      throw new Error(`Invalid spawn index ${spawnIndex} for player ${index}`);
+    }
+    if (usedSpawns.has(spawnIndex)) throw new Error(`Spawn ${spawnIndex} is used twice`);
+    if (!Number.isFinite(p.slot)) throw new Error(`Invalid slot ${p.slot} for player ${index}`);
+    usedSpawns.add(spawnIndex);
+    const spawn = parsed.spawns[spawnIndex]!;
+    return {
+      index,
+      slot: p.slot,
+      alive: true,
+      x: spawn.cx,
+      y: spawn.cy,
+      facing: DIR.Down,
+      moving: false,
+      speedLevel: 0,
+      maxBombs: SIM.startBombs,
+      activeBombs: 0,
+      range: SIM.startRange,
+      kick: false,
+      pierce: false,
+      shield: false,
+      invulnTicks: 0,
+      kills: 0,
+      deathTick: -1,
+      deathCause: null,
+      killedBy: null,
+    };
+  });
+
+  const roundTicks = config.roundSeconds > 0 ? secondsToTicks(config.roundSeconds) : 0;
+
+  return {
+    arenaId: arena.id,
+    theme: arena.theme,
+    cols,
+    rows,
+    seed: config.seed,
+    roundTicks,
+    tick: 0,
+    phase: 'playing',
+    endTicks: 0,
+    winner: null,
+    grid,
+    loot,
+    players,
+    bombs: [],
+    flames: [],
+    burning: [],
+    pickups: [],
+    collapse: {
+      totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
+      collapsedRings: 0,
+      warningRing: -1,
+      warningTicks: 0,
+    },
+    nextId: 1,
+    rng: holder.rng,
+    events: [],
+  };
+}
+
+// ───────────────────────────── movement ─────────────────────────────
+
+const BLOCKED = 0;
+const MOVED = 1;
+const KICKED = 2;
+type MoveResult = typeof BLOCKED | typeof MOVED | typeof KICKED;
+
+/**
+ * Picks the lane centre (integer coordinate) a misaligned player should slide to:
+ * the nearest one that satisfies `open`, else the other one, else null.
+ */
+function pickLane(v: number, open: (lane: number) => boolean): number | null {
+  const lo = Math.floor(v);
+  const hi = lo + 1;
+  const near = Math.round(v);
+  const far = near === lo ? hi : lo;
+  if (open(near)) return near;
+  if (open(far)) return far;
+  return null;
+}
+
+function tryKick(state: GameState, p: PlayerState, cx: number, cy: number, dir: Dir, events: GameEvent[]): boolean {
+  if (!p.kick) return false;
+  const bomb = bombAtCell(state, cx, cy);
+  if (!bomb || bomb.slideDir !== null || bomb.passThrough.includes(p.index)) return false;
+  if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) return false;
+  bomb.slideDir = dir;
+  events.push({ type: 'bombKicked', bombId: bomb.id, by: p.index, dir, cx, cy });
+  return true;
+}
+
+/** Advances an aligned player along one axis. Returns true when a charge was kicked. */
+function advance(state: GameState, p: PlayerState, dir: Dir, budget: number, events: GameEvent[]): boolean {
+  const horizontal = DIR_DX[dir] !== 0;
+  const sign = horizontal ? DIR_DX[dir]! : DIR_DY[dir]!;
+  while (budget > EPS) {
+    const pos = horizontal ? p.x : p.y;
+    const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
+    const ncx = horizontal ? next : p.x;
+    const ncy = horizontal ? p.y : next;
+    if (!canPlayerEnter(state, p, ncx, ncy)) {
+      return Number.isInteger(pos) ? tryKick(state, p, ncx, ncy, dir, events) : false;
+    }
+    const step = Math.min(budget, Math.abs(next - pos));
+    const moved = snap(pos + sign * step);
+    if (horizontal) p.x = moved;
+    else p.y = moved;
+    budget -= step;
+  }
+  return false;
+}
+
+function movePlayer(state: GameState, p: PlayerState, dir: Dir, events: GameEvent[]): MoveResult {
+  const startX = p.x;
+  const startY = p.y;
+  const dx = DIR_DX[dir]!;
+  const dy = DIR_DY[dir]!;
+  let budget = playerSpeed(p) / TICK_RATE;
+  let kicked = false;
+
+  if (dx !== 0) {
+    if (!Number.isInteger(p.y)) {
+      const cx = Math.round(p.x);
+      const lane = pickLane(p.y, (row) => canPlayerEnter(state, p, cx, row) && canPlayerEnter(state, p, cx + dx, row));
+      if (lane === null) return BLOCKED;
+      const delta = lane - p.y;
+      const step = Math.min(budget, Math.abs(delta));
+      p.y = snap(p.y + Math.sign(delta) * step);
+      budget -= step;
+    }
+    if (Number.isInteger(p.y)) kicked = advance(state, p, dir, budget, events);
+  } else {
+    if (!Number.isInteger(p.x)) {
+      const cy = Math.round(p.y);
+      const lane = pickLane(p.x, (col) => canPlayerEnter(state, p, col, cy) && canPlayerEnter(state, p, col, cy + dy));
+      if (lane === null) return BLOCKED;
+      const delta = lane - p.x;
+      const step = Math.min(budget, Math.abs(delta));
+      p.x = snap(p.x + Math.sign(delta) * step);
+      budget -= step;
+    }
+    if (Number.isInteger(p.x)) kicked = advance(state, p, dir, budget, events);
+  }
+
+  if (p.x !== startX || p.y !== startY) return MOVED;
+  return kicked ? KICKED : BLOCKED;
+}
+
+function tryPlaceBomb(state: GameState, p: PlayerState, events: GameEvent[]): void {
+  if (p.activeBombs >= p.maxBombs) return;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  if (getCell(state, cx, cy) !== CELL.Empty) return;
+  if (bombAtCell(state, cx, cy)) return;
+  const passThrough: number[] = [];
+  for (const other of state.players) {
+    if (other.alive && overlapsCell(other.x, other.y, cx, cy)) passThrough.push(other.index);
+  }
+  const bomb: BombState = {
+    id: state.nextId++,
+    owner: p.index,
+    x: cx,
+    y: cy,
+    slideDir: null,
+    timer: SIM.bombFuseTicks,
+    fuseTicks: SIM.bombFuseTicks,
+    placedTick: state.tick,
+    range: p.range,
+    pierce: p.pierce,
+    passThrough,
+  };
+  state.bombs.push(bomb);
+  p.activeBombs += 1;
+  events.push({ type: 'bombPlaced', bombId: bomb.id, owner: p.index, cx, cy });
+}
+
+function slideBomb(state: GameState, bomb: BombState, events: GameEvent[]): void {
+  const dir = bomb.slideDir;
+  if (dir === null) return;
+  const horizontal = DIR_DX[dir] !== 0;
+  const sign = horizontal ? DIR_DX[dir]! : DIR_DY[dir]!;
+  let budget = SIM.bombSlideSpeed / TICK_RATE;
+  while (budget > EPS) {
+    const pos = horizontal ? bomb.x : bomb.y;
+    if (Number.isInteger(pos)) {
+      const ncx = bomb.x + DIR_DX[dir]!;
+      const ncy = bomb.y + DIR_DY[dir]!;
+      if (!canBombEnter(state, bomb, ncx, ncy)) {
+        bomb.slideDir = null;
+        events.push({ type: 'bombStopped', bombId: bomb.id, cx: bomb.x, cy: bomb.y });
+        return;
+      }
+    }
+    const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
+    if (!Number.isInteger(pos) && getCell(state, horizontal ? next : bomb.x, horizontal ? bomb.y : next) !== CELL.Empty) {
+      // The cell ahead collapsed while the charge was on its way: pits stop sliding
+      // charges, so it comes to rest on the centre it came from.
+      if (horizontal) bomb.x = next - sign;
+      else bomb.y = next - sign;
+      bomb.slideDir = null;
+      events.push({ type: 'bombStopped', bombId: bomb.id, cx: bomb.x, cy: bomb.y });
+      return;
+    }
+    const step = Math.min(budget, Math.abs(next - pos));
+    const moved = snap(pos + sign * step);
+    if (horizontal) bomb.x = moved;
+    else bomb.y = moved;
+    budget -= step;
+  }
+}
+
+// ───────────────────────────── explosions & damage ─────────────────────────────
+
+function removePickupAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
+  for (let i = state.pickups.length - 1; i >= 0; i--) {
+    const pk = state.pickups[i]!;
+    if (pk.cx === cx && pk.cy === cy) {
+      state.pickups.splice(i, 1);
+      events.push({ type: 'pickupDestroyed', pickupId: pk.id, kind: pk.kind, cx, cy });
+    }
+  }
+}
+
+function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
+  const at = state.bombs.indexOf(bomb);
+  if (at < 0) return;
+  state.bombs.splice(at, 1);
+  const owner = state.players[bomb.owner];
+  if (owner && owner.activeBombs > 0) owner.activeBombs -= 1;
+
+  const cx = Math.round(bomb.x);
+  const cy = Math.round(bomb.y);
+  const blast = computeBlast(state, cx, cy, bomb.range, bomb.pierce, bomb.id);
+
+  events.push({
+    type: 'explosion',
+    bombId: bomb.id,
+    owner: bomb.owner,
+    cx,
+    cy,
+    range: bomb.range,
+    pierce: bomb.pierce,
+    reach: blast.reach,
+    cells: blast.cells,
+  });
+
+  for (const c of blast.crates) {
+    state.burning.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks });
+    events.push({ type: 'crateIgnited', cx: c.cx, cy: c.cy });
+  }
+  for (const c of blast.cells) {
+    const existing = flameAtCell(state, c.cx, c.cy);
+    if (existing) {
+      existing.timer = SIM.flameTicks;
+      existing.owner = bomb.owner;
+    } else {
+      state.flames.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks, owner: bomb.owner });
+    }
+    removePickupAt(state, c.cx, c.cy, events);
+  }
+}
+
+function killPlayer(
+  state: GameState,
+  p: PlayerState,
+  cause: DeathCause,
+  killedBy: number | null,
+  events: GameEvent[],
+): void {
+  p.alive = false;
+  p.moving = false;
+  p.deathTick = state.tick;
+  p.deathCause = cause;
+  p.killedBy = killedBy;
+  if (killedBy !== null && killedBy !== p.index) {
+    const killer = state.players[killedBy];
+    if (killer) killer.kills += 1;
+  }
+  events.push({ type: 'playerDied', player: p.index, cause, killedBy, x: p.x, y: p.y });
+}
+
+function applyPickup(p: PlayerState, kind: PickupKind): void {
+  switch (kind) {
+    case 'bomb':
+      p.maxBombs = Math.min(SIM.maxBombs, p.maxBombs + 1);
+      break;
+    case 'range':
+      p.range = Math.min(SIM.maxRange, p.range + 1);
+      break;
+    case 'speed':
+      p.speedLevel = Math.min(SIM.maxSpeedLevel, p.speedLevel + 1);
+      break;
+    case 'kick':
+      p.kick = true;
+      break;
+    case 'pierce':
+      p.pierce = true;
+      break;
+    case 'shield':
+      p.shield = true;
+      break;
+  }
+}
+
+function collapseRing(state: GameState, ring: number, events: GameEvent[]): void {
+  const { cols, rows } = state;
+  const cells = ringCells(cols, rows, ring);
+  const inRing = (cx: number, cy: number): boolean => ringOf(cols, rows, cx, cy) === ring;
+  for (const c of cells) {
+    const i = c.cy * cols + c.cx;
+    state.grid[i] = CELL.Pit;
+    state.loot[i] = null;
+  }
+  state.burning = state.burning.filter((b) => !inRing(b.cx, b.cy));
+  state.flames = state.flames.filter((f) => !inRing(f.cx, f.cy));
+  state.pickups = state.pickups.filter((pk) => !inRing(pk.cx, pk.cy));
+  state.bombs = state.bombs.filter((b) => {
+    if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
+    const owner = state.players[b.owner];
+    if (owner && owner.activeBombs > 0) owner.activeBombs -= 1;
+    return false;
+  });
+  events.push({ type: 'ringCollapsed', ring, cells });
+  for (const p of state.players) {
+    if (p.alive && inRing(Math.round(p.x), Math.round(p.y))) killPlayer(state, p, 'fall', null, events);
+  }
+}
+
+// ───────────────────────────── step ─────────────────────────────
+
+/** A direction from an input field; anything that is not exactly 0, 1, 2 or 3 counts as none. */
+function asDir(value: unknown): Dir | null {
+  return value === 0 || value === 1 || value === 2 || value === 3 ? value : null;
+}
+
+/**
+ * Advances the round by one tick. `inputs[i]` belongs to `state.players[i]`;
+ * a missing entry means "no input". Returns the events of this tick (also kept
+ * in `state.events`).
+ */
+export function stepGame(state: GameState, inputs: readonly (PlayerInput | null | undefined)[]): GameEvent[] {
+  const events: GameEvent[] = [];
+  state.events = events;
+  if (state.phase === 'over') return events;
+
+  // 1. clock and timers
+  state.tick += 1;
+  for (const p of state.players) {
+    if (p.invulnTicks > 0) p.invulnTicks -= 1;
+  }
+
+  // 2. players: movement, then charge placement
+  for (const p of state.players) {
+    p.moving = false;
+    if (!p.alive) continue;
+    const input = inputs[p.index] ?? NO_INPUT;
+    const move = asDir(input.move);
+    if (move !== null) {
+      p.facing = move;
+      let result = movePlayer(state, p, move, events);
+      const alt = asDir(input.alt);
+      if (result === BLOCKED && alt !== null && alt !== move) {
+        result = movePlayer(state, p, alt, events);
+        if (result === MOVED) p.facing = alt;
+      }
+      p.moving = result === MOVED;
+    }
+    if (input.bomb) tryPlaceBomb(state, p, events);
+  }
+
+  // 3. sliding charges
+  for (const b of state.bombs) {
+    if (b.slideDir !== null) slideBomb(state, b, events);
+  }
+
+  // 4. pass-through bookkeeping
+  for (const b of state.bombs) {
+    if (b.passThrough.length === 0) continue;
+    b.passThrough = b.passThrough.filter((i) => {
+      const p = state.players[i];
+      return !!p && p.alive && overlapsCell(p.x, p.y, b.x, b.y);
+    });
+  }
+
+  // 5. flames and burning crates
+  if (state.flames.length > 0) {
+    for (const f of state.flames) f.timer -= 1;
+    state.flames = state.flames.filter((f) => f.timer > 0);
+  }
+  if (state.burning.length > 0) {
+    const still: typeof state.burning = [];
+    for (const b of state.burning) {
+      b.timer -= 1;
+      if (b.timer > 0) {
+        still.push(b);
+        continue;
+      }
+      const i = b.cy * state.cols + b.cx;
+      state.grid[i] = CELL.Empty;
+      events.push({ type: 'crateDestroyed', cx: b.cx, cy: b.cy });
+      const kind = state.loot[i];
+      if (kind) {
+        state.loot[i] = null;
+        const pickup: PickupState = { id: state.nextId++, kind, cx: b.cx, cy: b.cy, spawnTick: state.tick };
+        state.pickups.push(pickup);
+        events.push({ type: 'pickupSpawned', pickupId: pickup.id, kind, cx: b.cx, cy: b.cy });
+      }
+    }
+    state.burning = still;
+  }
+
+  // 6. charges: chain reactions, fuses, explosions
+  if (state.bombs.length > 0) {
+    const exploding: BombState[] = [];
+    for (const b of state.bombs) {
+      if (b.timer > SIM.chainTicks && flameAtCell(state, Math.round(b.x), Math.round(b.y))) {
+        b.timer = SIM.chainTicks;
+      }
+      if (b.placedTick !== state.tick) b.timer -= 1;
+      if (b.timer <= 0) exploding.push(b);
+    }
+    for (const b of exploding) explode(state, b, events);
+  }
+
+  // 7. blast damage
+  if (state.flames.length > 0) {
+    for (const p of state.players) {
+      if (!p.alive || p.invulnTicks > 0) continue;
+      const flame = flameAtCell(state, Math.round(p.x), Math.round(p.y));
+      if (!flame) continue;
+      if (p.shield) {
+        p.shield = false;
+        p.invulnTicks = SIM.shieldInvulnTicks;
+        events.push({ type: 'shieldBroken', player: p.index });
+      } else {
+        killPlayer(state, p, 'blast', flame.owner, events);
+      }
+    }
+  }
+
+  // 8. pickups
+  if (state.pickups.length > 0) {
+    const n = state.players.length;
+    const first = state.tick % n;
+    for (let k = 0; k < n; k++) {
+      const p = state.players[(first + k) % n]!;
+      if (!p.alive) continue;
+      const cx = Math.round(p.x);
+      const cy = Math.round(p.y);
+      const at = state.pickups.findIndex((pk) => pk.cx === cx && pk.cy === cy);
+      if (at < 0) continue;
+      const pk = state.pickups[at]!;
+      state.pickups.splice(at, 1);
+      applyPickup(p, pk.kind);
+      events.push({ type: 'pickupCollected', pickupId: pk.id, kind: pk.kind, player: p.index, cx, cy });
+    }
+  }
+
+  // 9. sudden death
+  if (state.roundTicks > 0 && state.tick >= state.roundTicks) {
+    const since = state.tick - state.roundTicks;
+    if (since === 0) events.push({ type: 'suddenDeathStarted' });
+    const collapse = state.collapse;
+    const ring = Math.floor(since / SIM.ringIntervalTicks);
+    const at = since % SIM.ringIntervalTicks;
+    if (ring < collapse.totalRings) {
+      if (at === 0) {
+        collapse.warningRing = ring;
+        collapse.warningTicks = SIM.ringWarningTicks;
+        events.push({ type: 'ringWarning', ring, cells: ringCells(state.cols, state.rows, ring) });
+      } else if (at < SIM.ringWarningTicks) {
+        collapse.warningTicks = SIM.ringWarningTicks - at;
+      } else if (at === SIM.ringWarningTicks) {
+        collapse.warningRing = -1;
+        collapse.warningTicks = 0;
+        collapse.collapsedRings = ring + 1;
+        collapseRing(state, ring, events);
+      }
+    }
+  }
+
+  // 10. round end
+  if (state.phase === 'playing') {
+    let alive = 0;
+    for (const p of state.players) if (p.alive) alive += 1;
+    if (alive <= Math.min(1, state.players.length - 1)) {
+      state.phase = 'ending';
+      state.endTicks = SIM.roundEndTicks;
+      events.push({ type: 'roundEnding' });
+    } else if (
+      state.roundTicks > 0 &&
+      state.tick >= state.roundTicks + state.collapse.totalRings * SIM.ringIntervalTicks + SIM.standoffTicks
+    ) {
+      state.phase = 'over';
+      state.winner = null;
+      events.push({ type: 'roundOver', winner: null });
+    }
+  } else if (state.phase === 'ending') {
+    state.endTicks -= 1;
+    if (state.endTicks <= 0) {
+      const alive = state.players.filter((p) => p.alive);
+      state.phase = 'over';
+      state.winner = alive.length === 1 ? alive[0]!.index : null;
+      events.push({ type: 'roundOver', winner: state.winner });
+    }
+  }
+
+  return events;
+}

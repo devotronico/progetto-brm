@@ -1,0 +1,359 @@
+/**
+ * Blast forecast for the CPU players.
+ *
+ * Replays the fuse of every charge on the field — chain reactions, crates that
+ * burn away and let later blasts through, flames that are already burning, rings
+ * about to collapse — and records for each cell when it will be lethal ("spans",
+ * in ticks relative to the state the forecast was built from) and from when it
+ * can be walked on. Everything lives in typed arrays owned by the instance, so a
+ * forecast is rebuilt without allocating.
+ */
+import { SIM, TICK_RATE } from '../config';
+import { bombAtCell, overlapsCell, ringOf } from './game';
+import { CELL, DIR_DX, DIR_DY, type BombState, type GameState } from './types';
+
+/** Lethal spans kept per cell; any further one is merged into its neighbour (the cautious way round). */
+export const MAX_SPANS = 3;
+/** Relative tick standing for "never" / "for ever". */
+export const NEVER = 30000;
+
+const MAX_CHARGES = 48;
+/** Two spans closer than this are stored as one: such a short lull is of no use to anybody. */
+const MIN_LULL = 5;
+
+export interface ForecastView {
+  /** Index of the player the forecast is made for. */
+  viewer: number;
+  /** Rival charges laid less than this many ticks ago are not perceived yet. */
+  reactionTicks: number;
+  /** 0..1: share of the charges whose chain reaction the viewer fails to foresee. */
+  chainBlindness: number;
+  /** Decides which charges those are, so that every viewer misjudges different ones. */
+  salt: number;
+  /** A ring collapsing within this many ticks counts as lethal from that moment on. */
+  collapseLead: number;
+}
+
+/** A charge that does not exist yet: "what if one were laid on `cell` at relative tick `at`?" */
+export interface PlannedCharge {
+  cell: number;
+  at: number;
+  range: number;
+  pierce: boolean;
+}
+
+export class BlastForecast {
+  cols = 0;
+  rows = 0;
+  /** Lethal spans per cell, sorted by start; `spanStart` / `spanEnd` are inclusive relative ticks. */
+  readonly spanCount: Uint8Array;
+  readonly spanStart: Int16Array;
+  readonly spanEnd: Int16Array;
+  /** Relative tick from which a cell may be entered (0 = now, NEVER = solid for good). */
+  readonly openAt: Int16Array;
+  /** Index of the perceived charge resting on (or sliding towards) each cell, -1 when there is none. */
+  readonly chargeAt: Int8Array;
+
+  /** When the first planned charge would go off (relative tick). */
+  plannedBlastAt = NEVER;
+  /** How many crates the first planned charge would set alight. */
+  plannedCrates = 0;
+  /** When the viewer's next charge goes off, NEVER when it has none on the field. */
+  ownNextBlast = NEVER;
+  /** Per player index: when that player's next charge goes off (NEVER when it has none on the field). */
+  readonly nextBlastOf = new Int16Array(4);
+
+  private readonly flameNow: Uint8Array;
+  private readonly chargeCell = new Int16Array(MAX_CHARGES);
+  private readonly chargeTime = new Int16Array(MAX_CHARGES);
+  private readonly chargeFrom = new Int16Array(MAX_CHARGES);
+  private readonly chargeRange = new Uint8Array(MAX_CHARGES);
+  private readonly chargePierce = new Uint8Array(MAX_CHARGES);
+  private readonly chargeBlind = new Uint8Array(MAX_CHARGES);
+  private readonly chargeMine = new Uint8Array(MAX_CHARGES);
+  private readonly chargeOwner = new Int8Array(MAX_CHARGES);
+  private readonly chargeDone = new Uint8Array(MAX_CHARGES);
+  private chargeCount = 0;
+  /** Charges below this index are on the field; the ones from it on are only planned. */
+  private existing = 0;
+  private immune = 0;
+
+  constructor(size: number) {
+    this.spanCount = new Uint8Array(size);
+    this.spanStart = new Int16Array(size * MAX_SPANS);
+    this.spanEnd = new Int16Array(size * MAX_SPANS);
+    this.openAt = new Int16Array(size);
+    this.chargeAt = new Int8Array(size);
+    this.flameNow = new Uint8Array(size);
+  }
+
+  /** Rebuilds the forecast from `state`, optionally adding up to two charges that are only being considered. */
+  build(state: GameState, view: ForecastView, first: PlannedCharge | null, second: PlannedCharge | null): void {
+    const { cols, rows, grid } = state;
+    const size = cols * rows;
+    const { openAt, chargeAt, flameNow } = this;
+    this.cols = cols;
+    this.rows = rows;
+    this.immune = state.players[view.viewer]?.invulnTicks ?? 0;
+
+    this.spanCount.fill(0, 0, size);
+    chargeAt.fill(-1, 0, size);
+    flameNow.fill(0, 0, size);
+    for (let i = 0; i < size; i++) openAt[i] = grid[i] === CELL.Empty ? 0 : NEVER;
+    for (const b of state.burning) openAt[b.cy * cols + b.cx] = b.timer;
+    for (const f of state.flames) {
+      // A flame with one tick left is removed before it can hurt anybody again.
+      if (f.timer < 2) continue;
+      const cell = f.cy * cols + f.cx;
+      flameNow[cell] = 1;
+      this.addSpan(cell, 0, f.timer - 1);
+    }
+
+    let count = 0;
+    for (const b of state.bombs) {
+      if (count >= MAX_CHARGES - 2) break;
+      if (b.owner !== view.viewer && state.tick - b.placedTick < view.reactionTicks) continue;
+      const cell = b.slideDir === null ? Math.round(b.y) * cols + Math.round(b.x) : restingCell(state, b);
+      this.chargeCell[count] = cell;
+      this.chargeTime[count] = flameNow[cell] === 1 ? Math.min(b.timer, SIM.chainTicks) : b.timer;
+      this.chargeFrom[count] = 0;
+      this.chargeRange[count] = b.range;
+      this.chargePierce[count] = b.pierce ? 1 : 0;
+      this.chargeBlind[count] = misjudged(b.id, view) ? 1 : 0;
+      this.chargeMine[count] = b.owner === view.viewer ? 1 : 0;
+      this.chargeOwner[count] = b.owner;
+      this.chargeDone[count] = 0;
+      if (chargeAt[cell] < 0) chargeAt[cell] = count;
+      if (grid[cell] === CELL.Empty) openAt[cell] = NEVER;
+      count += 1;
+    }
+    this.existing = count;
+    this.chargeCount = count;
+    if (first) this.plan(grid, first);
+    if (second) this.plan(grid, second);
+
+    this.plannedBlastAt = NEVER;
+    this.plannedCrates = 0;
+    this.ownNextBlast = NEVER;
+    this.nextBlastOf.fill(NEVER);
+    // Detonations in chronological order; ties go to the older charge, as in the simulation.
+    for (;;) {
+      let next = -1;
+      let at = NEVER;
+      for (let i = 0; i < this.chargeCount; i++) {
+        if (this.chargeDone[i] === 0 && this.chargeTime[i] < at) {
+          at = this.chargeTime[i];
+          next = i;
+        }
+      }
+      if (next < 0) break;
+      const crates = this.detonate(grid, next, at);
+      if (next < this.existing) {
+        const owner = this.chargeOwner[next];
+        if (owner >= 0 && owner < 4 && at < this.nextBlastOf[owner]) this.nextBlastOf[owner] = at;
+      }
+      if (next === this.existing) {
+        this.plannedBlastAt = at;
+        this.plannedCrates = crates;
+      } else if (this.chargeMine[next] === 1 && at < this.ownNextBlast) {
+        this.ownNextBlast = at;
+      }
+    }
+
+    this.addCollapses(state, view.collapseLead);
+  }
+
+  /** Will anything lethal happen on this cell from now on? */
+  isThreatened(cell: number): boolean {
+    return this.spanCount[cell] > 0;
+  }
+
+  /** Relative tick of the first lethal moment on a cell, NEVER when it is not threatened. */
+  firstThreat(cell: number): number {
+    return this.spanCount[cell] > 0 ? this.spanStart[cell * MAX_SPANS] : NEVER;
+  }
+
+  /**
+   * How many crates a charge laid on `cell` would burn — counting only crates no
+   * pending blast will reach. Returns that count, plus 100 when `wanted` is one of them.
+   */
+  crateYield(grid: readonly number[], cell: number, range: number, pierce: boolean, wanted: number): number {
+    const { cols, openAt } = this;
+    let total = 0;
+    for (let d = 0; d < 4; d++) {
+      const stride = DIR_DX[d] + DIR_DY[d] * cols;
+      let c = cell;
+      for (let i = 0; i < range; i++) {
+        c += stride;
+        const g = grid[c];
+        if (g === CELL.Wall) break;
+        if (g !== CELL.Crate || openAt[c] !== NEVER) continue;
+        total += c === wanted ? 101 : 1;
+        if (!pierce) break;
+      }
+    }
+    return total;
+  }
+
+  private plan(grid: readonly number[], planned: PlannedCharge): void {
+    const index = this.chargeCount;
+    this.chargeCell[index] = planned.cell;
+    this.chargeTime[index] = planned.at + SIM.bombFuseTicks;
+    this.chargeFrom[index] = planned.at;
+    this.chargeRange[index] = planned.range;
+    this.chargePierce[index] = planned.pierce ? 1 : 0;
+    this.chargeBlind[index] = 0;
+    this.chargeMine[index] = 0;
+    this.chargeDone[index] = 0;
+    if (grid[planned.cell] === CELL.Empty) this.openAt[planned.cell] = NEVER;
+    this.chargeCount = index + 1;
+  }
+
+  /** Burns the cross of charge `index` at relative tick `at`; returns the number of crates set alight. */
+  private detonate(grid: readonly number[], index: number, at: number): number {
+    const { cols, openAt, chargeAt, chargeDone, chargeTime, chargeCell, chargeFrom, existing, chargeCount } = this;
+    const cell = chargeCell[index];
+    const range = this.chargeRange[index];
+    const pierce = this.chargePierce[index] === 1;
+    const until = at + SIM.flameTicks - 1;
+    chargeDone[index] = 1;
+    if (grid[cell] === CELL.Empty && openAt[cell] === NEVER) openAt[cell] = at;
+    this.addSpan(cell, at, until);
+
+    let crates = 0;
+    for (let d = 0; d < 4; d++) {
+      const stride = DIR_DX[d] + DIR_DY[d] * cols;
+      let c = cell;
+      for (let i = 0; i < range; i++) {
+        c += stride;
+        const g = grid[c];
+        if (g === CELL.Wall) break;
+        if (g === CELL.Crate) {
+          const open = openAt[c];
+          if (open === NEVER) {
+            openAt[c] = at + SIM.flameTicks;
+            crates += 1;
+          }
+          // An intact crate catches fire, one that is still burning just blocks: either way the blast ends here.
+          if (open === NEVER || at < open) {
+            if (pierce) continue;
+            break;
+          }
+        }
+        let other = chargeAt[c];
+        if (other >= 0 && chargeDone[other] === 1) other = -1;
+        for (let k = existing; other < 0 && k < chargeCount; k++) {
+          if (chargeDone[k] === 0 && chargeCell[k] === c && chargeFrom[k] <= at) other = k;
+        }
+        this.addSpan(c, at, until);
+        if (other >= 0) {
+          if (this.chargeBlind[other] === 0 && chargeTime[other] > at + SIM.chainTicks) {
+            chargeTime[other] = at + SIM.chainTicks;
+          }
+          break;
+        }
+      }
+    }
+    return crates;
+  }
+
+  /** Rings due to collapse within `lead` ticks: lethal from the collapse on, and gone for good. */
+  private addCollapses(state: GameState, lead: number): void {
+    if (state.roundTicks <= 0) return;
+    const { cols, rows } = state;
+    const { collapsedRings, totalRings } = state.collapse;
+    for (let ring = collapsedRings; ring < totalRings; ring++) {
+      const at = state.roundTicks + ring * SIM.ringIntervalTicks + SIM.ringWarningTicks - state.tick;
+      if (at > lead) break;
+      for (let cy = 1; cy < rows - 1; cy++) {
+        for (let cx = 1; cx < cols - 1; cx++) {
+          if (ringOf(cols, rows, cx, cy) === ring) this.addSpan(cy * cols + cx, Math.max(0, at), NEVER);
+        }
+      }
+    }
+  }
+
+  private addSpan(cell: number, from: number, to: number): void {
+    if (from < this.immune) from = this.immune;
+    if (to < from) return;
+    const { spanStart, spanEnd } = this;
+    const base = cell * MAX_SPANS;
+    const n = this.spanCount[cell];
+
+    let at = 0;
+    while (at < n && spanEnd[base + at] + MIN_LULL < from) at += 1;
+    if (at < n && spanStart[base + at] - MIN_LULL <= to) {
+      // Overlaps (or nearly touches) span `at`: widen it and swallow the ones it now reaches.
+      const start = Math.min(spanStart[base + at], from);
+      let end = Math.max(spanEnd[base + at], to);
+      let last = at;
+      while (last + 1 < n && spanStart[base + last + 1] - MIN_LULL <= end) {
+        last += 1;
+        end = Math.max(end, spanEnd[base + last]);
+      }
+      spanStart[base + at] = start;
+      spanEnd[base + at] = end;
+      const removed = last - at;
+      if (removed > 0) {
+        for (let i = last + 1; i < n; i++) {
+          spanStart[base + i - removed] = spanStart[base + i];
+          spanEnd[base + i - removed] = spanEnd[base + i];
+        }
+        this.spanCount[cell] = n - removed;
+      }
+      return;
+    }
+    if (n === MAX_SPANS) {
+      // No room left: stretch a neighbour over the gap, which only errs on the safe side.
+      if (at === n) spanEnd[base + n - 1] = to;
+      else spanStart[base + at] = from;
+      return;
+    }
+    for (let i = n; i > at; i--) {
+      spanStart[base + i] = spanStart[base + i - 1];
+      spanEnd[base + i] = spanEnd[base + i - 1];
+    }
+    spanStart[base + at] = from;
+    spanEnd[base + at] = to;
+    this.spanCount[cell] = n + 1;
+  }
+}
+
+/** Does this viewer fail to foresee the chain reaction of that charge? */
+function misjudged(bombId: number, view: ForecastView): boolean {
+  if (view.chainBlindness <= 0) return false;
+  const h = Math.imul(bombId ^ view.salt, 0x9e3779b1) >>> 0;
+  return h / 4294967296 < view.chainBlindness;
+}
+
+/** Cell on which a sliding charge will be when it stops or goes off, with the field as it is now. */
+function restingCell(state: GameState, bomb: BombState): number {
+  const dir = bomb.slideDir ?? 0;
+  const dx = DIR_DX[dir];
+  const dy = DIR_DY[dir];
+  const reach = (bomb.timer * SIM.bombSlideSpeed) / TICK_RATE;
+  // The charge only looks at what lies ahead when it is on a cell centre.
+  let cx = dx > 0 ? Math.ceil(bomb.x) : dx < 0 ? Math.floor(bomb.x) : bomb.x;
+  let cy = dy > 0 ? Math.ceil(bomb.y) : dy < 0 ? Math.floor(bomb.y) : bomb.y;
+  let travelled = Math.abs(cx - bomb.x) + Math.abs(cy - bomb.y);
+  while (travelled <= reach) {
+    const nx = cx + dx;
+    const ny = cy + dy;
+    if (state.grid[ny * state.cols + nx] !== CELL.Empty) break;
+    const other = bombAtCell(state, nx, ny);
+    if (other && other !== bomb) break;
+    let occupied = false;
+    for (const p of state.players) {
+      if (p.alive && overlapsCell(p.x, p.y, nx, ny)) occupied = true;
+    }
+    if (occupied) break;
+    cx = nx;
+    cy = ny;
+    travelled += 1;
+  }
+  if (travelled > reach) {
+    cx = Math.round(bomb.x + dx * reach);
+    cy = Math.round(bomb.y + dy * reach);
+  }
+  return cy * state.cols + cx;
+}

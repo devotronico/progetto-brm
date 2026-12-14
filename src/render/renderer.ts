@@ -1,0 +1,548 @@
+/**
+ * The renderer behind `createRenderer()`: owns the WebGL context, the scene and
+ * the frame loop contract (startRound / syncTick / render), and wires the views
+ * of the arena, the actors and the effects together.
+ */
+import { Color, NeutralToneMapping, PCFShadowMap, Scene, Vector3, WebGLRenderer, type Texture } from 'three';
+import type {
+  CameraMode,
+  GameRenderer,
+  GraphicsQuality,
+  RendererOptions,
+  RoundRenderInfo,
+  ViewInsets,
+} from '../contracts';
+import type { GameEvent, GameState, ThemeId } from '../sim/types';
+import { ChargesView } from './actors/charges';
+import { FlameField } from './actors/flames';
+import { PickupsView } from './actors/pickups';
+import { PlayersView } from './actors/players';
+import { NameTags } from './actors/tags';
+import { CameraRig } from './core/camera';
+import { paintingToTexture } from './core/canvas';
+import { clamp01, Rng } from './core/math';
+import { GlowPipeline } from './core/post';
+import { QUALITY_PROFILES, type QualityProfile } from './core/quality';
+import { ResourceBag } from './core/resources';
+import { seatColors, type SeatColors } from './core/seats';
+import { Effects } from './fx/effects';
+import { ArenaView } from './world/arena';
+import { Festival } from './world/festival';
+import { StageLighting } from './world/lighting';
+import { paintSoftDot } from './world/painters';
+import { SkyView } from './world/sky';
+import type { KitEnv, ThemeKit } from './world/themeKit';
+import { createThemeKit } from './world/themes';
+
+/** Longest step of visual time taken in one frame: a stalled tab must not fast-forward the effects. */
+const MAX_FRAME_SECONDS = 0.1;
+/** How far the lights go down when a round ends in a draw. */
+const DRAW_MOOD = 0.62;
+/** Height the camera aims at when it closes in on the winner. */
+const FOCUS_HEIGHT = 0.55;
+/** Strength left to the screen shake when the player prefers reduced motion. */
+const CALM_SHAKE = 0.35;
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+export const WEBGL_UNAVAILABLE =
+  'Impossibile avviare la grafica 3D: WebGL 2 non è disponibile. Aggiorna il browser o attiva l’accelerazione hardware, poi ricarica la pagina.';
+/** Shown over the stage while the browser has taken the GPU context away. */
+export const GRAPHICS_LOST_TITLE = 'Grafica 3D interrotta';
+export const GRAPHICS_LOST_TEXT =
+  'La scheda video ha reimpostato la grafica. Attendi qualche istante: se l’immagine non torna, ricarica la pagina.';
+
+/** The notice over the stage while the GPU context is lost (inline styles: it must not depend on the page CSS). */
+function createLostNotice(): HTMLElement {
+  const notice = document.createElement('div');
+  notice.setAttribute('role', 'alert');
+  notice.dataset.mcGraphicsLost = '';
+  Object.assign(notice.style, {
+    position: 'absolute',
+    inset: '0',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '0.6em',
+    padding: '2em',
+    background: 'rgba(13, 11, 30, 0.88)',
+    color: '#fff6e0',
+    font: "600 20px/1.4 'Fredoka', system-ui, sans-serif",
+    textAlign: 'center',
+    pointerEvents: 'none',
+    zIndex: '1',
+  } satisfies Partial<CSSStyleDeclaration>);
+  const title = document.createElement('strong');
+  title.textContent = GRAPHICS_LOST_TITLE;
+  title.style.fontSize = '1.5em';
+  const text = document.createElement('span');
+  text.textContent = GRAPHICS_LOST_TEXT;
+  text.style.maxWidth = '32em';
+  notice.append(title, text);
+  return notice;
+}
+
+/** Counters of the live GPU resources and of the latest frame (for the sandbox and for leak checks). */
+export interface RenderStats {
+  geometries: number;
+  textures: number;
+  programs: number;
+  drawCalls: number;
+  triangles: number;
+}
+
+/** See StageRenderer.probe(). Cells are grid indices (cy * cols + cx); positions are world units. */
+export interface StageProbe {
+  /** Objects in the scene graph, and how many of them are visible. */
+  objects: number;
+  visible: number;
+  flames: number[];
+  arena: ReturnType<ArenaView['probe']> | null;
+  players: ReturnType<PlayersView['probe']>;
+  /** Per player: is its name tag shown, and is its seat glyph alone shown above its head? */
+  tags: ReturnType<NameTags['probe']>;
+  charges: ReturnType<ChargesView['probe']>;
+  pickups: ReturnType<PickupsView['probe']>;
+  frame: ReturnType<CameraRig['frameOf']>;
+  /** Reduced motion in effect, and the current screen shake (trauma units). */
+  motion: { calm: boolean; shake: number };
+}
+
+const NO_EVENTS: readonly GameEvent[] = [];
+const ALWAYS_FLOOR = (): boolean => true;
+const _focus = new Vector3();
+
+export class StageRenderer implements GameRenderer {
+  readonly canvas: HTMLCanvasElement;
+
+  private readonly container: HTMLElement;
+  private readonly gl: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly rig = new CameraRig();
+  private readonly bag = new ResourceBag();
+  private readonly kitEnv: KitEnv;
+  private readonly softDot: Texture;
+  private readonly lighting: StageLighting;
+  private readonly sky: SkyView;
+  private readonly effects: Effects;
+  private readonly players: PlayersView;
+  private readonly charges: ChargesView;
+  private readonly pickups: PickupsView;
+  private readonly flames: FlameField;
+  private readonly tags: NameTags;
+  private readonly rng = new Rng(1);
+  private readonly kits = new Map<ThemeId, ThemeKit>();
+  private readonly haze = new Color();
+  private readonly resizeObserver: ResizeObserver;
+  /** The browser's "reduce motion" preference (the game settings only carry the shake switch). */
+  private readonly motionQuery: MediaQueryList | null;
+  private calm = false;
+
+  private profile: QualityProfile;
+  private arena: ArenaView | null = null;
+  private festival: Festival | null = null;
+  private glow: GlowPipeline | null = null;
+  private roundBag = new ResourceBag();
+  private seats: SeatColors[] = [];
+  private winner: number | null = null;
+  private width = 0;
+  private height = 0;
+  private pixelRatio = 0;
+  private devicePixelRatio = 0;
+  private time = 0;
+  private alpha = 0;
+  private contextLost = false;
+  private lostNotice: HTMLElement | null = null;
+  private disposed = false;
+
+  constructor(container: HTMLElement, options: RendererOptions) {
+    this.container = container;
+    this.profile = QUALITY_PROFILES[options.quality ?? 'medium'];
+
+    const canvas = document.createElement('canvas');
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    const context = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: true,
+      depth: true,
+      stencil: false,
+      powerPreference: 'high-performance',
+    });
+    if (!context) throw new Error(WEBGL_UNAVAILABLE);
+    try {
+      this.gl = new WebGLRenderer({ canvas, context, antialias: true });
+    } catch (cause) {
+      throw new Error(WEBGL_UNAVAILABLE, { cause });
+    }
+    this.canvas = canvas;
+    this.gl.toneMapping = NeutralToneMapping;
+    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.type = PCFShadowMap;
+    this.gl.setClearColor(0x0d0b1e, 1);
+    // A frame can take several passes: its statistics are reset by hand, once per frame.
+    this.gl.info.autoReset = false;
+
+    const anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
+    this.kitEnv = { anisotropy, bag: this.bag };
+    this.softDot = this.bag.add(paintingToTexture(paintSoftDot(64, 0.45)));
+    this.lighting = new StageLighting(this.scene);
+    this.sky = new SkyView(this.scene);
+    this.effects = new Effects(this.scene, this.rng, this.softDot);
+    this.players = new PlayersView(this.scene, this.effects, this.rng);
+    this.charges = new ChargesView(this.scene, this.effects, this.rng);
+    this.pickups = new PickupsView(this.scene, this.effects, this.rng, anisotropy);
+    this.flames = new FlameField(this.scene, this.effects, this.rng);
+    this.tags = new NameTags(this.scene);
+
+    this.rig.setShakeEnabled(options.screenShake ?? true);
+    this.motionQuery = typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED_MOTION) : null;
+    this.motionQuery?.addEventListener('change', this.onMotionChange);
+    this.applyMotion();
+    this.applyQuality();
+
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored);
+    container.appendChild(canvas);
+    this.resizeObserver = new ResizeObserver(this.onResize);
+    this.resizeObserver.observe(container);
+    this.resize();
+  }
+
+  // ───────────────────────────── settings ─────────────────────────────
+
+  setQuality(quality: GraphicsQuality): void {
+    if (this.disposed || quality === this.profile.level) return;
+    this.profile = QUALITY_PROFILES[quality];
+    this.applyQuality();
+    this.resize();
+    // Shadows and glow change the shaders: get the new ones ready before they are needed.
+    this.warmUp();
+  }
+
+  setScreenShake(enabled: boolean): void {
+    this.rig.setShakeEnabled(enabled);
+  }
+
+  setViewInsets(insets: ViewInsets): void {
+    this.rig.setInsets(insets);
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    this.rig.setMode(mode);
+  }
+
+  private readonly onMotionChange = (): void => {
+    if (!this.disposed) this.applyMotion();
+  };
+
+  /**
+   * Reduced motion (a browser preference): the shake keeps only a hint of
+   * itself, the big flashes are toned down and the sudden-death warning heats
+   * up without blinking.
+   */
+  private applyMotion(): void {
+    this.calm = this.motionQuery?.matches ?? false;
+    this.rig.setShakeScale(this.calm ? CALM_SHAKE : 1);
+    this.effects.setCalm(this.calm);
+    if (this.arena) this.arena.calm = this.calm;
+  }
+
+  private applyQuality(): void {
+    const { profile } = this;
+    this.lighting.setShadows(profile);
+    this.effects.setQuality(profile);
+    this.players.setShadows(profile.shadows);
+    this.charges.setShadows(profile.shadows);
+    this.pickups.setShadows(profile.shadows);
+    const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
+    if (wantGlow && !this.glow) {
+      this.glow = new GlowPipeline(this.gl);
+      if (this.width > 0 && this.height > 0) this.glow.setSize(this.canvas.width, this.canvas.height);
+    } else if (!wantGlow && this.glow) {
+      this.glow.dispose();
+      this.glow = null;
+    }
+  }
+
+  // ───────────────────────────── rounds ─────────────────────────────
+
+  startRound(state: GameState, info: RoundRenderInfo): void {
+    if (this.disposed) return;
+    this.clearRound();
+    this.rng.reseed(state.seed);
+    const kit = this.kitOf(info.arena.theme);
+    this.seats = state.players.map((p) => seatColors(info.players[p.index]?.slot ?? p.slot));
+    this.winner = null;
+
+    const arena = new ArenaView(kit, state, this.effects, this.rng, this.roundBag);
+    arena.calm = this.calm;
+    for (const object of kit.buildSurroundings(arena.layout, this.rng, this.roundBag)) arena.group.add(object);
+    this.festival = new Festival(arena.layout, kit.spec, this.rng, this.roundBag, this.softDot);
+    arena.group.add(this.festival.group);
+    this.arena = arena;
+    this.scene.add(arena.group);
+    this.effects.debris.hasFloorAt = (x, z) => arena.hasFloorAt(x, z);
+
+    this.sky.setTheme(kit.spec);
+    this.lighting.setTheme(kit.spec.light);
+    this.lighting.setMood(1, true);
+    this.lighting.fit(arena.layout, arena.propHeight);
+    this.rig.setArena({ halfX: arena.layout.halfX, halfZ: arena.layout.halfZ, height: arena.propHeight });
+    this.rig.calm();
+
+    this.players.startRound(state, this.seats, this.haze.setHex(kit.spec.sky.nadir));
+    this.charges.reset(state.cols, state.rows);
+    this.pickups.reset(state.cols, state.rows);
+    this.flames.reset(state.cols, state.rows);
+    this.charges.sync(state, NO_EVENTS, this.seats, arena);
+    this.pickups.sync(state, NO_EVENTS, this.seats, arena);
+    this.flames.sync(state, this.colorOf, this.liftOf, true);
+    this.tags.startRound(state, info, this.seats);
+    this.alpha = 0;
+    this.warmUp();
+  }
+
+  /**
+   * Hands every shader the round can need to the driver now, while the round is
+   * being set up: flames, sparks, smoke, debris, pickups, the shield bubble and a
+   * spare charge (charges join the scene only when laid). Compiled at first use
+   * instead, they froze the frame of the first charge and of the first blast of
+   * a session (up to a fifth of a second on an integrated GPU).
+   */
+  private warmUp(): void {
+    if (this.contextLost || this.disposed || !this.arena) return;
+    const spare = this.charges.prepare(this.seats);
+    if (spare) this.scene.add(spare);
+    try {
+      this.gl.compile(this.scene, this.rig.camera);
+      this.glow?.compile(this.scene, this.rig.camera);
+    } finally {
+      if (spare) this.scene.remove(spare);
+    }
+  }
+
+  syncTick(state: GameState, events: readonly GameEvent[]): void {
+    const arena = this.arena;
+    if (this.disposed || !arena || state.cols !== arena.cols || state.rows !== arena.rows) return;
+    arena.sync(state);
+    this.players.sync(state, events, arena);
+    this.charges.sync(state, events, this.seats, arena);
+    this.pickups.sync(state, events, this.seats, arena);
+    this.flames.sync(state, this.colorOf, this.liftOf, false);
+    this.tags.sync(state);
+    for (const event of events) this.playEvent(event, arena);
+  }
+
+  celebrate(winner: number | null): void {
+    if (this.disposed || !this.arena) return;
+    if (winner !== null && this.players.celebrate(winner) && this.players.positionOf(winner, this.alpha, _focus)) {
+      this.winner = winner;
+      this.rig.celebrate(_focus.x, FOCUS_HEIGHT, _focus.z);
+      return;
+    }
+    // A draw: the view stays wide and the lights go down a little.
+    this.winner = null;
+    this.lighting.setMood(DRAW_MOOD);
+  }
+
+  stats(): RenderStats {
+    const { memory, render, programs } = this.gl.info;
+    return {
+      geometries: memory.geometries,
+      textures: memory.textures,
+      programs: programs?.length ?? 0,
+      drawCalls: render.calls,
+      triangles: render.triangles,
+    };
+  }
+
+  /**
+   * What the stage shows right now, read back from the scene objects: used by
+   * the sandbox flows to compare the picture with the state. Not used by the game.
+   */
+  probe(): StageProbe {
+    let objects = 0;
+    let visible = 0;
+    this.scene.traverse(() => {
+      objects += 1;
+    });
+    this.scene.traverseVisible(() => {
+      visible += 1;
+    });
+    return {
+      objects,
+      visible,
+      flames: this.flames.probe(),
+      arena: this.arena?.probe() ?? null,
+      players: this.players.probe(),
+      tags: this.tags.probe(),
+      charges: this.charges.probe(),
+      pickups: this.pickups.probe(),
+      frame: this.rig.frameOf(),
+      motion: { calm: this.calm, shake: this.rig.shakeLevel },
+    };
+  }
+
+  private clearRound(): void {
+    this.effects.clear();
+    this.effects.debris.hasFloorAt = ALWAYS_FLOOR;
+    if (this.arena) {
+      this.scene.remove(this.arena.group);
+      this.arena.dispose();
+      this.arena = null;
+      this.festival = null;
+    }
+    this.roundBag.dispose();
+    this.roundBag = new ResourceBag();
+  }
+
+  private kitOf(theme: ThemeId): ThemeKit {
+    let kit = this.kits.get(theme);
+    if (!kit) {
+      kit = createThemeKit(theme, this.kitEnv);
+      this.kits.set(theme, kit);
+    }
+    return kit;
+  }
+
+  private readonly colorOf = (player: number): Color => (this.seats[player] ?? seatColors(0)).color;
+
+  private readonly liftOf = (cell: number): number => this.arena?.flameLift(cell) ?? 0;
+
+  /** Turns one sim event into its one-shot effect. Everything that lasts is drawn from the state instead. */
+  private playEvent(event: GameEvent, arena: ArenaView): void {
+    switch (event.type) {
+      case 'explosion': {
+        const color = this.colorOf(event.owner);
+        this.effects.blastCenter(arena.cellX(event.cx), arena.cellZ(event.cy), color, event.cells.length);
+        for (const cell of event.cells) this.effects.blastCell(arena.cellX(cell.cx), arena.cellZ(cell.cy), color);
+        break;
+      }
+      case 'ringWarning':
+        this.effects.shake(0.16);
+        break;
+      case 'ringCollapsed':
+        this.effects.shake(0.5);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ───────────────────────────── frames ─────────────────────────────
+
+  render(alpha: number, dt: number): void {
+    if (this.disposed) return;
+    if (window.devicePixelRatio !== this.devicePixelRatio) this.resize();
+    const step = Math.min(Math.max(dt, 0), MAX_FRAME_SECONDS);
+    this.alpha = clamp01(alpha);
+    this.time += step;
+    this.advance(step);
+    this.draw();
+  }
+
+  private advance(dt: number): void {
+    const { arena, effects, alpha, time } = this;
+    effects.blobs.begin();
+    if (arena) {
+      arena.update(dt, alpha, time);
+      this.players.update(alpha, dt, time, arena);
+      this.charges.update(alpha, dt, time, arena);
+      this.pickups.update(alpha, time, arena);
+      this.flames.update(dt, this.colorOf);
+      this.tags.update(alpha, dt, this.players);
+      this.festival?.update(time);
+      if (this.winner !== null && this.players.positionOf(this.winner, alpha, _focus)) {
+        this.rig.moveFocus(_focus.x, FOCUS_HEIGHT, _focus.z);
+      }
+    }
+    effects.blobs.end();
+    effects.update(dt, time);
+    this.lighting.update(dt);
+    this.rig.addShake(effects.consumeShake());
+    this.rig.update(dt);
+    this.sky.update(this.rig.camera, time);
+  }
+
+  private draw(): void {
+    if (this.contextLost || this.width === 0 || this.height === 0) return;
+    this.gl.info.reset();
+    this.gl.setRenderTarget(null);
+    this.gl.render(this.scene, this.rig.camera);
+    this.glow?.render(this.scene, this.rig.camera);
+  }
+
+  // ───────────────────────────── canvas ─────────────────────────────
+
+  private readonly onResize = (): void => {
+    if (this.disposed || !this.resize()) return;
+    // Resizing clears the drawing buffer: redraw at once so that the canvas never flashes empty.
+    this.advance(0);
+    this.draw();
+  };
+
+  /** Matches the drawing buffer to the container and the quality level. Returns true when it changed. */
+  private resize(): boolean {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    this.devicePixelRatio = window.devicePixelRatio;
+    const pixelRatio = Math.min(Math.max(this.devicePixelRatio, 1), this.profile.maxPixelRatio);
+    if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return false;
+    this.width = width;
+    this.height = height;
+    this.pixelRatio = pixelRatio;
+    if (width === 0 || height === 0) return false;
+    this.gl.setPixelRatio(pixelRatio);
+    this.gl.setSize(width, height, false);
+    this.glow?.setSize(this.canvas.width, this.canvas.height);
+    this.rig.setViewport(width, height);
+    return true;
+  }
+
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    if (!this.disposed && !this.lostNotice) {
+      this.lostNotice = createLostNotice();
+      this.container.appendChild(this.lostNotice);
+    }
+  };
+
+  private readonly onContextRestored = (): void => {
+    this.contextLost = false;
+    this.lostNotice?.remove();
+    this.lostNotice = null;
+    if (this.disposed) return;
+    this.advance(0);
+    this.draw();
+  };
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resizeObserver.disconnect();
+    this.motionQuery?.removeEventListener('change', this.onMotionChange);
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.lostNotice?.remove();
+    this.lostNotice = null;
+    this.clearRound();
+    this.glow?.dispose();
+    this.glow = null;
+    this.tags.dispose();
+    this.flames.dispose();
+    this.pickups.dispose();
+    this.charges.dispose();
+    this.players.dispose();
+    this.effects.dispose();
+    this.sky.dispose();
+    this.lighting.dispose();
+    this.bag.dispose();
+    this.kits.clear();
+    this.gl.dispose();
+    this.gl.forceContextLoss();
+    this.canvas.remove();
+  }
+}

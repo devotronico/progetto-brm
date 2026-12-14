@@ -1,0 +1,4 @@
+/* Styles of the application shell. Fonts are imported by the entry point. */
+@import './base.css';
+@import './screens.css';
+@import './match.css';

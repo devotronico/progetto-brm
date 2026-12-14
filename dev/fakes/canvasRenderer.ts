@@ -1,0 +1,282 @@
+/**
+ * Development stand-in for the 3D renderer: a plain top-down 2D view that
+ * implements GameRenderer, so the app shell can be built and tested before (and
+ * independently of) the real one. Every call is also counted on
+ * `window.__renderLog`, for the flow scripts.
+ */
+import {
+  SLOT_LOOKS,
+  type CameraMode,
+  type GameRenderer,
+  type GraphicsQuality,
+  type RendererOptions,
+  type RoundRenderInfo,
+  type ViewInsets,
+} from '../../src/contracts';
+import { CELL, type GameEvent, type GameState, type PickupKind } from '../../src/sim/types';
+
+export interface RenderLog {
+  created: number;
+  disposed: number;
+  startRound: number;
+  syncTick: number;
+  frames: number;
+  /** Frames drawn with dt = 0 (the game was paused). */
+  frozenFrames: number;
+  celebrate: (number | null)[];
+  quality: GraphicsQuality;
+  screenShake: boolean;
+  cameraMode: CameraMode;
+  insets: ViewInsets;
+  arenaId: string | null;
+  labels: string[];
+}
+
+declare global {
+  interface Window {
+    __renderLog?: RenderLog;
+  }
+}
+
+const PICKUP_STYLE: Readonly<Record<PickupKind, { color: string; letter: string }>> = {
+  bomb: { color: '#ff5a3c', letter: 'M' },
+  range: { color: '#ffb81f', letter: 'G' },
+  speed: { color: '#35b8f2', letter: 'V' },
+  kick: { color: '#55c768', letter: 'C' },
+  pierce: { color: '#b678f0', letter: 'P' },
+  shield: { color: '#8fa3c4', letter: 'S' },
+};
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+export function createCanvasRenderer(container: HTMLElement, options: RendererOptions = {}): GameRenderer {
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
+  container.append(canvas);
+  const context = canvas.getContext('2d');
+  if (context === null) throw new Error('2D canvas not available');
+  const ctx = context;
+
+  const log: RenderLog = (window.__renderLog ??= {
+    created: 0,
+    disposed: 0,
+    startRound: 0,
+    syncTick: 0,
+    frames: 0,
+    frozenFrames: 0,
+    celebrate: [],
+    quality: 'high',
+    screenShake: true,
+    cameraMode: 'game',
+    insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    arenaId: null,
+    labels: [],
+  });
+  log.created += 1;
+  log.quality = options.quality ?? 'high';
+  log.screenShake = options.screenShake ?? true;
+
+  let state: GameState | null = null;
+  let info: RoundRenderInfo | null = null;
+  /** The state is mutated in place by the simulation: the positions of the last two ticks are copied here. */
+  let previous: Point[] = [];
+  let latest: Point[] = [];
+  let winner: number | null | undefined;
+  let clock = 0;
+  let width = 0;
+  let height = 0;
+
+  function resize(): void {
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    width = container.clientWidth;
+    height = container.clientHeight;
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+
+  function drawBackground(): void {
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, '#2b1d57');
+    gradient.addColorStop(1, '#121433');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  function drawScene(current: GameState, round: RoundRenderInfo, alpha: number): void {
+    const { insets } = log;
+    const attract = log.cameraMode === 'attract';
+    const freeW = width - insets.left - insets.right;
+    const freeH = height - insets.top - insets.bottom;
+    const fill = attract ? 0.8 : 0.94;
+    const cell = Math.max(4, Math.floor(Math.min((freeW * fill) / current.cols, (freeH * fill) / current.rows)));
+    const sway = attract ? Math.sin(clock * 0.4) * cell * 0.6 : 0;
+    const originX = insets.left + (freeW - cell * current.cols) / 2 + sway;
+    const originY = insets.top + (freeH - cell * current.rows) / 2;
+    const px = (cx: number): number => originX + cx * cell;
+    const py = (cy: number): number => originY + cy * cell;
+    const warning = current.collapse.warningRing;
+
+    for (let cy = 0; cy < current.rows; cy++) {
+      for (let cx = 0; cx < current.cols; cx++) {
+        const value = current.grid[cy * current.cols + cx];
+        const x = px(cx);
+        const y = py(cy);
+        if (value === CELL.Pit) {
+          ctx.fillStyle = '#07060f';
+          ctx.fillRect(x, y, cell, cell);
+          continue;
+        }
+        ctx.fillStyle = (cx + cy) % 2 === 0 ? '#e7d3a6' : '#dcc693';
+        ctx.fillRect(x, y, cell, cell);
+        if (value === CELL.Wall) {
+          ctx.fillStyle = '#4a3b5e';
+          ctx.fillRect(x, y, cell, cell);
+          ctx.fillStyle = '#655479';
+          ctx.fillRect(x + cell * 0.1, y + cell * 0.1, cell * 0.8, cell * 0.35);
+        } else if (value === CELL.Crate) {
+          const burning = current.burning.some((crate) => crate.cx === cx && crate.cy === cy);
+          ctx.fillStyle = burning ? '#ff8a2a' : '#b9773b';
+          ctx.fillRect(x + cell * 0.08, y + cell * 0.08, cell * 0.84, cell * 0.84);
+          ctx.strokeStyle = burning ? '#ffe08a' : '#7d4a1d';
+          ctx.lineWidth = Math.max(1, cell * 0.07);
+          ctx.strokeRect(x + cell * 0.14, y + cell * 0.14, cell * 0.72, cell * 0.72);
+        }
+        const ring = Math.min(cx - 1, cy - 1, current.cols - 2 - cx, current.rows - 2 - cy);
+        if (warning >= 0 && ring === warning && Math.floor(clock * 6) % 2 === 0) {
+          ctx.fillStyle = 'rgba(255, 60, 40, 0.45)';
+          ctx.fillRect(x, y, cell, cell);
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const pickup of current.pickups) {
+      const style = PICKUP_STYLE[pickup.kind];
+      ctx.fillStyle = style.color;
+      ctx.beginPath();
+      ctx.arc(px(pickup.cx) + cell / 2, py(pickup.cy) + cell / 2, cell * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2a1f3d';
+      ctx.font = `700 ${Math.round(cell * 0.36)}px sans-serif`;
+      ctx.fillText(style.letter, px(pickup.cx) + cell / 2, py(pickup.cy) + cell / 2 + 1);
+    }
+
+    for (const flame of current.flames) {
+      ctx.fillStyle = `rgba(255, ${140 + flame.timer * 3}, 40, ${0.45 + flame.timer / 60})`;
+      ctx.fillRect(px(flame.cx) + cell * 0.06, py(flame.cy) + cell * 0.06, cell * 0.88, cell * 0.88);
+    }
+
+    for (const bomb of current.bombs) {
+      const x = px(bomb.x) + cell / 2;
+      const y = py(bomb.y) + cell / 2;
+      const pulse = 0.3 + 0.05 * Math.sin((bomb.fuseTicks - bomb.timer) * 0.35);
+      ctx.fillStyle = '#c92a2a';
+      ctx.beginPath();
+      ctx.arc(x, y, cell * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = Math.max(1.5, cell * 0.08);
+      ctx.beginPath();
+      ctx.arc(x, y, cell * 0.4, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * bomb.timer) / bomb.fuseTicks);
+      ctx.stroke();
+    }
+
+    current.players.forEach((player, index) => {
+      if (!player.alive) return;
+      const look = SLOT_LOOKS[player.slot] ?? SLOT_LOOKS[0]!;
+      const from = previous[index] ?? player;
+      const to = latest[index] ?? player;
+      const x = px(from.x + (to.x - from.x) * alpha) + cell / 2;
+      const y = py(from.y + (to.y - from.y) * alpha) + cell / 2;
+      if (player.shield || player.invulnTicks > 0) {
+        ctx.strokeStyle = '#bfe6ff';
+        ctx.lineWidth = Math.max(2, cell * 0.08);
+        ctx.beginPath();
+        ctx.arc(x, y, cell * 0.47, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = look.color;
+      ctx.strokeStyle = look.dark;
+      ctx.lineWidth = Math.max(2, cell * 0.09);
+      ctx.beginPath();
+      ctx.arc(x, y, cell * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const label = round.players[index]?.label ?? '?';
+      ctx.font = `700 ${Math.round(cell * 0.3)}px sans-serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(winner === index ? `${label} ★` : label, x, y + 1);
+    });
+  }
+
+  function drawCaption(): void {
+    const text = `renderer 2D di sviluppo · camera ${log.cameraMode} · qualità ${log.quality} · scuotimento ${log.screenShake ? 'sì' : 'no'}`;
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillText(text, 8, height - 6);
+  }
+
+  return {
+    canvas,
+    setQuality(quality: GraphicsQuality): void {
+      log.quality = quality;
+    },
+    setScreenShake(enabled: boolean): void {
+      log.screenShake = enabled;
+    },
+    setViewInsets(insets: ViewInsets): void {
+      log.insets = { ...insets };
+    },
+    setCameraMode(mode: CameraMode): void {
+      log.cameraMode = mode;
+    },
+    startRound(next: GameState, round: RoundRenderInfo): void {
+      state = next;
+      info = round;
+      latest = positions(next);
+      previous = latest;
+      winner = undefined;
+      log.startRound += 1;
+      log.arenaId = round.arena.id;
+      log.labels = round.players.map((player) => player.label);
+    },
+    syncTick(next: GameState, _events: readonly GameEvent[]): void {
+      previous = latest;
+      latest = positions(next);
+      state = next;
+      log.syncTick += 1;
+    },
+    render(alpha: number, dt: number): void {
+      log.frames += 1;
+      if (dt === 0) log.frozenFrames += 1;
+      clock += dt;
+      drawBackground();
+      if (state !== null && info !== null) drawScene(state, info, alpha);
+      drawCaption();
+    },
+    celebrate(who: number | null): void {
+      winner = who;
+      log.celebrate.push(who);
+    },
+    dispose(): void {
+      observer.disconnect();
+      canvas.remove();
+      log.disposed += 1;
+    },
+  };
+}
+
+function positions(state: GameState): Point[] {
+  return state.players.map((player) => ({ x: player.x, y: player.y }));
+}

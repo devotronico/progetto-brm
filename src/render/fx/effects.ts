@@ -1,0 +1,383 @@
+/**
+ * The effects hub: owns the particle, debris, light and blob-shadow pools and
+ * knows the recipe of every one-shot effect of the game, so that their look can
+ * be tuned in one place.
+ */
+import { Color, type Scene, type Texture } from 'three';
+import type { QualityProfile } from '../core/quality';
+import { TAU, clamp, type Rng } from '../core/math';
+import { BlobShadows } from './blobs';
+import { DebrisPool } from './debris';
+import { FlashLights } from './lights';
+import { SpritePool, type SpriteStyle } from './sprites';
+
+const SPARK_CAPACITY = 3600;
+const SMOKE_CAPACITY = 680;
+/** Brightness left to the big flashes when the player prefers reduced motion. */
+const CALM_FLASH = 0.5;
+
+const STAR: SpriteStyle = {
+  shape: 1,
+  life: [0.45, 0.95],
+  size: [0.36, 0.1],
+  gravity: 5.5,
+  drag: 1.5,
+  stretch: 0,
+  spin: 5,
+  intensity: 2.3,
+  alpha: 1,
+  fadeIn: 0,
+  twinkle: 0.5,
+  bounce: false,
+};
+const STREAK: SpriteStyle = {
+  shape: 0,
+  life: [0.25, 0.6],
+  size: [0.1, 0.03],
+  gravity: 10,
+  drag: 2,
+  stretch: 0.05,
+  spin: 0,
+  intensity: 2.8,
+  alpha: 1,
+  fadeIn: 0,
+  twinkle: 0.2,
+  bounce: true,
+};
+const EMBER: SpriteStyle = {
+  shape: 0,
+  life: [0.6, 1.3],
+  size: [0.11, 0.02],
+  gravity: -1.3,
+  drag: 1.2,
+  stretch: 0,
+  spin: 0,
+  intensity: 2,
+  alpha: 0.95,
+  fadeIn: 0.1,
+  twinkle: 0.6,
+  bounce: false,
+};
+const FLASH: SpriteStyle = {
+  shape: 0,
+  life: [0.13, 0.17],
+  size: [2.2, 3.4],
+  gravity: 0,
+  drag: 0,
+  stretch: 0,
+  spin: 0,
+  intensity: 1.5,
+  alpha: 0.8,
+  fadeIn: 0,
+  twinkle: 0,
+  bounce: false,
+};
+const GLINT: SpriteStyle = {
+  shape: 1,
+  life: [0.16, 0.3],
+  size: [0.2, 0.04],
+  gravity: 1.5,
+  drag: 2,
+  stretch: 0,
+  spin: 8,
+  intensity: 2.6,
+  alpha: 1,
+  fadeIn: 0,
+  twinkle: 0.3,
+  bounce: false,
+};
+const SMOKE: SpriteStyle = {
+  shape: 2,
+  life: [0.7, 1.25],
+  size: [0.42, 1.0],
+  gravity: -0.9,
+  drag: 1.6,
+  stretch: 0,
+  spin: 0.8,
+  intensity: 1,
+  alpha: 0.32,
+  fadeIn: 0.15,
+  twinkle: 0,
+  bounce: false,
+};
+const DUST: SpriteStyle = { ...SMOKE, life: [0.35, 0.7], size: [0.25, 0.7], gravity: -0.3, alpha: 0.4 };
+const DROPLET: SpriteStyle = {
+  shape: 0,
+  life: [0.45, 0.8],
+  size: [0.14, 0.05],
+  gravity: 11,
+  drag: 0.6,
+  stretch: 0.03,
+  spin: 0,
+  intensity: 1,
+  alpha: 0.85,
+  fadeIn: 0,
+  twinkle: 0,
+  bounce: false,
+};
+
+const HOT = new Color(1, 0.9, 0.62);
+const ORANGE = new Color(1, 0.5, 0.14);
+const SMOKE_GREY = new Color(0.36, 0.33, 0.44);
+const ASH = new Color(0.16, 0.14, 0.18);
+const DUST_TAN = new Color(0.72, 0.64, 0.56);
+const PUFF_WHITE = new Color(0.82, 0.8, 0.9);
+const WATER = new Color(0.72, 0.86, 1);
+const STEEL = new Color(0.62, 0.66, 0.74);
+const BRASS = new Color(0.9, 0.62, 0.16);
+
+const _mixed = new Color();
+
+export class Effects {
+  readonly sparks: SpritePool;
+  readonly smoke: SpritePool;
+  readonly debris: DebrisPool;
+  readonly lights: FlashLights;
+  readonly blobs: BlobShadows;
+  private readonly scene: Scene;
+  private readonly rng: Rng;
+  private density = 1;
+  private pendingShake = 0;
+  /** Brightness of the big flashes (blast flash sprite and flash lights): lower with reduced motion. */
+  private flashScale = 1;
+
+  constructor(scene: Scene, rng: Rng, softDot: Texture) {
+    this.scene = scene;
+    this.rng = rng;
+    this.sparks = new SpritePool(SPARK_CAPACITY, 'additive', rng);
+    this.smoke = new SpritePool(SMOKE_CAPACITY, 'normal', rng);
+    this.debris = new DebrisPool(scene, rng);
+    this.lights = new FlashLights(scene);
+    this.blobs = new BlobShadows(scene, softDot);
+    scene.add(this.smoke.mesh, this.sparks.mesh);
+  }
+
+  setQuality(profile: QualityProfile): void {
+    this.density = profile.particleScale;
+    this.sparks.limit = Math.min(SPARK_CAPACITY, profile.maxSparks);
+    this.smoke.limit = Math.min(SMOKE_CAPACITY, profile.maxSmoke);
+    this.blobs.enabled = !profile.shadows;
+    this.debris.setShadows(profile.shadows);
+  }
+
+  /** Reduced motion: the flashes of blasts, deaths and celebrations are toned down. */
+  setCalm(calm: boolean): void {
+    this.flashScale = calm ? CALM_FLASH : 1;
+  }
+
+  update(dt: number, time: number): void {
+    this.sparks.update(dt, time);
+    this.smoke.update(dt, time);
+    this.debris.update(dt);
+    this.lights.update(dt);
+  }
+
+  /** Drops every running effect (new round). */
+  clear(): void {
+    this.sparks.clear();
+    this.smoke.clear();
+    this.debris.clear();
+    this.lights.clear();
+    this.pendingShake = 0;
+  }
+
+  /** Camera shake requested since the last call (0..1 "trauma" units). */
+  consumeShake(): number {
+    const s = this.pendingShake;
+    this.pendingShake = 0;
+    return s;
+  }
+
+  shake(amount: number): void {
+    this.pendingShake += amount;
+  }
+
+  dispose(): void {
+    this.scene.remove(this.sparks.mesh, this.smoke.mesh);
+    this.sparks.dispose();
+    this.smoke.dispose();
+    this.debris.dispose();
+    this.lights.dispose();
+    this.blobs.dispose();
+  }
+
+  /** Scales a particle count by the quality level, rounding stochastically so small counts survive. */
+  private n(count: number): number {
+    const scaled = count * this.density;
+    const whole = Math.floor(scaled);
+    return whole + (this.rng.next() < scaled - whole ? 1 : 0);
+  }
+
+  // ───────────────────────────── charges and blasts ─────────────────────────────
+
+  fuseSpark(x: number, y: number, z: number): void {
+    const r = this.rng;
+    this.sparks.emit(GLINT, x, y, z, r.signed() * 0.9, 0.6 + r.next() * 1.2, r.signed() * 0.9, HOT, 0.55);
+  }
+
+  /** The instant of a detonation: flash, light, a crown of streaks and the camera kick. */
+  blastCenter(x: number, z: number, color: Color, cells: number): void {
+    const r = this.rng;
+    const size = clamp(cells / 9, 0.6, 2.4);
+    _mixed.copy(color).lerp(HOT, 0.55);
+    this.lights.flash(x, 1.5, z, _mixed, 22 * Math.sqrt(size) * this.flashScale, 0.34);
+    this.sparks.emit(FLASH, x, 0.55, z, 0, 0, 0, _mixed.multiplyScalar(this.flashScale), 0.8 + size * 0.35);
+    for (let i = this.n(12 * size); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 3.5 + r.next() * 5.5;
+      this.sparks.emit(STREAK, x, 0.5, z, Math.cos(a) * speed, 2.5 + r.next() * 5, Math.sin(a) * speed, r.next() < 0.5 ? HOT : color);
+    }
+    this.shake(0.2 + 0.11 * size);
+  }
+
+  /** Stars and embers thrown up by one flame cell when the blast reaches it. */
+  blastCell(x: number, z: number, color: Color): void {
+    const r = this.rng;
+    for (let i = this.n(2.6); i > 0; i--) {
+      this.sparks.emit(STAR, x + r.signed() * 0.3, 0.45, z + r.signed() * 0.3, r.signed() * 1.7, 2.4 + r.next() * 2.8, r.signed() * 1.7, r.next() < 0.3 ? HOT : color);
+    }
+    for (let i = this.n(2.2); i > 0; i--) {
+      this.sparks.emit(EMBER, x + r.signed() * 0.4, 0.3 + r.next() * 0.4, z + r.signed() * 0.4, r.signed() * 0.6, 0.8 + r.next() * 1.4, r.signed() * 0.6, color);
+    }
+  }
+
+  /** A stray ember from a cell that is still burning; `lift` is the height of what burns there. */
+  flameEmber(x: number, z: number, lift: number, color: Color): void {
+    const r = this.rng;
+    this.sparks.emit(EMBER, x + r.signed() * 0.42, lift + 0.25 + r.next() * 0.45, z + r.signed() * 0.42, r.signed() * 0.5, 0.9 + r.next() * 1.2, r.signed() * 0.5, r.next() < 0.25 ? HOT : color, 0.8);
+  }
+
+  /** Grey puffs left behind when a flame goes out: clearly smoke, never fire. */
+  afterSmoke(x: number, z: number, lift: number): void {
+    const r = this.rng;
+    for (let i = this.n(1.3); i > 0; i--) {
+      this.smoke.emit(SMOKE, x + r.signed() * 0.25, lift + 0.3 + r.next() * 0.25, z + r.signed() * 0.25, r.signed() * 0.3, 0.5 + r.next() * 0.5, r.signed() * 0.3, SMOKE_GREY);
+    }
+  }
+
+  landPuff(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(3); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.smoke.emit(DUST, x + Math.cos(a) * 0.25, 0.08, z + Math.sin(a) * 0.25, Math.cos(a) * 0.9, 0.25, Math.sin(a) * 0.9, DUST_TAN, 0.7);
+    }
+  }
+
+  // ───────────────────────────── crates ─────────────────────────────
+
+  /** A crate hit by a blast: planks and splinters fly, sparks crackle. */
+  crateBurst(x: number, z: number, palette: readonly Color[]): void {
+    const r = this.rng;
+    for (let i = 0; i < 6; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.8 + r.next() * 2.6;
+      this.debris.spawn('plank', x + Math.cos(a) * 0.2, 0.35 + r.next() * 0.3, z + Math.sin(a) * 0.2, Math.cos(a) * speed, 3.2 + r.next() * 3.2, Math.sin(a) * speed, r.pick(palette), 0.85 + r.next() * 0.3, 1.3 + r.next() * 0.6);
+    }
+    for (let i = this.n(7); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 2.2 + r.next() * 3.4;
+      this.debris.spawn('splinter', x, 0.4 + r.next() * 0.3, z, Math.cos(a) * speed, 2.6 + r.next() * 4, Math.sin(a) * speed, r.pick(palette), 0.8 + r.next() * 0.5, 0.9 + r.next() * 0.6);
+    }
+    for (let i = this.n(5); i > 0; i--) {
+      this.smoke.emit(DUST, x + r.signed() * 0.3, 0.3 + r.next() * 0.4, z + r.signed() * 0.3, r.signed() * 1.2, 0.6 + r.next(), r.signed() * 1.2, DUST_TAN);
+    }
+    for (let i = this.n(6); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(STREAK, x, 0.5, z, Math.cos(a) * (2 + r.next() * 3), 2 + r.next() * 3, Math.sin(a) * (2 + r.next() * 3), ORANGE, 0.8);
+    }
+  }
+
+  /** What is left when a crate has burnt down. */
+  crateAsh(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(4); i > 0; i--) {
+      this.smoke.emit(SMOKE, x + r.signed() * 0.25, 0.2 + r.next() * 0.3, z + r.signed() * 0.25, r.signed() * 0.5, 0.6 + r.next() * 0.6, r.signed() * 0.5, i % 2 === 0 ? ASH : SMOKE_GREY, 0.9);
+    }
+  }
+
+  // ───────────────────────────── pickups ─────────────────────────────
+
+  /** A ring of sparkles in the collector's colour. */
+  pickupCollect(x: number, y: number, z: number, color: Color, light: Color): void {
+    const count = Math.max(8, this.n(16));
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU;
+      this.sparks.emit(STAR, x + Math.cos(a) * 0.15, y, z + Math.sin(a) * 0.15, Math.cos(a) * 2.7, 1.5 + this.rng.next() * 1.2, Math.sin(a) * 2.7, i % 2 === 0 ? color : light, 0.9);
+    }
+    this.sparks.emit(FLASH, x, y, z, 0, 0, 0, color, 0.42);
+  }
+
+  /** A pickup caught by a blast: it fizzles out in a dull puff. */
+  pickupFizzle(x: number, y: number, z: number, color: Color): void {
+    const r = this.rng;
+    for (let i = this.n(4); i > 0; i--) {
+      this.smoke.emit(SMOKE, x + r.signed() * 0.15, y + r.signed() * 0.1, z + r.signed() * 0.15, r.signed() * 0.5, 0.7 + r.next() * 0.5, r.signed() * 0.5, SMOKE_GREY, 0.7);
+    }
+    _mixed.copy(color).multiplyScalar(0.45);
+    for (let i = this.n(6); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(STREAK, x, y, z, Math.cos(a) * 1.6, 1 + r.next() * 1.5, Math.sin(a) * 1.6, _mixed, 0.7);
+    }
+  }
+
+  // ───────────────────────────── characters ─────────────────────────────
+
+  /** A tin automaton bursting apart: springs, plates and nuts, with a puff. */
+  playerBurst(x: number, z: number, color: Color, dark: Color, light: Color): void {
+    const r = this.rng;
+    const fling = (shape: 'spring' | 'shard' | 'nut', count: number, tint: () => Color, scale: number): void => {
+      for (let i = 0; i < count; i++) {
+        const a = r.next() * TAU;
+        const speed = 1.6 + r.next() * 3.4;
+        this.debris.spawn(shape, x + Math.cos(a) * 0.15, 0.35 + r.next() * 0.45, z + Math.sin(a) * 0.15, Math.cos(a) * speed, 3.6 + r.next() * 4.2, Math.sin(a) * speed, tint(), scale * (0.85 + r.next() * 0.4), 1.7 + r.next() * 0.9);
+      }
+    };
+    fling('spring', 4, () => STEEL, 1.15);
+    fling('shard', 9, () => (r.next() < 0.7 ? color : dark), 1.2);
+    fling('nut', 5, () => BRASS, 1.2);
+    for (let i = this.n(9); i > 0; i--) {
+      this.smoke.emit(SMOKE, x + r.signed() * 0.3, 0.3 + r.next() * 0.5, z + r.signed() * 0.3, r.signed() * 1.1, 0.5 + r.next() * 0.9, r.signed() * 1.1, PUFF_WHITE, 1.05);
+    }
+    for (let i = this.n(12); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(STAR, x, 0.55, z, Math.cos(a) * (1.5 + r.next() * 2.5), 2.2 + r.next() * 3, Math.sin(a) * (1.5 + r.next() * 2.5), r.next() < 0.5 ? color : light);
+    }
+    this.lights.flash(x, 1.2, z, light, 12 * this.flashScale, 0.3);
+    this.shake(0.3);
+  }
+
+  /** The shield bubble bursting: a ring of pale shards of light. */
+  shieldPop(x: number, y: number, z: number, light: Color): void {
+    const count = Math.max(8, this.n(18));
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU;
+      const up = this.rng.signed() * 1.6;
+      this.sparks.emit(GLINT, x + Math.cos(a) * 0.45, y + up * 0.2, z + Math.sin(a) * 0.45, Math.cos(a) * 3.2, up + 0.8, Math.sin(a) * 3.2, i % 3 === 0 ? light : PUFF_WHITE, 1.3);
+    }
+    this.sparks.emit(FLASH, x, y, z, 0, 0, 0, PUFF_WHITE, 0.5);
+  }
+
+  /** Fountain of sparks around the winner. */
+  celebrationBurst(x: number, y: number, z: number, color: Color, light: Color): void {
+    const r = this.rng;
+    for (let i = this.n(22); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 2.8;
+      this.sparks.emit(r.next() < 0.6 ? STAR : STREAK, x, y, z, Math.cos(a) * speed, 3.5 + r.next() * 3.5, Math.sin(a) * speed, r.next() < 0.6 ? color : light, 1.1);
+    }
+    this.lights.flash(x, y + 0.6, z, color, 9 * this.flashScale, 0.5);
+  }
+
+  // ───────────────────────────── arena ─────────────────────────────
+
+  /** Something heavy hitting the water under the pier. */
+  splash(x: number, y: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(7); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 1.8;
+      this.smoke.emit(DROPLET, x + Math.cos(a) * 0.2, y + 0.05, z + Math.sin(a) * 0.2, Math.cos(a) * speed, 3 + r.next() * 3.5, Math.sin(a) * speed, WATER);
+    }
+    this.smoke.emit(DUST, x, y + 0.1, z, 0, 0.4, 0, WATER, 1.6);
+  }
+}

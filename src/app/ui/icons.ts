@@ -1,0 +1,121 @@
+/**
+ * The game's own icon set and the tin-automaton portraits, as inline SVG.
+ * Everything is drawn here: no external art.
+ */
+import type { PickupKind } from '../../config';
+import type { SlotLook } from '../../contracts';
+import { svg } from './dom';
+
+const INK = '#2a1f3d';
+const CREAM = '#fff4dc';
+
+export type IconName =
+  | PickupKind
+  | 'star'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'close'
+  | 'keyboard'
+  | 'gamepad'
+  | 'gear'
+  | 'infinity'
+  | 'pause';
+
+/** Signature colour of each pickup, shared by the HUD and the how-to legend. */
+export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
+  bomb: '#ff5a3c',
+  range: '#ffb81f',
+  speed: '#35b8f2',
+  kick: '#55c768',
+  pierce: '#b678f0',
+  shield: '#8fa3c4',
+};
+
+const ICONS: Readonly<Record<IconName, string>> = {
+  // A stubby firecracker with its fuse lit.
+  bomb: `
+    <g transform="rotate(32 12 13)">
+      <rect x="7" y="7.5" width="10" height="13.5" rx="2.4" fill="currentColor"/>
+      <rect x="7" y="10.6" width="10" height="2.3" fill="${CREAM}" opacity=".7"/>
+      <rect x="7" y="15.6" width="10" height="2.3" fill="${CREAM}" opacity=".7"/>
+      <path d="M12 7.5V5.2c0-1.4 1.1-2.2 2.4-1.8" fill="none" stroke="${INK}" stroke-width="1.7" stroke-linecap="round"/>
+    </g>
+    <path d="M19.4 1.2l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#ffd23f" stroke="${INK}" stroke-width=".6" stroke-linejoin="round"/>`,
+  // A burst: the blast reaches further.
+  range: `
+    <path d="M12 1.2l2.3 5.6 5.4-2.5-2.5 5.4 5.6 2.3-5.6 2.3 2.5 5.4-5.4-2.5L12 22.8l-2.3-5.6-5.4 2.5 2.5-5.4L1.2 12l5.6-2.3-2.5-5.4 5.4 2.5z" fill="currentColor"/>
+    <circle cx="12" cy="12" r="3.4" fill="${CREAM}" opacity=".85"/>`,
+  // Double chevron: faster.
+  speed: `
+    <path d="M3.5 4.5L11 12l-7.5 7.5" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M12.5 4.5L20 12l-7.5 7.5" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  // A boot.
+  kick: `
+    <path d="M7 2.5h7.5v8.8l5.4 2.3c1.4.6 2.3 1.9 2.3 3.4v1.5H4.5v-5l2.5-2z" fill="currentColor"/>
+    <rect x="3.6" y="18.3" width="19.4" height="3.2" rx="1.5" fill="${INK}" opacity=".6"/>`,
+  // A spike driven through a crate.
+  pierce: `
+    <rect x="7.5" y="5" width="9" height="14" rx="1.8" fill="currentColor" opacity=".45"/>
+    <path d="M2.2 12h13" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M14 5.8L22.6 12 14 18.2z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>`,
+  shield: `
+    <path d="M12 1.8l8.4 3v6.6c0 5-3.4 8.8-8.4 11-5-2.2-8.4-6-8.4-11V4.8z" fill="currentColor"/>
+    <path d="M12 4.4v15.2c3.5-1.9 5.9-4.7 5.9-8.2V6.5z" fill="${CREAM}" opacity=".4"/>`,
+  star: `<path d="M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7-5.2-4.9 7.1-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>`,
+  arrowLeft: `<path d="M15.5 4.5L7 12l8.5 7.5z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`,
+  arrowRight: `<path d="M8.5 4.5L17 12l-8.5 7.5z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`,
+  close: `<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>`,
+  keyboard: `
+    <rect x="1.5" y="5" width="21" height="14" rx="3" fill="currentColor"/>
+    <g fill="${CREAM}">
+      <rect x="4.5" y="8" width="3" height="3" rx=".8"/><rect x="8.9" y="8" width="3" height="3" rx=".8"/>
+      <rect x="13.3" y="8" width="3" height="3" rx=".8"/><rect x="17.7" y="8" width="2.3" height="3" rx=".8"/>
+      <rect x="6.5" y="13" width="11" height="3" rx=".8"/>
+    </g>`,
+  gamepad: `
+    <path d="M7 6h10c3.2 0 5.5 2.6 5.5 6.2 0 2.9-.9 5.8-3 5.8-1.5 0-2.3-1.5-3.3-3H7.8c-1 1.5-1.8 3-3.3 3-2.1 0-3-2.9-3-5.8C1.5 8.6 3.8 6 7 6z" fill="currentColor"/>
+    <path d="M7.8 9v4.4M5.6 11.2H10" fill="none" stroke="${CREAM}" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="15.2" cy="12.4" r="1.3" fill="${CREAM}"/><circle cx="18" cy="10" r="1.3" fill="${CREAM}"/>`,
+  gear: `
+    <path d="M10.3 1.5h3.4l.6 2.7 1.9.8 2.4-1.5 2.4 2.4-1.5 2.4.8 1.9 2.7.6v3.4l-2.7.6-.8 1.9 1.5 2.4-2.4 2.4-2.4-1.5-1.9.8-.6 2.7h-3.4l-.6-2.7-1.9-.8-2.4 1.5-2.4-2.4 1.5-2.4-.8-1.9-2.7-.6v-3.4l2.7-.6.8-1.9-1.5-2.4 2.4-2.4 2.4 1.5 1.9-.8z" fill="currentColor"/>
+    <circle cx="12" cy="12" r="3.6" fill="${CREAM}"/>`,
+  infinity: `<path d="M12 12c-1.8-2.6-3.4-4.3-5.7-4.3A4.3 4.3 0 0 0 2 12a4.3 4.3 0 0 0 4.3 4.3c2.3 0 3.9-1.7 5.7-4.3zm0 0c1.8 2.6 3.4 4.3 5.7 4.3A4.3 4.3 0 0 0 22 12a4.3 4.3 0 0 0-4.3-4.3c-2.3 0-3.9 1.7-5.7 4.3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  pause: `<rect x="5" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/><rect x="14" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/>`,
+};
+
+/** A fresh SVG element for an icon; it takes the text colour unless styled otherwise. */
+export function icon(name: IconName, className = 'mc-icon'): SVGSVGElement {
+  return svg(`<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`, className);
+}
+
+export type PortraitMood = 'human' | 'cpu';
+
+/**
+ * Portrait of a wind-up tin automaton in the colours of a seat. CPU players get
+ * visor-like eyes so they can be told apart at a glance.
+ */
+export function portrait(look: SlotLook, mood: PortraitMood, className = 'mc-portrait'): SVGSVGElement {
+  const eyes =
+    mood === 'cpu'
+      ? `<rect x="10.5" y="22.5" width="27" height="8" rx="4" fill="${INK}"/>
+         <rect x="14" y="25" width="6.5" height="3" rx="1.5" fill="${look.light}"/>
+         <rect x="27.5" y="25" width="6.5" height="3" rx="1.5" fill="${look.light}"/>`
+      : `<circle cx="17" cy="26" r="5.4" fill="${CREAM}" stroke="${look.dark}" stroke-width="2"/>
+         <circle cx="31" cy="26" r="5.4" fill="${CREAM}" stroke="${look.dark}" stroke-width="2"/>
+         <circle cx="18.2" cy="26.6" r="2.4" fill="${INK}"/>
+         <circle cx="29.8" cy="26.6" r="2.4" fill="${INK}"/>`;
+  return svg(
+    `<svg viewBox="0 0 48 48">
+      <path d="M24 11V5.5" fill="none" stroke="${look.dark}" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="19.6" cy="5" r="3.1" fill="none" stroke="${look.dark}" stroke-width="2.6"/>
+      <circle cx="28.4" cy="5" r="3.1" fill="none" stroke="${look.dark}" stroke-width="2.6"/>
+      <rect x="5.5" y="10.5" width="37" height="33" rx="11" fill="${look.color}" stroke="${look.dark}" stroke-width="3"/>
+      <path d="M12 21c0-4.2 2.8-6.2 6.5-6.2h7" fill="none" stroke="${look.light}" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+      ${eyes}
+      <rect x="17" y="35" width="14" height="4" rx="2" fill="${look.dark}"/>
+      <circle cx="10.5" cy="37" r="1.3" fill="${look.dark}"/>
+      <circle cx="37.5" cy="37" r="1.3" fill="${look.dark}"/>
+    </svg>`,
+    className,
+  );
+}

@@ -1,0 +1,348 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAudioManager } from '../../src/audio';
+import type { MusicTrack, SoundName } from '../../src/contracts';
+import { ARENAS } from '../../src/sim/arenas';
+import { createGame } from '../../src/sim/game';
+import type { GameEvent, GameEventType, GameState } from '../../src/sim/types';
+import { FakeAudioContext, FakePanner, installFakeAudio, theContext } from './fakeAudio';
+
+const SOUNDS: readonly SoundName[] = [
+  'uiMove',
+  'uiConfirm',
+  'uiBack',
+  'join',
+  'leave',
+  'ready',
+  'countdown',
+  'go',
+  'pause',
+  'roundWin',
+  'draw',
+  'matchWin',
+];
+
+/** At least one sample of every event kind (the mapped type makes a new kind a compile error here). */
+const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
+  bombPlaced: [{ type: 'bombPlaced', bombId: 1, owner: 0, cx: 1, cy: 1 }],
+  bombKicked: [{ type: 'bombKicked', bombId: 1, by: 0, dir: 1, cx: 2, cy: 1 }],
+  bombStopped: [{ type: 'bombStopped', bombId: 1, cx: 6, cy: 1 }],
+  explosion: [
+    { type: 'explosion', bombId: 1, owner: 0, cx: 6, cy: 1, range: 2, pierce: false, reach: [0, 2, 2, 1], cells: [{ cx: 6, cy: 1 }] },
+    { type: 'explosion', bombId: 2, owner: 1, cx: 3, cy: 5, range: 9, pierce: true, reach: [9, 9, 9, 9], cells: [{ cx: 3, cy: 5 }] },
+  ],
+  crateIgnited: [{ type: 'crateIgnited', cx: 3, cy: 3 }],
+  crateDestroyed: [{ type: 'crateDestroyed', cx: 3, cy: 3 }],
+  pickupSpawned: [{ type: 'pickupSpawned', pickupId: 1, kind: 'bomb', cx: 3, cy: 3 }],
+  pickupCollected: (['bomb', 'range', 'speed', 'kick', 'pierce', 'shield'] as const).map((kind, i) => ({
+    type: 'pickupCollected' as const,
+    pickupId: 10 + i,
+    kind,
+    player: i % 4,
+    cx: 2 + i,
+    cy: 3,
+  })),
+  pickupDestroyed: [{ type: 'pickupDestroyed', pickupId: 2, kind: 'range', cx: 4, cy: 4 }],
+  shieldBroken: [{ type: 'shieldBroken', player: 1 }],
+  playerDied: [
+    { type: 'playerDied', player: 2, cause: 'blast', killedBy: 0, x: 3.2, y: 4 },
+    { type: 'playerDied', player: 3, cause: 'fall', killedBy: null, x: 0.5, y: 4 },
+  ],
+  suddenDeathStarted: [{ type: 'suddenDeathStarted' }],
+  ringWarning: [{ type: 'ringWarning', ring: 0, cells: [] }],
+  ringCollapsed: [{ type: 'ringCollapsed', ring: 0, cells: [] }],
+  roundEnding: [{ type: 'roundEnding' }],
+  roundOver: [{ type: 'roundOver', winner: 0 }],
+};
+
+/** Kinds that deliberately make no sound of their own. */
+const SILENT: ReadonlySet<GameEventType> = new Set(['crateDestroyed', 'roundEnding', 'roundOver']);
+
+function newState(): GameState {
+  return createGame({ arena: ARENAS[0]!, players: [{ slot: 0 }, { slot: 1 }, { slot: 2 }, { slot: 3 }], seed: 5, roundSeconds: 120 });
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('audio manager without Web Audio', () => {
+  it('is silent and harmless when the browser has no AudioContext', () => {
+    vi.stubGlobal('AudioContext', undefined);
+    vi.stubGlobal('webkitAudioContext', undefined);
+    const audio = createAudioManager();
+    const state = newState();
+    expect(() => {
+      audio.unlock();
+      audio.setVolumes({ master: 0.5, music: 0.5, sfx: 0.5 });
+      audio.playMusic('battle');
+      for (const sound of SOUNDS) audio.play(sound);
+      audio.handleGameEvents(Object.values(SAMPLES).flat(), state);
+      audio.setPaused(true);
+      audio.setPaused(false);
+      audio.dispose();
+      audio.dispose();
+    }).not.toThrow();
+  });
+
+  it('is silent when creating the AudioContext throws', () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new Error('NotSupportedError');
+        }
+      },
+    );
+    const audio = createAudioManager();
+    expect(() => {
+      audio.unlock();
+      audio.play('go');
+      audio.handleGameEvents(SAMPLES.explosion, newState());
+    }).not.toThrow();
+  });
+});
+
+describe('audio manager', () => {
+  it('creates the AudioContext lazily, on the first unlock, and only once', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.play('uiMove');
+    audio.playMusic('menu');
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    audio.unlock();
+    audio.unlock();
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    audio.dispose();
+  });
+
+  it('plays every interface sound once unlocked', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    for (const sound of SOUNDS) {
+      const before = ctx.sources.length;
+      audio.play(sound);
+      expect(ctx.sources.length, sound).toBeGreaterThan(before);
+    }
+    audio.dispose();
+  });
+
+  it('gives every game event kind its sound, and ignores the silent ones', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const state = newState();
+    for (const [kind, events] of Object.entries(SAMPLES) as [GameEventType, GameEvent[]][]) {
+      for (const event of events) {
+        const before = ctx.sources.length;
+        audio.handleGameEvents([event], state);
+        if (SILENT.has(kind)) expect(ctx.sources.length, kind).toBe(before);
+        else expect(ctx.sources.length, kind).toBeGreaterThan(before);
+      }
+    }
+    audio.dispose();
+  });
+
+  it('pans a sound by where it happens on the arena', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const state = newState();
+    const panOfFirstPanner = (cx: number): number => {
+      const before = ctx.nodes.length;
+      audio.handleGameEvents([{ type: 'bombPlaced', bombId: 9, owner: 0, cx, cy: 1 }], state);
+      const panner = ctx.nodes.slice(before).find((node): node is FakePanner => node instanceof FakePanner);
+      return panner?.pan.value ?? 0;
+    };
+    expect(panOfFirstPanner(0)).toBeLessThan(-0.3);
+    expect(panOfFirstPanner(state.cols - 1)).toBeGreaterThan(0.3);
+    audio.dispose();
+  });
+
+  it('keeps a chain of simultaneous blasts from piling up into a roar', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const state = newState();
+    const blast = SAMPLES.explosion[0]!;
+    const loudness = (count: number): { sum: number; max: number } => {
+      const before = ctx.nodes.length;
+      audio.handleGameEvents(
+        Array.from({ length: count }, () => blast),
+        state,
+      );
+      const peaks = ctx.nodes
+        .slice(before)
+        .filter((node) => node.kind === 'gain')
+        .map((node) => (node as unknown as { gain: { peak: number } }).gain.peak);
+      ctx.clockOffset += 1; // the next call is a separate moment
+      return { sum: peaks.reduce((a, b) => a + b, 0), max: Math.max(...peaks) };
+    };
+    const single = loudness(1);
+    const chain = loudness(10);
+    expect(chain.sum).toBeLessThan(single.sum * 3.5);
+    expect(chain.max).toBeLessThanOrEqual(single.max);
+    // A blast a moment later is back to full strength.
+    expect(loudness(1).sum).toBeCloseTo(single.sum, 5);
+    audio.dispose();
+  });
+
+  it('applies volumes to the buses, clamping silly values, also when set before unlock', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.setVolumes({ master: 0.3, music: 1, sfx: 1 });
+    audio.unlock();
+    const ctx = theContext();
+    const buses = ctx.buses();
+    expect(buses.master.gain.last).toBeCloseTo(0.3);
+    const fullMusic = buses.music.gain.last;
+    const fullSfx = buses.sfx.gain.last;
+    expect(fullMusic).toBeGreaterThan(0);
+    expect(fullSfx).toBeGreaterThan(fullMusic); // music sits under the effects
+    audio.setVolumes({ master: 2, music: -1, sfx: Number.NaN });
+    expect(buses.master.gain.last).toBe(1);
+    expect(buses.music.gain.last).toBe(0);
+    expect(buses.sfx.gain.last).toBe(0);
+    audio.setVolumes({ master: 0.5, music: 0.5, sfx: 0.5 });
+    expect(buses.music.gain.last).toBeCloseTo(fullMusic / 2);
+    expect(buses.sfx.gain.last).toBeCloseTo(fullSfx / 2);
+    audio.dispose();
+  });
+
+  it('muffles and lowers the music while paused, but keeps interface sounds', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const buses = ctx.buses();
+    const music = buses.music.gain.last;
+    const open = buses.musicFilter.frequency.last;
+    audio.setPaused(true);
+    expect(buses.music.gain.last).toBeLessThan(music * 0.5);
+    expect(buses.musicFilter.frequency.last).toBeLessThan(open / 4);
+    const before = ctx.sources.length;
+    audio.play('uiConfirm');
+    expect(ctx.sources.length).toBeGreaterThan(before);
+    audio.setPaused(false);
+    expect(buses.music.gain.last).toBeCloseTo(music);
+    expect(buses.musicFilter.frequency.last).toBeCloseTo(open);
+    audio.dispose();
+  });
+
+  it('waits for a suspended context, then starts the wanted music', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    installFakeAudio({ startState: 'suspended' });
+    const audio = createAudioManager();
+    audio.playMusic('menu');
+    audio.unlock();
+    const ctx = theContext();
+    expect(ctx.resumeCalls).toBe(1);
+    await settle();
+    vi.advanceTimersByTime(500);
+    expect(ctx.sources.length).toBeGreaterThan(0);
+    audio.dispose();
+  });
+
+  it('stays silent, without errors, while the browser refuses to start audio', async () => {
+    installFakeAudio({ startState: 'suspended', refuseResume: true });
+    const audio = createAudioManager();
+    audio.playMusic('battle');
+    audio.unlock();
+    await settle();
+    const ctx = theContext();
+    audio.play('go');
+    audio.handleGameEvents(SAMPLES.explosion, newState());
+    expect(ctx.sources).toHaveLength(0);
+    // A later gesture tries again.
+    audio.unlock();
+    expect(ctx.resumeCalls).toBe(2);
+    audio.dispose();
+  });
+
+  it('switches music with a cross-fade, never stacks tracks, and stops cleanly', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const musicBus = ctx.buses().music;
+    const liveTracks = (): number => ctx.gains().filter((gain) => !gain.disconnected && gain.outputs.includes(musicBus)).length;
+
+    const play = (track: MusicTrack | null, ms: number): void => {
+      audio.playMusic(track);
+      vi.advanceTimersByTime(ms);
+    };
+    play('menu', 1000);
+    expect(liveTracks()).toBe(1);
+    play('battle', 200);
+    expect(liveTracks()).toBe(2); // the menu is still fading out
+    play('battle', 200); // same track: no restart
+    expect(liveTracks()).toBe(2);
+    play('finale', 4000);
+    expect(liveTracks()).toBe(1);
+    for (let i = 0; i < 20; i++) play(i % 2 === 0 ? 'battle' : 'menu', 150);
+    vi.advanceTimersByTime(4000);
+    expect(liveTracks()).toBe(1);
+
+    play(null, 4000);
+    expect(liveTracks()).toBe(0);
+    const after = ctx.sources.length;
+    vi.advanceTimersByTime(3000);
+    expect(ctx.sources.length).toBe(after);
+    audio.dispose();
+  });
+
+  it('never schedules notes in the past after the page stalls', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    audio.playMusic('battle');
+    vi.advanceTimersByTime(1000);
+    ctx.clockOffset += 5; // the audio clock ran on while timers were frozen
+    const before = ctx.sources.length;
+    const now = ctx.currentTime;
+    vi.advanceTimersByTime(70);
+    const fresh = ctx.sources.slice(before);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.length).toBeLessThan(60); // a beat or two, not five seconds of music at once
+    for (const source of fresh) expect(source.startTime!).toBeGreaterThanOrEqual(now);
+    audio.dispose();
+  });
+
+  it('disposes for good: closes the context once and ignores later calls', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    audio.playMusic('menu');
+    vi.advanceTimersByTime(500);
+    const ctx = theContext();
+    audio.dispose();
+    expect(ctx.state).toBe('closed');
+    const sources = ctx.sources.length;
+    expect(() => {
+      audio.unlock();
+      audio.play('go');
+      audio.playMusic('battle');
+      audio.handleGameEvents(SAMPLES.explosion, newState());
+      audio.setVolumes({ master: 1, music: 1, sfx: 1 });
+      audio.setPaused(true);
+      audio.dispose();
+    }).not.toThrow();
+    vi.advanceTimersByTime(2000);
+    expect(ctx.sources.length).toBe(sources);
+    expect(ctx.closeCalls).toBe(1);
+    expect(FakeAudioContext.instances).toHaveLength(1);
+  });
+});

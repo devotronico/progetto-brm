@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Miccia Corta - render sandbox</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #0d0b1e; overflow: hidden; }
+      #stage { position: fixed; inset: 0; }
+      #insets div { position: fixed; background: rgba(13, 11, 30, 0.55); outline: 1px dashed rgba(255, 243, 220, 0.7); pointer-events: none; }
+      #hud { position: fixed; left: 10px; bottom: 8px; color: rgba(255, 243, 220, 0.8); font: 600 13px/1.35 'Fredoka', system-ui, sans-serif; white-space: pre; pointer-events: none; }
+      #error { position: fixed; inset: 0; display: none; place-items: center; padding: 2rem; text-align: center; color: #fff3dc; font: 600 22px/1.4 'Fredoka', system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="insets"></div>
+    <div id="hud"></div>
+    <div id="error"></div>
+    <script type="module" src="./render-sandbox.ts"></script>
+  </body>
+</html>

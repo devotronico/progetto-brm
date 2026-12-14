@@ -1,0 +1,722 @@
+/* ───────────────────────────── HUD ───────────────────────────── */
+
+.mc-hud {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.9rem;
+  padding: 0.7rem 1.2rem 0.9rem;
+  background: linear-gradient(180deg, rgba(12, 17, 40, 0.88), rgba(12, 17, 40, 0.55) 70%, rgba(12, 17, 40, 0));
+}
+
+.mc-hud__side {
+  display: flex;
+  gap: 0.5rem 0.7rem;
+}
+
+/* Below 800px the type stops shrinking, so the window is narrower than the HUD (a browser
+   snapped to half a laptop screen): the cards of a side go one above the other instead of
+   off the edge, and the arena inset follows. */
+@media (max-width: 799.98px) {
+  .mc-hud__side {
+    flex-wrap: wrap;
+  }
+}
+
+/* The cards hug the timer, so they stay near the arena on wide screens. */
+.mc-hud__side--left {
+  justify-content: flex-end;
+}
+
+.mc-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 11.6rem;
+  padding: 0.35rem 0.8rem 0.6rem 0.45rem;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--cream), var(--paper));
+  border: 0.18rem solid var(--ink);
+  border-radius: 1.1rem;
+  box-shadow:
+    inset 0 -0.32rem 0 var(--seat),
+    0 0.3rem 0 var(--night-deep);
+  transition:
+    opacity 300ms ease-out,
+    filter 300ms ease-out;
+}
+
+.mc-card__face {
+  flex: none;
+  width: 2.9rem;
+}
+
+.mc-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.mc-card__top,
+.mc-card__kit {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mc-card__score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08rem;
+  font-size: 0.95rem;
+}
+
+.mc-star {
+  width: 1.08rem;
+  height: 1.08rem;
+  color: rgba(42, 31, 61, 0.2);
+}
+
+.mc-star.is-won {
+  color: var(--spark-deep);
+}
+
+.mc-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.mc-stat .mc-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--token);
+}
+
+.mc-stat__value {
+  display: inline-block;
+  min-width: 0.65em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-stat__value.is-bumping,
+.mc-badge.is-bumping {
+  animation: mc-bump 420ms ease-out;
+}
+
+/* A card holding every badge may be squeezed: the badges then get smaller, never oval. */
+.mc-badge {
+  display: grid;
+  flex: 0 1 1.45rem;
+  place-items: center;
+  min-width: 1.05rem;
+  aspect-ratio: 1;
+  color: #fff;
+  background: var(--token);
+  border: 0.12rem solid var(--ink);
+  border-radius: 50%;
+}
+
+.mc-badge .mc-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.mc-card__ko {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  display: none;
+  padding: 0 0.4rem 0.08rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.15;
+  color: #fff;
+  background: var(--danger);
+  border: 0.15rem solid var(--ink);
+  border-radius: 0.5rem;
+  transform: translateY(-50%) rotate(-12deg);
+}
+
+.mc-card.is-out {
+  background: linear-gradient(180deg, #d8d2c6, #c3bcae);
+  box-shadow:
+    inset 0 -0.32rem 0 rgba(42, 31, 61, 0.35),
+    0 0.3rem 0 var(--night-deep);
+}
+
+.mc-card.is-out .mc-card__face,
+.mc-card.is-out .mc-card__body {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.mc-card.is-out .mc-card__ko {
+  display: block;
+  animation: mc-pop 320ms var(--ease-pop) both;
+}
+
+.mc-timer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 9.2rem;
+  height: 3.9rem;
+  padding: 0 1rem 0.15rem;
+  font-family: var(--font-display);
+  font-size: 2.35rem;
+  line-height: 1;
+  color: var(--cream);
+  background: linear-gradient(180deg, #2f3a75, var(--night-2));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.15rem;
+  box-shadow:
+    inset 0 0 0 0.14rem rgba(255, 244, 220, 0.16),
+    0 0.3rem 0 var(--night-deep);
+}
+
+.mc-timer__clock {
+  display: inline-flex;
+}
+
+/* Fixed cells: the clock does not wobble as the digits change. */
+.mc-timer__cell {
+  display: inline-block;
+  width: 0.68em;
+  text-align: center;
+}
+
+.mc-timer__cell--colon {
+  width: 0.36em;
+}
+
+.mc-timer__word {
+  font-size: 1.75rem;
+  letter-spacing: 0.02em;
+}
+
+.mc-timer__infinity {
+  width: 2.9rem;
+  height: 2.6rem;
+}
+
+.mc-timer:not([data-kind='clock']) .mc-timer__clock,
+.mc-timer:not([data-kind='finale']) .mc-timer__word,
+.mc-timer:not([data-kind='unlimited']) .mc-timer__infinity {
+  display: none;
+}
+
+.mc-timer.is-urgent {
+  color: #fff;
+  background: linear-gradient(180deg, #f2686c, var(--danger));
+  animation: mc-urgent 1s ease-in-out infinite;
+}
+
+.mc-timer[data-kind='finale'] {
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+  animation: mc-urgent 0.7s ease-in-out infinite;
+}
+
+/* ───────────────────────────── announcements ───────────────────────────── */
+
+.mc-stage-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.mc-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.mc-count__round {
+  padding: 0.3rem 1.5rem 0.4rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cream);
+  background: rgba(12, 17, 40, 0.85);
+  border: 0.14rem solid rgba(255, 244, 220, 0.35);
+  border-radius: 999px;
+}
+
+.mc-count__number {
+  min-height: 13rem;
+  font-family: var(--font-display);
+  font-size: 13rem;
+  line-height: 1;
+  color: var(--cream);
+  -webkit-text-stroke: 0.05em var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.05em 0 var(--ink),
+    0 0.1em 0 var(--ember-deep),
+    0 0.14em 0 var(--ink),
+    0 0.3em 0.4em rgba(5, 8, 25, 0.6);
+}
+
+.mc-count__number.is-popping {
+  animation: mc-count 780ms ease-out both;
+}
+
+.mc-count.is-go .mc-count__round {
+  visibility: hidden;
+}
+
+.mc-count.is-go .mc-count__number {
+  font-size: 11rem;
+  color: var(--spark);
+  animation: mc-go 900ms ease-out both;
+}
+
+.mc-banner {
+  position: absolute;
+  top: 19%;
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  padding: 0.6rem 2.4rem 0.8rem;
+  white-space: nowrap;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+  border: 0.22rem solid var(--ink);
+  border-radius: 1.3rem;
+  box-shadow:
+    0 0.45rem 0 var(--ink),
+    0 1.2rem 2rem rgba(5, 8, 25, 0.5);
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.mc-banner.is-showing {
+  animation: mc-banner 2600ms ease-in-out both;
+}
+
+.mc-banner__title {
+  font-family: var(--font-display);
+  font-size: 3.4rem;
+  font-weight: 400;
+  line-height: 1;
+  color: #fff;
+  text-shadow:
+    0 0.16rem 0 var(--ink),
+    0 0.3rem 0 rgba(42, 31, 61, 0.35);
+}
+
+.mc-banner__detail {
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+/* ───────────────────────────── pause ───────────────────────────── */
+
+.mc-pause__sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.3rem;
+  width: min(92%, 27rem);
+  padding: 1.8rem 2.2rem 2.2rem;
+  animation: mc-pop 260ms var(--ease-pop) both;
+}
+
+.mc-pause__sheet--confirm {
+  width: min(92%, 34rem);
+}
+
+.mc-pause__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  width: 100%;
+}
+
+.mc-pause__list .mc-button {
+  width: 100%;
+}
+
+.mc-pause__note,
+.mc-pause__detail {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.mc-pause__note {
+  padding: 0.6rem 0.9rem 0.7rem;
+  background: rgba(255, 122, 47, 0.2);
+  border: 0.16rem dashed var(--ember-deep);
+  border-radius: 0.9rem;
+}
+
+/* ───────────────────────────── results ───────────────────────────── */
+
+.mc-results {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The round result leaves the middle of the screen to the winner's celebration. */
+.mc-result--round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6.6rem 2rem 2.2rem;
+  background: linear-gradient(180deg, rgba(12, 17, 40, 0.5) 0%, rgba(12, 17, 40, 0) 34%, rgba(12, 17, 40, 0) 52%, rgba(12, 17, 40, 0.82) 100%);
+}
+
+.mc-ribbon {
+  padding: 0.55rem 3rem 0.85rem;
+  background: linear-gradient(180deg, var(--seat-light), var(--seat) 55%);
+  border: 0.24rem solid var(--ink);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 0.5rem 0 var(--ink),
+    0 1.3rem 2.2rem rgba(5, 8, 25, 0.55);
+  transform: rotate(-2deg);
+}
+
+.mc-ribbon.is-showing {
+  animation: mc-ribbon 520ms var(--ease-pop) both;
+}
+
+.mc-ribbon__text {
+  font-family: var(--font-display);
+  font-size: 4.1rem;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 0.045em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 0.07em 0 var(--ink);
+}
+
+.mc-result--round.is-draw .mc-ribbon {
+  background: linear-gradient(180deg, #fffdf6, var(--paper));
+}
+
+.mc-result--round.is-draw .mc-ribbon__text {
+  color: var(--spark);
+}
+
+.mc-result__board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1.1rem 1.6rem 1.3rem;
+  animation: mc-rise-in 360ms ease-out 120ms both;
+}
+
+.mc-scoreboard {
+  display: flex;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-score {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 11rem;
+  padding: 0.5rem 0.8rem 0.6rem 0.55rem;
+  background: rgba(255, 255, 255, 0.6);
+  border: 0.16rem solid rgba(42, 31, 61, 0.28);
+  border-radius: 1rem;
+  box-shadow: inset 0 -0.3rem 0 var(--seat);
+}
+
+.mc-score.is-winner {
+  background: #fff;
+  border-color: var(--ink);
+  box-shadow:
+    inset 0 -0.3rem 0 var(--seat),
+    0 0.25rem 0 var(--ink);
+}
+
+.mc-score__face {
+  flex: none;
+  width: 3.2rem;
+}
+
+.mc-score__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.mc-score__who {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mc-score__name {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.mc-score__stars {
+  display: inline-flex;
+  gap: 0.1rem;
+}
+
+.mc-score__stars .mc-star {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.mc-star.is-new {
+  animation: mc-star 700ms var(--ease-pop) 380ms both;
+}
+
+.mc-result__detail {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.mc-result__next {
+  min-width: 13rem;
+  overflow: hidden;
+}
+
+/* The wait before the next round, filling up along the bottom of the button. */
+.mc-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0.42rem;
+  background: rgba(42, 31, 61, 0.2);
+}
+
+.mc-progress__bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.mc-result--match {
+  background: rgba(12, 17, 40, 0.82);
+}
+
+.mc-matchend {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.3rem;
+  width: min(94%, 48rem);
+  padding: 1.6rem 2.6rem 2rem;
+  animation: mc-pop 340ms var(--ease-pop) both;
+}
+
+.mc-matchend__winner {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.mc-matchend__face {
+  flex: none;
+  width: 7.4rem;
+  padding: 0.5rem;
+  background: var(--seat-light);
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.6rem;
+  box-shadow: 0 0.35rem 0 var(--ink);
+  transform: rotate(-5deg);
+}
+
+.mc-matchend__words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.mc-matchend__crown {
+  padding: 0.1rem 0.9rem 0.2rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--spark);
+  border: 0.14rem solid var(--ink);
+  border-radius: 999px;
+}
+
+.mc-matchend__title {
+  font-size: 2.9rem;
+  text-align: left;
+}
+
+.mc-stats {
+  width: 100%;
+  font-size: 1.2rem;
+  border-collapse: separate;
+  border-spacing: 0 0.35rem;
+}
+
+.mc-stats thead th {
+  padding: 0 1rem 0.1rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.mc-stats tbody th,
+.mc-stats tbody td {
+  padding: 0.3rem 1rem 0.5rem;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 -0.26rem 0 var(--seat);
+}
+
+.mc-stats tbody th {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 0.9rem 0 0 0.9rem;
+}
+
+.mc-stats tbody td {
+  width: 9.5rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  text-align: center;
+}
+
+.mc-stats tbody td:last-child {
+  border-radius: 0 0.9rem 0.9rem 0;
+}
+
+.mc-stats tr.is-winner th,
+.mc-stats tr.is-winner td {
+  background: #fff;
+}
+
+.mc-stats__face {
+  flex: none;
+  width: 2.5rem;
+}
+
+.mc-stats__name {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+
+/* ───────────────────────────── motion ───────────────────────────── */
+
+@keyframes mc-urgent {
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes mc-count {
+  0% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes mc-go {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-8deg);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.12) rotate(-4deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5) rotate(-4deg);
+  }
+}
+
+@keyframes mc-banner {
+  0% {
+    opacity: 0;
+    transform: translateX(-90%) rotate(-6deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) rotate(-2deg);
+  }
+  88% {
+    opacity: 1;
+    transform: translateX(-50%) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-10%) rotate(2deg);
+  }
+}
+
+@keyframes mc-ribbon {
+  0% {
+    opacity: 0;
+    transform: rotate(-9deg) scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-2deg) scale(1);
+  }
+}
+
+@keyframes mc-star {
+  0% {
+    transform: scale(0) rotate(-140deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}

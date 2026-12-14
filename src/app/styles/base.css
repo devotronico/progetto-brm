@@ -1,0 +1,650 @@
+/* ───────────────────────────── tokens ───────────────────────────── */
+
+:root {
+  --night: #141b3a;
+  --night-2: #232c5c;
+  --night-deep: #0c1128;
+  --cream: #fff4dc;
+  --paper: #f7e7c3;
+  --paper-edge: #e3cc9a;
+  --ink: #2a1f3d;
+  /* Secondary text: still 5:1 on the greyest paper (the CPU seat). */
+  --ink-soft: #574870;
+  /* Text on a seat colour: the red seat needs it darker than --ink for 4.5:1. */
+  --ink-deep: #140e1f;
+  --ember: #ff7a2f;
+  --ember-deep: #d9541a;
+  /* Ember dark enough for text on paper (WCAG AA, 4.6:1 on --paper). */
+  --ember-ink: #b23d0c;
+  --spark: #ffd23f;
+  --spark-deep: #e2a106;
+  --danger: #e5484d;
+
+  --font-display: 'Titan One', 'Fredoka', 'Trebuchet MS', sans-serif;
+  --font-body: 'Fredoka', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  --ease-pop: cubic-bezier(0.2, 1.5, 0.4, 1);
+
+  /* Colour of the focus ring: spark on the night backdrops, ember on paper. */
+  --ring: var(--spark);
+
+  /* One swag of pennants; repeated sideways it makes a garland. */
+  --garland: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 54'%3E%3Cpath d='M0 4Q100 36 200 4' fill='none' stroke='%23e0531a' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg stroke='%232a1f3d' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M6 6L34 13 17 40z' fill='%23f0503c'/%3E%3Cpath d='M46 15.6L74 19.2 59 47.4z' fill='%23ffd23f'/%3E%3Cpath d='M86 20h28L100 50z' fill='%233d8bff'/%3E%3Cpath d='M126 19.2L154 15.6 141 47.4z' fill='%23fff4dc'/%3E%3Cpath d='M166 13L194 6 183 40z' fill='%233ecf7a'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ───────────────────────────── page ───────────────────────────── */
+
+html {
+  /* The interface is drawn in rem. 1rem is 16px in a 1280x720 window and follows the
+     window from there, bound by whichever of width and height is tighter. */
+  font-size: clamp(10px, min(1.25vw, 2.2222vh), 40px);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--night);
+}
+
+body {
+  font-family: var(--font-body);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--cream);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.mc-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(120% 100% at 50% 30%, var(--night-2), var(--night-deep));
+}
+
+.mc-root *,
+.mc-root *::before,
+.mc-root *::after {
+  box-sizing: border-box;
+}
+
+/* Zero specificity: a reset must never win over a component's own rule. */
+:where(.mc-root button) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The game draws its own cursor; the browser's focus outline would be a second one. */
+:where(.mc-root button:focus) {
+  outline: none;
+}
+
+.mc-stage,
+.mc-ui,
+.mc-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.mc-ui,
+.mc-layer {
+  pointer-events: none;
+}
+
+.mc-screen,
+.mc-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  animation: mc-fade-in 200ms ease-out both;
+}
+
+.mc-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.mc-overlay {
+  display: grid;
+  place-items: center;
+  background: rgba(12, 17, 40, 0.74);
+}
+
+/* ───────────────────────────── type ───────────────────────────── */
+
+.mc-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 2.9rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-align: center;
+}
+
+.mc-heading--small {
+  font-size: 2.1rem;
+}
+
+.mc-heading--light {
+  color: var(--cream);
+  text-shadow:
+    0 0.16rem 0 var(--ember-deep),
+    0 0.34rem 0 var(--night-deep);
+}
+
+.mc-subheading {
+  margin: 0 0 0.7rem;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.45rem;
+  line-height: 1;
+  color: var(--ember-ink);
+}
+
+.mc-hint {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  color: rgba(255, 244, 220, 0.78);
+  text-align: center;
+}
+
+.mc-hint--ink {
+  color: var(--ink-soft);
+}
+
+.mc-icon {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+
+.mc-portrait {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mc-keycap {
+  display: inline-block;
+  padding: 0.05em 0.55em 0.1em;
+  font-family: var(--font-body);
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #fff;
+  border: 0.12em solid var(--ink);
+  border-radius: 0.5em;
+  box-shadow: 0 0.16em 0 var(--ink);
+}
+
+/* Seat tag: "G1", "CPU". Needs --seat / --seat-dark from an ancestor. */
+.mc-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem 0.1rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--ink-deep);
+  background: var(--seat, var(--spark));
+  border: 0.13rem solid var(--ink);
+  border-radius: 0.55rem;
+}
+
+/* ───────────────────────────── paper ───────────────────────────── */
+
+.mc-sheet {
+  --ring: var(--ember);
+  position: relative;
+  padding: 2rem 2.4rem;
+  color: var(--ink);
+  background:
+    radial-gradient(90% 60% at 18% 0%, rgba(255, 255, 255, 0.7), transparent 70%),
+    linear-gradient(180deg, var(--cream), var(--paper));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.8rem;
+  box-shadow:
+    0 0.5rem 0 var(--night-deep),
+    0 1.6rem 3rem rgba(5, 8, 25, 0.5);
+}
+
+.mc-sheet__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 1.5rem;
+}
+
+.mc-garland {
+  height: 3.2rem;
+  background: var(--garland) center top / auto 100% repeat-x;
+  pointer-events: none;
+}
+
+.mc-garland--top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4.2rem;
+}
+
+.mc-garland--sheet {
+  position: absolute;
+  top: -0.1rem;
+  right: 1.6rem;
+  left: 1.6rem;
+  height: 2.3rem;
+}
+
+.mc-sheet > .mc-garland--sheet + * {
+  margin-top: 1.6rem;
+}
+
+/* ───────────────────────────── buttons ───────────────────────────── */
+
+.mc-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 11rem;
+  padding: 0.75rem 1.8rem 0.85rem;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+  background: linear-gradient(180deg, #fffdf6, var(--paper));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.15rem;
+  box-shadow:
+    0 0.4rem 0 var(--ink),
+    0 0.75rem 1.1rem rgba(5, 8, 25, 0.35);
+  outline: 0.26rem solid transparent;
+  outline-offset: 0.12rem;
+  transition:
+    transform 110ms ease-out,
+    box-shadow 110ms ease-out,
+    outline-color 110ms ease-out;
+}
+
+.mc-button--primary {
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+}
+
+.mc-button--danger {
+  color: #fff;
+  /* Deep enough for white text (WCAG AA, 4.7:1 at the lightest end). */
+  background: linear-gradient(180deg, #d4383d, #b3292e);
+}
+
+.mc-button.is-focused {
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffe98f, var(--spark));
+  transform: translateY(-0.14rem) scale(1.045);
+  box-shadow:
+    0 0.54rem 0 var(--ink),
+    0 1rem 1.4rem rgba(5, 8, 25, 0.4);
+  outline-color: var(--ring);
+  animation: mc-ring 1.1s ease-in-out infinite;
+}
+
+.mc-button:active {
+  transform: translateY(0.26rem);
+  box-shadow: 0 0.14rem 0 var(--ink);
+}
+
+.mc-button.is-disabled {
+  color: rgba(42, 31, 61, 0.55);
+  background: #c9c3b6;
+  box-shadow: 0 0.4rem 0 rgba(42, 31, 61, 0.7);
+  cursor: default;
+}
+
+.mc-button.is-disabled.is-focused {
+  transform: none;
+  animation: none;
+}
+
+.mc-button-row {
+  display: flex;
+  justify-content: center;
+  gap: 1.2rem;
+}
+
+/* ───────────────────────────── value rows ───────────────────────────── */
+
+.mc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.32rem 0.5rem 0.32rem 1.1rem;
+  font-size: 1.28rem;
+  font-weight: 600;
+  border: 0.17rem solid transparent;
+  border-radius: 1rem;
+  outline: 0.22rem solid transparent;
+  outline-offset: 0.08rem;
+  transition:
+    background-color 110ms ease-out,
+    border-color 110ms ease-out,
+    outline-color 110ms ease-out;
+}
+
+.mc-row.is-focused {
+  background: linear-gradient(180deg, #ffe98f, var(--spark));
+  border-color: var(--ink);
+  outline-color: var(--ring);
+  animation: mc-ring 1.1s ease-in-out infinite;
+}
+
+.mc-row.is-disabled {
+  opacity: 0.38;
+}
+
+.mc-row__control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mc-row__display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  min-width: 11.5rem;
+}
+
+.mc-row__value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mc-meter + .mc-row__value {
+  min-width: 2.3rem;
+  text-align: right;
+}
+
+.mc-row__arrow {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  color: var(--ink);
+  background: #fff;
+  border: 0.16rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.18rem 0 var(--ink);
+  transition: transform 90ms ease-out;
+}
+
+.mc-row__arrow:active {
+  transform: translateY(0.14rem);
+  box-shadow: none;
+}
+
+.mc-row__arrow.is-off {
+  opacity: 0.22;
+  cursor: default;
+}
+
+.mc-row__arrow .mc-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.mc-meter {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.mc-meter__pip {
+  width: 0.5rem;
+  height: 1.25rem;
+  background: rgba(42, 31, 61, 0.16);
+  border-radius: 0.18rem;
+}
+
+.mc-meter__pip.is-on {
+  background: var(--ember-deep);
+}
+
+/* ───────────────────────────── logo ───────────────────────────── */
+
+.mc-logo {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-family: var(--font-display);
+  line-height: 0.86;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 0.1em 0.14em rgba(5, 8, 25, 0.55));
+}
+
+.mc-logo--hero {
+  font-size: 9.6rem;
+}
+
+.mc-logo--compact {
+  font-size: 4.3rem;
+}
+
+.mc-logo__word {
+  position: relative;
+  display: block;
+  letter-spacing: 0.015em;
+  -webkit-text-stroke: 0.05em var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.05em 0 var(--ink),
+    0 0.1em 0 var(--ember-deep),
+    0 0.14em 0 var(--ink);
+}
+
+.mc-logo__word--top {
+  color: var(--cream);
+}
+
+.mc-logo__word--bottom {
+  margin-left: 0.42em;
+  color: var(--spark);
+}
+
+.mc-logo__fuse {
+  position: absolute;
+  bottom: 0.12em;
+  left: 98%;
+  width: 0.92em;
+  height: 0.62em;
+  overflow: visible;
+}
+
+.mc-logo__rope-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.mc-logo__rope {
+  fill: none;
+  stroke: var(--paper-edge);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  stroke-dasharray: 4 5;
+}
+
+.mc-logo__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mc-spark 0.36s steps(2, jump-none) infinite;
+}
+
+.mc-logo__spark path {
+  fill: var(--spark);
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
+.mc-logo__glow {
+  fill: var(--ember);
+  opacity: 0.6;
+}
+
+.mc-logo__core {
+  fill: #fff;
+}
+
+/* ───────────────────────────── notices ───────────────────────────── */
+
+/* Bottom right, over nothing that matters on the title, the menus, the how-to sheet and in a match … */
+.mc-toasts {
+  position: absolute;
+  right: 1.4rem;
+  bottom: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+/*
+ * … but the lobby lists how to join along its bottom edge, controllers last: there they hang from
+ * the garland, where only two fit above the seats. The newest two show.
+ */
+.mc-toasts--top {
+  top: 0.9rem;
+  bottom: auto;
+}
+
+.mc-toasts--top .mc-toast:nth-last-child(n + 3) {
+  display: none;
+}
+
+.mc-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 1.15rem 0.55rem 0.95rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--cream);
+  background: rgba(12, 17, 40, 0.94);
+  border: 0.16rem solid var(--spark);
+  border-radius: 999px;
+  box-shadow: 0 0.6rem 1.4rem rgba(5, 8, 25, 0.5);
+  animation: mc-rise-in 260ms ease-out both;
+}
+
+.mc-toast .mc-icon {
+  color: var(--spark);
+}
+
+.mc-toast--quiet {
+  border-color: rgba(255, 244, 220, 0.4);
+}
+
+.mc-toast--quiet .mc-icon {
+  color: rgba(255, 244, 220, 0.7);
+}
+
+/* ───────────────────────────── motion ───────────────────────────── */
+
+@keyframes mc-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mc-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.2rem);
+  }
+}
+
+@keyframes mc-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes mc-ring {
+  50% {
+    outline-offset: 0.34rem;
+  }
+}
+
+@keyframes mc-breathe {
+  50% {
+    opacity: 0.72;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes mc-spark {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  100% {
+    transform: rotate(22deg) scale(0.84);
+  }
+}
+
+@keyframes mc-sway {
+  50% {
+    transform: translateY(0.18rem);
+  }
+}
+
+@keyframes mc-bump {
+  30% {
+    transform: scale(1.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-root *,
+  .mc-root *::before,
+  .mc-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

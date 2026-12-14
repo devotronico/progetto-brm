@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MusicTrack } from '../../src/contracts';
+import { TRACKS, cycleSteps, scheduleStep, totalSteps } from '../../src/audio/music';
+import { createNoiseBuffer } from '../../src/audio/synth';
+import { FakeAudioContext, installFakeAudio } from './fakeAudio';
+
+const TRACK_NAMES = Object.keys(TRACKS) as MusicTrack[];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('music tracks', () => {
+  it('has the three tracks of the contract', () => {
+    expect(TRACK_NAMES.sort()).toEqual(['battle', 'finale', 'menu']);
+  });
+
+  it.each(TRACK_NAMES)('%s: every bar fills its steps with playable notes', (name) => {
+    const def = TRACKS[name];
+    expect(def.bars.length).toBeGreaterThanOrEqual(8);
+    for (const [i, bar] of def.bars.entries()) {
+      expect(bar.lead, `bar ${i}`).toHaveLength(def.stepsPerBar);
+      expect(bar.lead[0], `bar ${i} starts with a note`).not.toBeNull();
+      for (const pitch of bar.lead) {
+        if (pitch === null) continue;
+        expect(Number.isInteger(pitch)).toBe(true);
+        expect(pitch + def.transpose).toBeGreaterThanOrEqual(55);
+        expect(pitch + def.transpose).toBeLessThanOrEqual(96);
+      }
+      expect(bar.chord.bass + def.transpose).toBeGreaterThanOrEqual(36);
+      expect(bar.chord.tones.every((tone) => Number.isInteger(tone))).toBe(true);
+    }
+  });
+
+  it('loops last long enough not to grate: menu and battle cycles of at least half a minute', () => {
+    const seconds = (name: MusicTrack): number => cycleSteps(TRACKS[name]) * TRACKS[name].stepSeconds;
+    expect(seconds('menu')).toBeGreaterThanOrEqual(30);
+    expect(seconds('battle')).toBeGreaterThanOrEqual(30);
+    expect(seconds('finale')).toBeGreaterThanOrEqual(20);
+  });
+
+  it('the finale is faster and higher than the battle', () => {
+    expect(TRACKS.finale.stepSeconds).toBeLessThan(TRACKS.battle.stepSeconds);
+    expect(TRACKS.finale.transpose).toBeGreaterThan(TRACKS.battle.transpose);
+  });
+
+  it.each(TRACK_NAMES)('%s: every step of the cycle schedules a bounded number of notes, never before its time', (name) => {
+    installFakeAudio();
+    const ctx = new FakeAudioContext();
+    const band = {
+      ctx: ctx as unknown as BaseAudioContext,
+      out: ctx.destination as unknown as AudioNode,
+      noise: createNoiseBuffer(ctx as unknown as BaseAudioContext),
+    };
+    const def = TRACKS[name];
+    const steps = cycleSteps(def);
+    expect(steps).toBe(totalSteps(def) * 2);
+    let silentSteps = 0;
+    for (let i = 0; i < steps; i++) {
+      const at = 1 + i * def.stepSeconds;
+      const before = ctx.sources.length;
+      scheduleStep(band, def, i, at);
+      const fresh = ctx.sources.slice(before);
+      if (fresh.length === 0) silentSteps += 1;
+      expect(fresh.length, `step ${i}`).toBeLessThanOrEqual(12);
+      for (const source of fresh) {
+        expect(source.startTime!).toBeGreaterThanOrEqual(at - 1e-9);
+        expect(source.stopTime!).toBeGreaterThan(source.startTime!);
+        expect(source.stopTime! - source.startTime!).toBeLessThan(4);
+      }
+    }
+    expect(silentSteps).toBe(0);
+  });
+
+  it('the second pass of the dance tracks is arranged differently from the first', () => {
+    installFakeAudio();
+    const voicesOf = (name: MusicTrack, from: number, count: number): string[] => {
+      const ctx = new FakeAudioContext();
+      const band = { ctx: ctx as unknown as BaseAudioContext, out: ctx.destination as unknown as AudioNode, noise: createNoiseBuffer(ctx as unknown as BaseAudioContext) };
+      for (let i = from; i < from + count; i++) scheduleStep(band, TRACKS[name], i, 1 + i);
+      return ctx.sources.map((source) => (source.kind === 'oscillator' ? `${(source as unknown as { type: string }).type}` : 'noise'));
+    };
+    for (const name of ['battle', 'finale'] as const) {
+      const bar = TRACKS[name].stepsPerBar;
+      const first = voicesOf(name, 0, bar * 4);
+      const second = voicesOf(name, totalSteps(TRACKS[name]), bar * 4);
+      expect(second.join(','), name).not.toBe(first.join(','));
+    }
+  });
+});
