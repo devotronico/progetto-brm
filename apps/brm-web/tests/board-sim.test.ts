@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LOOT, RULES, findArena } from '../src/content/game';
+import { botMove, dangerMap } from '../src/board/bot';
 import {
-  MAX_LIT,
+  NO_INPUT,
   TILE,
   aliveCount,
   chargeAt,
@@ -9,11 +10,14 @@ import {
   isBusy,
   lootQuota,
   placeCharge,
+  speedOf,
+  standingCell,
   stepField,
+  type Dir,
   type Field,
   type FieldEvent,
 } from '../src/board/sim';
-import { FIRST_SEED, PRACTICE_DENSITY, PRACTICE_LAYOUT } from '../src/board/practice';
+import { FIRST_SEED, PLAYER_SEAT, PRACTICE_DENSITY, PRACTICE_LAYOUT } from '../src/board/practice';
 
 const NO_CRATES = { crateDensity: 0, seed: 1 };
 
@@ -61,18 +65,18 @@ describe('createField', () => {
     expect(field.tiles[at(field, 2, 2)]).toBe(TILE.Crate);
   });
 
-  it('places a hand-filled crate and a charge waiting for its fuse', () => {
-    const field = createField(['#####', '#r*-#', '#####'], NO_CRATES);
+  it('places a hand-filled crate', () => {
+    const field = createField(['#####', '#r--#', '#####'], NO_CRATES);
     expect(field.tiles[at(field, 1, 1)]).toBe(TILE.Crate);
     expect(field.loot[at(field, 1, 1)]).toBe('range');
-    const charge = chargeAt(field, at(field, 2, 1));
-    expect(charge).toMatchObject({ lit: false, timer: RULES.fuseTicks });
+    expect(field.charges).toEqual([]);
   });
 
   it('rejects broken layouts', () => {
     expect(() => createField(['###', '#-#', '##'], NO_CRATES)).toThrow();
     expect(() => createField(['###', '---', '###'], NO_CRATES)).toThrow();
     expect(() => createField(['###', '#x#', '###'], NO_CRATES)).toThrow();
+    expect(() => createField(['###', '#*#', '###'], NO_CRATES)).toThrow();
   });
 
   it('gives the same field for the same seed', () => {
@@ -141,32 +145,33 @@ describe('lootQuota', () => {
 });
 
 describe('the practice field', () => {
-  it('starts with a charge in the middle, three crates around it and four automata', () => {
-    const field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed: FIRST_SEED });
-    expect(chargeAt(field, at(field, 5, 5))?.lit).toBe(false);
-    expect(field.tiles[at(field, 4, 5)]).toBe(TILE.Crate);
-    expect(field.tiles[at(field, 6, 5)]).toBe(TILE.Crate);
-    expect(field.loot[at(field, 5, 3)]).toBe('range');
-    expect(field.automata).toHaveLength(4);
+  it('starts with four automata in the corners, the visitor on Rosso, and no charge', () => {
+    const field = createField(PRACTICE_LAYOUT, {
+      crateDensity: PRACTICE_DENSITY,
+      seed: FIRST_SEED,
+      player: PLAYER_SEAT,
+    });
+    expect(field.player).toBe(0);
+    expect(field.automata.map((a) => a.cell)).toEqual([
+      at(field, 1, 1),
+      at(field, 9, 9),
+      at(field, 9, 1),
+      at(field, 1, 9),
+    ]);
+    expect(field.charges).toEqual([]);
+    expect(field.loot[at(field, 5, 5)]).toBe('range');
   });
 
-  it('shows the whole rule set with the first tap', () => {
-    const field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed: FIRST_SEED });
-    expect(placeCharge(field, at(field, 5, 5))).toBe('lit');
-    const events = run(field, RULES.fuseTicks + RULES.flameTicks);
-    const blast = events.find((event) => event.type === 'exploded');
-    expect(blast).toMatchObject({
-      cell: at(field, 5, 5),
-      arms: [
-        [at(field, 5, 4), at(field, 5, 3)],
-        [at(field, 6, 5)],
-        [at(field, 5, 6), at(field, 5, 7)],
-        [at(field, 4, 5)],
-      ],
-    });
-    expect(events.filter((event) => event.type === 'crateIgnited')).toHaveLength(3);
-    expect(events).toContainEqual({ type: 'pickupSpawned', cell: at(field, 5, 3), kind: 'range' });
-    expect(aliveCount(field)).toBe(4);
+  it('leaves every automaton a way out of its corner', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed });
+      for (const automaton of field.automata) {
+        const free = [-field.cols, 1, field.cols, -1]
+          .map((d) => automaton.cell + d)
+          .filter((cell) => field.tiles[cell] === TILE.Floor);
+        expect(free.length).toBeGreaterThanOrEqual(2);
+      }
+    }
   });
 });
 
@@ -174,6 +179,7 @@ describe('charges and blasts', () => {
   it('goes off exactly when the fuse has burnt', () => {
     const field = createField(OPEN, NO_CRATES);
     expect(placeCharge(field, at(field, 4, 4))).toBe('placed');
+    expect(chargeAt(field, at(field, 4, 4))).toMatchObject({ owner: -1, range: RULES.range, timer: RULES.fuseTicks });
     expect(ticksUntil(field, 'exploded')).toBe(RULES.fuseTicks);
   });
 
@@ -267,32 +273,22 @@ describe('charges and blasts', () => {
     expect(ticks).toBe(RULES.chainTicks);
     expect(events.find((event) => event.type === 'exploded')).toMatchObject({ cell: at(field, 4, 4), chained: true });
   });
-
-  it('lights a waiting charge when a flame reaches it', () => {
-    const field = createField(['#######', '#-*---#', '#######'], NO_CRATES);
-    run(field, RULES.fuseTicks * 2);
-    expect(chargeAt(field, at(field, 2, 1))?.lit).toBe(false);
-    placeCharge(field, at(field, 4, 1));
-    run(field, RULES.fuseTicks + RULES.chainTicks);
-    expect(chargeAt(field, at(field, 2, 1))).toBeUndefined();
-  });
 });
 
 describe('placeCharge', () => {
   it('says why a cell is refused', () => {
-    const field = createField(['#######', '#1-+*-#', '#-r---#', '#######'], NO_CRATES);
+    const field = createField(['#######', '#1-+--#', '#-r---#', '#######'], NO_CRATES);
     expect(placeCharge(field, -1)).toBe('outside');
     expect(placeCharge(field, field.tiles.length)).toBe('outside');
     expect(placeCharge(field, 2.5)).toBe('outside');
     expect(placeCharge(field, at(field, 0, 0))).toBe('wall');
     expect(placeCharge(field, at(field, 3, 1))).toBe('crate');
     expect(placeCharge(field, at(field, 2, 2))).toBe('crate');
-    expect(placeCharge(field, at(field, 1, 1))).toBe('automaton');
-    expect(placeCharge(field, at(field, 4, 1))).toBe('lit');
+    expect(placeCharge(field, at(field, 4, 1))).toBe('placed');
     expect(placeCharge(field, at(field, 4, 1))).toBe('charge');
   });
 
-  it('refuses a pickup cell', () => {
+  it('refuses a pickup cell to a charge placed by nobody', () => {
     const field = createField(['######', '#-r--#', '######'], NO_CRATES);
     placeCharge(field, at(field, 4, 1));
     run(field, RULES.fuseTicks + RULES.flameTicks);
@@ -300,21 +296,29 @@ describe('placeCharge', () => {
     expect(placeCharge(field, at(field, 2, 1))).toBe('pickup');
   });
 
-  it(`keeps at most ${MAX_LIT} charges lit`, () => {
-    const field = createField(OPEN, NO_CRATES);
-    for (let i = 0; i < MAX_LIT; i++) expect(placeCharge(field, at(field, 1 + i * 2, 1))).toBe('placed');
-    expect(placeCharge(field, at(field, 1, 7))).toBe('limit');
-    run(field, RULES.fuseTicks);
-    expect(placeCharge(field, at(field, 1, 7))).toBe('placed');
+  it('lets an automaton keep as many charges on the field as it has', () => {
+    const field = createField(['#########', '#1------#', '#-------#', '#------2#', '#########'], NO_CRATES);
+    const rosso = field.automata[0]!;
+    expect(placeCharge(field, at(field, 1, 1), 0)).toBe('placed');
+    expect(placeCharge(field, at(field, 3, 1), 0)).toBe('limit');
+    rosso.bombs = 2;
+    expect(placeCharge(field, at(field, 3, 1), 0)).toBe('placed');
+    expect(chargeAt(field, at(field, 1, 1))).toMatchObject({ owner: 0, passThrough: [0] });
+    expect(chargeAt(field, at(field, 3, 1))?.passThrough).toEqual([]);
+    rosso.alive = false;
+    expect(placeCharge(field, at(field, 5, 1), 0)).toBe('out');
   });
 
-  it(`does not light a waiting charge past ${MAX_LIT} lit ones`, () => {
-    const field = createField(['#########', '#---*---#', ...OPEN.slice(2)], NO_CRATES);
-    for (let i = 0; i < MAX_LIT; i++) expect(placeCharge(field, at(field, 1 + i * 2, 4))).toBe('placed');
-    expect(placeCharge(field, at(field, 4, 1))).toBe('limit');
-    expect(chargeAt(field, at(field, 4, 1))?.lit).toBe(false);
-    run(field, RULES.fuseTicks);
-    expect(placeCharge(field, at(field, 4, 1))).toBe('lit');
+  it('gives a charge the reach and the piercing of its automaton', () => {
+    const field = createField(['#########', '#1-+-+--#', '#-------#', '#------2#', '#########'], NO_CRATES);
+    const rosso = field.automata[0]!;
+    rosso.range = 6;
+    rosso.pierce = true;
+    placeCharge(field, at(field, 1, 1), 0);
+    const blast = run(field, RULES.fuseTicks).find((event) => event.type === 'exploded');
+    expect(blast).toMatchObject({
+      arms: [[], [2, 3, 4, 5, 6, 7].map((x) => at(field, x, 1)), [at(field, 1, 2), at(field, 1, 3)], []],
+    });
   });
 });
 
@@ -340,7 +344,7 @@ describe('the end of a round', () => {
   });
 
   it('is a draw when nobody is left standing', () => {
-    const field = createField(['#######', '#1-*-2#', '#######'], NO_CRATES);
+    const field = createField(['#######', '#1---2#', '#######'], NO_CRATES);
     placeCharge(field, at(field, 3, 1));
     run(field, RULES.fuseTicks);
     expect(aliveCount(field)).toBe(0);
@@ -348,7 +352,7 @@ describe('the end of a round', () => {
   });
 
   it('stops being busy once the round is over, even with a charge still lit', () => {
-    const field = createField(['#######', '#1-*-2#', '#######'], NO_CRATES);
+    const field = createField(['#######', '#1---2#', '#######'], NO_CRATES);
     placeCharge(field, at(field, 3, 1));
     run(field, RULES.fuseTicks + RULES.flameTicks);
     expect(field.phase).toBe('ending');
@@ -356,7 +360,7 @@ describe('the end of a round', () => {
     expect(placeCharge(field, at(field, 2, 1))).toBe('placed');
     run(field, RULES.roundEndTicks);
     expect(field.phase).toBe('over');
-    expect(field.charges.some((charge) => charge.lit)).toBe(true);
+    expect(field.charges).toHaveLength(1);
     expect(isBusy(field)).toBe(false);
   });
 
@@ -369,5 +373,190 @@ describe('the end of a round', () => {
     expect(field.phase).toBe('ending');
     run(field, RULES.roundEndTicks);
     expect(field.winner).toBeNull();
+  });
+});
+
+describe('walking', () => {
+  /** Rosso alone with Blu, on an open floor; the visitor drives Rosso. */
+  const ROOM = ['#########', '#1------#', '#-#-#-#-#', '#------2#', '#########'];
+  const drive = (field: Field, move: Dir | null, ticks: number, bomb = false): FieldEvent[] => {
+    const events: FieldEvent[] = [];
+    for (let i = 0; i < ticks; i++) events.push(...stepField(field, { move, bomb: bomb && i === 0 }));
+    return events;
+  };
+  const perCell = Math.ceil(1 / (RULES.baseSpeed / 60));
+
+  it('walks one cell in 1/baseSpeed seconds, and stands on the nearer cell meanwhile', () => {
+    const field = createField(ROOM, { ...NO_CRATES, player: 0 });
+    const rosso = field.automata[0]!;
+    drive(field, 1, 8);
+    expect(rosso.target).toBe(at(field, 2, 1));
+    expect(standingCell(rosso)).toBe(at(field, 1, 1));
+    drive(field, 1, 1);
+    expect(standingCell(rosso)).toBe(at(field, 2, 1));
+    drive(field, 1, perCell - 9);
+    expect(rosso.cell).toBe(at(field, 2, 1));
+    expect(rosso.target).toBe(at(field, 3, 1));
+  });
+
+  it('stops half-way when the key is released, and can turn back', () => {
+    const field = createField(ROOM, { ...NO_CRATES, player: 0 });
+    const rosso = field.automata[0]!;
+    drive(field, 1, 5);
+    drive(field, null, 30);
+    expect(rosso.progress).toBeCloseTo(5 * speedOf(rosso));
+    drive(field, 3, perCell);
+    expect(rosso).toMatchObject({ cell: at(field, 1, 1), target: null });
+  });
+
+  it('turns at the nearer cell centre, then takes the side lane', () => {
+    const field = createField(ROOM, { ...NO_CRATES, player: 0 });
+    const rosso = field.automata[0]!;
+    drive(field, 1, 5);
+    drive(field, 2, perCell * 3);
+    expect(rosso).toMatchObject({ cell: at(field, 1, 3), target: null });
+  });
+
+  it('is stopped by walls, crates and charges, but walks off its own charge', () => {
+    const field = createField(['#######', '#1-+--#', '#-----#', '#----2#', '#######'], { ...NO_CRATES, player: 0 });
+    const rosso = field.automata[0]!;
+    drive(field, 0, 10);
+    expect(rosso).toMatchObject({ cell: at(field, 1, 1), target: null });
+    drive(field, 1, perCell * 3);
+    expect(rosso).toMatchObject({ cell: at(field, 2, 1), target: null });
+    const placed = drive(field, 2, perCell, true);
+    expect(placed).toContainEqual({ type: 'placed', cell: at(field, 2, 1), seat: 0 });
+    expect(rosso.cell).toBe(at(field, 2, 2));
+    expect(chargeAt(field, at(field, 2, 1))?.passThrough).toEqual([]);
+    drive(field, 0, perCell);
+    expect(rosso).toMatchObject({ cell: at(field, 2, 2), target: null });
+  });
+
+  it('says why the bomb button did nothing', () => {
+    const field = createField(ROOM, { ...NO_CRATES, player: 0 });
+    drive(field, null, 1, true);
+    expect(drive(field, null, 1, true)).toContainEqual({
+      type: 'refused',
+      cell: at(field, 1, 1),
+      seat: 0,
+      reason: 'charge',
+    });
+  });
+
+  it('collects a pickup by walking on it', () => {
+    const field = createField(['#######', '#1-b--#', '#-----#', '#----2#', '#######'], { ...NO_CRATES, player: 0 });
+    placeCharge(field, at(field, 5, 1));
+    run(field, RULES.fuseTicks + RULES.flameTicks);
+    expect(field.pickups[at(field, 3, 1)]).toBe('bomb');
+    const events = drive(field, 1, perCell * 2);
+    expect(events).toContainEqual({ type: 'collected', cell: at(field, 3, 1), kind: 'bomb', seat: 0 });
+    expect(field.automata[0]!.bombs).toBe(RULES.startBombs + 1);
+    expect(field.pickups[at(field, 3, 1)]).toBeNull();
+  });
+
+  it('loses the shield instead of the round, once', () => {
+    const field = createField(ROOM, NO_CRATES);
+    const rosso = field.automata[0]!;
+    rosso.shield = true;
+    placeCharge(field, at(field, 3, 1));
+    expect(run(field, RULES.fuseTicks)).toContainEqual({ type: 'shieldLost', seat: 0, cell: at(field, 1, 1) });
+    expect(rosso.alive).toBe(true);
+    run(field, RULES.flameTicks);
+    placeCharge(field, at(field, 3, 1));
+    run(field, RULES.fuseTicks);
+    expect(rosso.alive).toBe(false);
+  });
+
+  it("ends the round when the visitor's automaton is out, even with others standing", () => {
+    const field = createField(['#########', '#1-----3#', '#-------#', '#4-----2#', '#########'], {
+      ...NO_CRATES,
+      player: 0,
+    });
+    placeCharge(field, at(field, 3, 1));
+    run(field, RULES.fuseTicks);
+    expect(aliveCount(field)).toBe(3);
+    expect(field.phase).toBe('ending');
+    expect(run(field, RULES.roundEndTicks)).toContainEqual({ type: 'roundOver', winner: null });
+  });
+});
+
+describe('the computer players', () => {
+  const practice = (seed: number): Field =>
+    createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed, player: PLAYER_SEAT });
+
+  /** Plays a round with the visitor standing still; returns its events. */
+  function play(field: Field, limit = 60 * 120): FieldEvent[] {
+    const events: FieldEvent[] = [];
+    for (let i = 0; i < limit && field.phase !== 'over'; i++) events.push(...stepField(field, NO_INPUT, botMove));
+    return events;
+  }
+
+  it('sees the reach of every charge, and when its flames will come', () => {
+    const field = createField(['#########', '#-------#', '#-------#', '#########'], NO_CRATES);
+    placeCharge(field, at(field, 2, 1));
+    run(field, 40);
+    placeCharge(field, at(field, 4, 1));
+    const danger = dangerMap(field);
+    expect(danger[at(field, 1, 1)]).toBe(RULES.fuseTicks - 40);
+    // The second charge goes off with the first one, as a chain.
+    expect(danger[at(field, 6, 1)]).toBe(RULES.fuseTicks - 40 + RULES.chainTicks);
+    expect(danger[at(field, 7, 1)]).toBe(Infinity);
+  });
+
+  it('walk, place charges and break crates', () => {
+    const field = practice(FIRST_SEED);
+    const events = play(field, 60 * 20);
+    const placed = events.filter((event) => event.type === 'placed');
+    expect(new Set(placed.map((event) => event.type === 'placed' && event.seat)).size).toBeGreaterThanOrEqual(2);
+    expect(events.some((event) => event.type === 'crateDestroyed')).toBe(true);
+    const start = practice(FIRST_SEED).automata.map((automaton) => automaton.cell);
+    expect(
+      field.automata.slice(1).filter((automaton) => automaton.cell !== start[automaton.seat]).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('are knocked out by the others more often than by their own charges', () => {
+    let own = 0;
+    let others = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      // Four computer players, nobody driven by the visitor.
+      const field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed });
+      const owners = new Map<number, number>();
+      const blasts: { tick: number; seat: number; cells: number[] }[] = [];
+      for (let tick = 0; tick < 60 * 60 && field.phase !== 'over'; tick++) {
+        for (const event of stepField(field, NO_INPUT, botMove)) {
+          if (event.type === 'placed') owners.set(event.cell, event.seat);
+          if (event.type === 'exploded') {
+            blasts.push({ tick, seat: owners.get(event.cell) ?? -1, cells: [event.cell, ...event.arms.flat()] });
+          }
+          if (event.type === 'knockedOut') {
+            const by = blasts.filter((b) => b.tick > tick - RULES.flameTicks && b.cells.includes(event.cell));
+            if (by.every((b) => b.seat === event.seat)) own += 1;
+            else others += 1;
+          }
+        }
+      }
+    }
+    expect(own).toBeLessThan(others);
+  });
+
+  it('play the same round for the same seed and the same moves', () => {
+    const a = practice(11);
+    const b = practice(11);
+    const ea = play(a, 60 * 15);
+    const eb = play(b, 60 * 15);
+    expect(eb).toEqual(ea);
+    expect(b.automata).toEqual(a.automata);
+  });
+
+  it('finish a round against a visitor who stands still', () => {
+    let finished = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const field = practice(seed);
+      play(field);
+      if (field.phase === 'over') finished += 1;
+    }
+    // Rosso stands still here: sooner or later the others catch Rosso out.
+    expect(finished).toBe(10);
   });
 });

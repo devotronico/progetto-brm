@@ -27,6 +27,17 @@ export const RULES = {
   range: 2,
   /** Grace period between "at most one automaton left" and the end of the round (1.5 s). */
   roundEndTicks: 90,
+  /** Walking speed with no «Molla carica», in cells per second, and what each one adds. */
+  baseSpeed: 3.6,
+  speedStep: 0.4,
+  maxSpeedLevel: 5,
+  /** Charges an automaton may have on the field at once, at the start and at most. */
+  startBombs: 1,
+  maxBombs: 8,
+  /** Most cells a blast can reach with «Polvere extra». */
+  maxRange: 9,
+  /** Invulnerability after a «Scudo di latta» absorbs a blast (1.2 s). */
+  shieldInvulnTicks: 72,
 } as const;
 
 export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield'] as const;

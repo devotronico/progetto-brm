@@ -1,27 +1,28 @@
 /**
- * The practice field on the page: draws a Field (sim.ts) as a grid of cells, runs it in
- * real time at the game's 60 steps per second while something is burning, and turns its
- * events into flames, sparks, messages and highlights of the rule they show.
+ * The practice field on the page: draws a Field (sim.ts) as a grid of cells with the
+ * automata walking over it, runs it in real time at the game's 60 steps per second, and
+ * turns its events into flames, sparks, messages and highlights of the rule they show.
  *
- * Accessibility: the field is an ARIA grid with one focusable cell at a time (arrows,
- * Home/End, Ctrl+Home/End move it; Enter or Space places a charge), every cell is named
- * by what it holds, and the status line below says what happened.
+ * The visitor drives Rosso: WASD or the arrows walk, Space or Enter places a charge; on a
+ * touch screen a pad under the field does the same. The field is one focusable element
+ * (role application, so a screen reader passes the keys through), and the status line
+ * below says what happens. The round only runs once the visitor has moved, and pauses
+ * while the field is off screen.
  */
 import { PICKUPS, RULES, SEATS, TICK_RATE } from '../content/game';
 import { Particles } from '../fx/particles';
 import { charge, crate, fuseShape, pickupToken, portrait } from '../ui/art';
 import { reducedMotion } from '../ui/motion';
-import { FIRST_SEED, PRACTICE_DENSITY, PRACTICE_LAYOUT } from './practice';
+import { botMove } from './bot';
+import { FIRST_SEED, PLAYER_SEAT, PRACTICE_DENSITY, PRACTICE_LAYOUT } from './practice';
 import {
-  MAX_LIT,
   TILE,
-  automatonAt,
   chargeAt,
   createField,
   isBurning,
-  isBusy,
-  placeCharge,
   stepField,
+  type Automaton,
+  type Dir,
   type FieldEvent,
   type PlaceOutcome,
 } from './sim';
@@ -29,7 +30,7 @@ import {
 const STEP = 1 / TICK_RATE;
 /** Longest gap between two frames that the field catches up on; beyond it, time just stops. */
 const MAX_GAP = 0.1;
-/** How long the result stays on the field before a new round starts, in ms. */
+/** How long the result stays on the field before a new round is laid out, in ms. */
 const RESET_DELAY = 3200;
 const FLAME_MS = (RULES.flameTicks / TICK_RATE) * 1000;
 /** Below this many ticks the fuse of a charge visibly hurries. */
@@ -49,17 +50,35 @@ export interface FieldHooks {
 const NUMBER_WORDS = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque'];
 const count = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 
+const PLAYER = SEATS[PLAYER_SEAT]!;
+
 const REFUSALS: Partial<Record<PlaceOutcome, string>> = {
-  wall: "Lì c'è un muro: scegli una casella libera.",
-  crate: 'Sulle casse non si piazza niente: metti il mortaretto accanto.',
-  charge: "Lì c'è già un mortaretto acceso.",
-  automaton: "Lì c'è un automa: piazza il mortaretto sulla sua riga o sulla sua colonna.",
-  pickup: "Lì c'è un potenziamento: nel gioco lo raccoglieresti passandoci sopra.",
-  limit: `Sul campo di prova ne tieni accesi al massimo ${count(MAX_LIT)} (nel gioco si comincia con uno): aspetta il botto.`,
+  charge: "Qui sotto c'è già un mortaretto.",
+  limit: 'Hai già tutti i tuoi mortaretti sul campo: aspetta il botto, o raccogli «Mortaretto in più».',
 };
-const KNOCKED_OUT_REFUSAL = "Quell'automa è già fuori: resta lì fino al prossimo round.";
-const INTRO =
-  'Ora tocca a te: piazza un mortaretto su una casella libera. Se lo scoppio raggiunge un altro mortaretto, lo fa esplodere: reazione a catena.';
+
+const GO = `Via! Blu, Giallo e Verde si muovono anche loro: stai lontano dalla riga e dalla colonna dei mortaretti.`;
+const WAITING = `Clicca sul campo, poi muovi ${PLAYER.name} con WASD o le frecce: Spazio o Invio piazza un mortaretto.`;
+const WAITING_TOUCH = `Muovi ${PLAYER.name} con le frecce sotto il campo; il pulsante tondo piazza un mortaretto.`;
+
+/** Keys that walk, by KeyboardEvent.code (WASD keeps its place on any layout) or key. */
+const MOVES: Readonly<Record<string, Dir>> = {
+  ArrowUp: 0,
+  ArrowRight: 1,
+  ArrowDown: 2,
+  ArrowLeft: 3,
+  KeyW: 0,
+  KeyD: 1,
+  KeyS: 2,
+  KeyA: 3,
+};
+
+const PAD: readonly { readonly dir: Dir; readonly label: string; readonly arrow: string }[] = [
+  { dir: 0, label: 'Su', arrow: 'M12 5l7 8h-4.5v6h-5v-6H5z' },
+  { dir: 3, label: 'Sinistra', arrow: 'M5 12l8-7v4.5h6v5h-6V19z' },
+  { dir: 2, label: 'Giù', arrow: 'M12 19l-7-8h4.5V5h5v6H19z' },
+  { dir: 1, label: 'Destra', arrow: 'M19 12l-8 7v-4.5H5v-5h6V5z' },
+];
 
 const WOOD = ['#b9793c', '#e2a868', '#8a5224'];
 const FIRE = ['#ffffff', '#ffd23f', '#ff7a2f', '#ffb85c'];
@@ -73,18 +92,25 @@ function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
 }
 
+const coarsePointer = (): boolean => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
 export function mountField(container: HTMLElement, labelledBy: string, describedBy: string, hooks: FieldHooks) {
   let seed = FIRST_SEED;
-  let field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed });
+  const newField = () => createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed, player: PLAYER_SEAT });
+  let field = newField();
   const { cols, rows } = field;
 
   const frame = document.createElement('div');
   frame.className = 'field__frame';
+  frame.tabIndex = 0;
+  frame.setAttribute('role', 'application');
+  frame.setAttribute('aria-roledescription', 'campo di gioco');
+  frame.setAttribute('aria-labelledby', labelledBy);
+  frame.setAttribute('aria-describedby', describedBy);
+
   const grid = document.createElement('div');
   grid.className = 'field__grid';
-  grid.setAttribute('role', 'grid');
-  grid.setAttribute('aria-labelledby', labelledBy);
-  grid.setAttribute('aria-describedby', describedBy);
+  grid.setAttribute('aria-hidden', 'true');
   grid.style.setProperty('--cols', String(cols));
   grid.style.setProperty('--rows', String(rows));
 
@@ -92,12 +118,9 @@ export function mountField(container: HTMLElement, labelledBy: string, described
   for (let y = 0; y < rows; y++) {
     const row = document.createElement('div');
     row.className = 'field__row';
-    row.setAttribute('role', 'row');
     for (let x = 0; x < cols; x++) {
       const cell = document.createElement('div');
       const index = y * cols + x;
-      cell.setAttribute('role', 'gridcell');
-      cell.tabIndex = -1;
       cell.dataset.cell = String(index);
       // Three tones of cobbles, scattered but always the same.
       cell.dataset.tone = String((x * 7 + y * 13 + ((x * y) % 5)) % 3);
@@ -106,6 +129,33 @@ export function mountField(container: HTMLElement, labelledBy: string, described
       cells.push(cell);
     }
     grid.append(row);
+  }
+
+  // The automata walk on a layer of their own, above the cells.
+  const walkers = document.createElement('div');
+  walkers.className = 'field__walkers';
+  walkers.setAttribute('aria-hidden', 'true');
+  walkers.style.setProperty('--cols', String(cols));
+  walkers.style.setProperty('--rows', String(rows));
+  const sprites = new Map<number, HTMLElement>();
+
+  function buildWalkers(): void {
+    sprites.clear();
+    walkers.replaceChildren(
+      ...field.automata.map((automaton) => {
+        const look = SEATS[automaton.seat]!;
+        const sprite = document.createElement('div');
+        sprite.className = 'walker';
+        sprite.dataset.seat = String(automaton.seat);
+        const you = automaton.seat === PLAYER_SEAT;
+        sprite.innerHTML =
+          `<span class="walker__body">${portrait(look, you ? 'human' : 'cpu')}</span>` +
+          (you ? '<span class="walker__tag">Tu</span>' : '') +
+          '<span class="walker__ko">KO</span>';
+        sprites.set(automaton.seat, sprite);
+        return sprite;
+      }),
+    );
   }
 
   const blasts = document.createElement('div');
@@ -124,11 +174,34 @@ export function mountField(container: HTMLElement, labelledBy: string, described
   ribbonDetail.className = 'field__ribbon-detail';
   ribbon.append(ribbonTitle, ribbonDetail);
 
-  frame.append(grid, blasts, canvas, ribbon);
-  container.replaceChildren(frame);
+  // The touch pad: shown by the style sheet on touch screens only.
+  const pad = document.createElement('div');
+  pad.className = 'field__pad';
+  pad.setAttribute('role', 'group');
+  pad.setAttribute('aria-label', `Comandi di ${PLAYER.name}`);
+  const cross = document.createElement('div');
+  cross.className = 'pad__cross';
+  for (const { dir, label, arrow } of PAD) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pad__key';
+    button.dataset.dir = String(dir);
+    button.setAttribute('aria-label', label);
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${arrow}"/></svg>`;
+    cross.append(button);
+  }
+  const fire = document.createElement('button');
+  fire.type = 'button';
+  fire.className = 'pad__bomb';
+  fire.setAttribute('aria-label', 'Piazza un mortaretto');
+  fire.innerHTML = `<span aria-hidden="true">${charge()}</span>`;
+  pad.append(cross, fire);
+
+  frame.append(grid, walkers, blasts, canvas, ribbon);
+  container.replaceChildren(frame, pad);
   const particles = new Particles(canvas);
 
-  // ───────────── drawing the cells ─────────────
+  // ───────────── drawing ─────────────
 
   /** What each cell showed when it was last drawn (see `signature`). */
   const drawn: string[] = new Array<string>(cells.length).fill('');
@@ -138,16 +211,11 @@ export function mountField(container: HTMLElement, labelledBy: string, described
   /** A short summary of what a cell holds: the cell is redrawn only when it changes. */
   function signature(index: number): string {
     const tile = field.tiles[index];
-    const bomb = chargeAt(field, index);
-    const automaton = automatonAt(field, index);
     return [
       tile,
       tile === TILE.Crate && isBurning(field, index) ? 'fire' : '',
       field.pickups[index] ?? '',
-      bomb ? (bomb.lit ? 'lit' : 'wait') : '',
-      automaton
-        ? `${automaton.seat}${automaton.alive ? 'up' : 'out'}${field.winner === automaton.seat ? 'won' : ''}`
-        : '',
+      chargeAt(field, index) ? 'bomb' : '',
     ].join('|');
   }
 
@@ -156,41 +224,20 @@ export function mountField(container: HTMLElement, labelledBy: string, described
     const tile = field.tiles[index];
     if (tile === TILE.Wall) {
       cell.className = 'cell cell--wall';
-      cell.setAttribute('aria-label', 'muro');
       cell.replaceChildren();
       return;
     }
     const classes = ['cell'];
-    const parts: string[] = [];
     let html = '';
     if (tile === TILE.Crate) {
-      const burning = isBurning(field, index);
       classes.push('cell--crate');
-      if (burning) classes.push('is-burning');
-      html += `<span class="cell__crate" aria-hidden="true">${crate()}</span>`;
-      parts.push(burning ? 'cassa in fiamme' : 'cassa');
+      if (isBurning(field, index)) classes.push('is-burning');
+      html += `<span class="cell__crate">${crate()}</span>`;
     }
     const kind = field.pickups[index];
-    if (kind) {
-      html += `<span class="cell__pickup" aria-hidden="true">${pickupToken(kind)}</span>`;
-      parts.push(`potenziamento ${PICKUPS[kind].name}`);
-    }
-    const bomb = chargeAt(field, index);
-    if (bomb) {
-      html += `<span class="cell__charge${bomb.lit ? '' : ' is-waiting'}" aria-hidden="true">${charge()}</span>`;
-      parts.push(bomb.lit ? 'mortaretto acceso' : 'mortaretto da accendere');
-    }
-    const automaton = automatonAt(field, index);
-    if (automaton) {
-      const look = SEATS[automaton.seat]!;
-      const state = automaton.alive ? '' : ' is-out';
-      const winner = field.winner === automaton.seat ? ' is-winner' : '';
-      html += `<span class="cell__automaton${state}${winner}" aria-hidden="true">${portrait(look, 'cpu')}</span>`;
-      if (!automaton.alive) html += '<span class="cell__ko" aria-hidden="true">KO</span>';
-      parts.push(automaton.alive ? `automa ${look.name}` : `automa ${look.name}, fuori`);
-    }
+    if (kind) html += `<span class="cell__pickup">${pickupToken(kind)}</span>`;
+    if (chargeAt(field, index)) html += `<span class="cell__charge">${charge()}</span>`;
     cell.className = classes.join(' ');
-    cell.setAttribute('aria-label', parts.length > 0 ? parts.join(', ') : 'libera');
     cell.innerHTML = html;
     if (fresh.has(index)) cell.firstElementChild?.classList.add('is-new');
   }
@@ -207,13 +254,49 @@ export function mountField(container: HTMLElement, labelledBy: string, described
 
   function drawFuses(): void {
     for (const bomb of field.charges) {
-      if (!bomb.lit) continue;
       const cell = cells[bomb.cell]!;
       const shape = fuseShape(bomb.timer / RULES.fuseTicks);
       cell.querySelector('.charge__fuse')?.setAttribute('d', shape.d);
       cell.querySelector('.charge__spark')?.setAttribute('transform', `translate(${shape.x} ${shape.y})`);
       cell.firstElementChild?.classList.toggle('is-hurry', bomb.timer < HURRY_TICKS);
     }
+  }
+
+  /** Where an automaton stands, in cells, at the end of the last tick. */
+  function place(automaton: Automaton): { x: number; y: number } {
+    const x = automaton.cell % cols;
+    const y = Math.floor(automaton.cell / cols);
+    if (automaton.target === null) return { x, y };
+    return {
+      x: x + ((automaton.target % cols) - x) * automaton.progress,
+      y: y + (Math.floor(automaton.target / cols) - y) * automaton.progress,
+    };
+  }
+
+  /** Places of the automata one tick ago, to draw the frames between two ticks. */
+  let before = field.automata.map(place);
+
+  function drawWalkers(blend: number): void {
+    field.automata.forEach((automaton, i) => {
+      const sprite = sprites.get(automaton.seat);
+      if (!sprite) return;
+      const now = place(automaton);
+      const then = before[i] ?? now;
+      const x = then.x + (now.x - then.x) * blend;
+      const y = then.y + (now.y - then.y) * blend;
+      sprite.style.transform = `translate(${(x * 100).toFixed(2)}%, ${(y * 100).toFixed(2)}%)`;
+      sprite.classList.toggle('is-out', !automaton.alive);
+      sprite.classList.toggle('is-winner', field.winner === automaton.seat);
+      sprite.classList.toggle('is-walking', automaton.target !== null);
+      sprite.classList.toggle('is-left', automaton.facing === 3);
+      sprite.classList.toggle('is-shielded', automaton.shield || automaton.invulnerable > 0);
+    });
+  }
+
+  function draw(blend: number): void {
+    drawCells();
+    drawFuses();
+    drawWalkers(blend);
   }
 
   // ───────────── effects ─────────────
@@ -372,38 +455,53 @@ export function mountField(container: HTMLElement, labelledBy: string, described
 
   // ───────────── the round ─────────────
 
-  let introDone = false;
+  /** The visitor has moved in this round: the automata play. */
+  let live = false;
   let resetTimer = 0;
 
   function showResult(winner: number | null): void {
+    const playerOut = field.automata.some((automaton) => automaton.seat === PLAYER_SEAT && !automaton.alive);
     const look = winner === null ? null : SEATS[winner]!;
-    ribbonTitle.textContent = look ? `Round a ${look.name}!` : 'Pareggio!';
-    ribbonDetail.textContent = look ? 'Si ricomincia: le casse cambiano.' : 'Nessun punto: si rifà.';
-    ribbon.style.setProperty('--seat', look?.color ?? '#f7e7c3');
+    if (look) {
+      ribbonTitle.textContent = `Round a ${look.name}!`;
+      ribbonDetail.textContent =
+        winner === PLAYER_SEAT ? 'Hai battuto gli automi.' : 'Si ricomincia: le casse cambiano.';
+    } else if (playerOut && field.automata.some((automaton) => automaton.alive)) {
+      ribbonTitle.textContent = `${PLAYER.name} è fuori!`;
+      ribbonDetail.textContent = 'Si ricomincia: le casse cambiano.';
+    } else {
+      ribbonTitle.textContent = 'Pareggio!';
+      ribbonDetail.textContent = 'Nessun punto: si rifà.';
+    }
+    ribbon.style.setProperty('--seat', look?.color ?? (playerOut ? PLAYER.color : '#f7e7c3'));
     ribbon.hidden = false;
     resetTimer = window.setTimeout(() => reset('round'), RESET_DELAY);
   }
 
   function reset(reason: 'round' | 'restart'): void {
     window.clearTimeout(resetTimer);
-    // Whoever restarts has already played: the reset message says what to do next.
-    introDone = true;
     seed += 1;
-    field = createField(PRACTICE_LAYOUT, { crateDensity: PRACTICE_DENSITY, seed });
+    field = newField();
+    live = false;
+    held.length = 0;
+    bombQueued = false;
+    before = field.automata.map(place);
     blasts.replaceChildren();
     particles.clear();
     ribbon.hidden = true;
     drawn.fill('');
-    drawCells();
+    buildWalkers();
+    draw(1);
+    const how = coarsePointer() ? 'tocca una freccia' : 'muovi Rosso';
     hooks.say(
       reason === 'round'
-        ? 'Nuovo round: le casse sono cambiate. Accendi il mortaretto al centro o piazzane uno tu.'
-        : 'Campo rimesso a posto, con le casse in altre posizioni. Accendi il mortaretto al centro o piazzane uno tu.',
+        ? `Nuovo round, con le casse in altre posizioni: ${how} per ripartire.`
+        : `Campo rimesso a posto, con le casse in altre posizioni: ${how} per ripartire.`,
     );
   }
 
-  /** Plays the events of one frame and returns the message it put on the status line, if any. */
-  function handle(events: readonly FieldEvent[]): string {
+  /** Plays the events of one frame and puts the most important news on the status line. */
+  function handle(events: readonly FieldEvent[]): void {
     let message = '';
     let weight = 0;
     const offer = (text: string, w: number): void => {
@@ -413,13 +511,26 @@ export function mountField(container: HTMLElement, labelledBy: string, described
       }
     };
     const knocked: string[] = [];
-    const spawned: string[] = [];
     let ignited = 0;
-    let destroyed = 0;
     let strongest = 0;
 
     for (const event of events) {
       switch (event.type) {
+        case 'placed':
+          fresh.add(event.cell);
+          if (event.seat === PLAYER_SEAT) {
+            hooks.rule('place');
+            offer('Mortaretto piazzato: via dalla sua riga e dalla sua colonna!', 1);
+          }
+          break;
+        case 'refused': {
+          const refusal = REFUSALS[event.reason];
+          if (refusal) {
+            flash(event.cell);
+            offer(refusal, 2);
+          }
+          break;
+        }
         case 'exploded':
           drawBlast(event);
           strongest = Math.max(strongest, event.chained ? 2 : 1);
@@ -437,11 +548,31 @@ export function mountField(container: HTMLElement, labelledBy: string, described
         case 'pickupSpawned':
           fresh.add(event.cell);
           hooks.rule('crates');
-          spawned.push(PICKUPS[event.kind].name);
+          offer(`Da una cassa è uscito un potenziamento: ${PICKUPS[event.kind].name}.`, 1);
           break;
         case 'pickupDestroyed':
           puff(event.cell, PICKUPS[event.kind].color);
-          destroyed += 1;
+          break;
+        case 'collected': {
+          const info = PICKUPS[event.kind];
+          puff(event.cell, info.color, 8);
+          if (event.seat === PLAYER_SEAT) {
+            const effect =
+              event.kind === 'kick' ? 'nel gioco fa scivolare i mortaretti; sul campo di prova no.' : info.effect;
+            offer(`Hai raccolto ${info.name}: ${effect.charAt(0).toLowerCase()}${effect.slice(1)}`, 3);
+          } else {
+            offer(`${SEATS[event.seat]!.name} ha raccolto ${info.name}.`, 1);
+          }
+          break;
+        }
+        case 'shieldLost':
+          puff(event.cell, PICKUPS.shield.color, 12);
+          offer(
+            event.seat === PLAYER_SEAT
+              ? 'Lo scudo ti ha salvato: per un attimo le fiamme non ti toccano.'
+              : `Lo scudo ha salvato ${SEATS[event.seat]!.name}.`,
+            3,
+          );
           break;
         case 'knockedOut':
           knocked.push(SEATS[event.seat]!.name);
@@ -451,161 +582,161 @@ export function mountField(container: HTMLElement, labelledBy: string, described
         case 'roundOver':
           hooks.rule('match');
           showResult(event.winner);
-          offer(
-            event.winner === null
-              ? 'Pareggio! Nessun punto: si rifà.'
-              : `Round a ${SEATS[event.winner]!.name}! È l'ultimo automa in piedi.`,
-            5,
-          );
-          break;
-        case 'placed':
-        case 'lit':
+          if (event.winner === PLAYER_SEAT) offer(`Round a ${PLAYER.name}! Sei l'ultimo automa in piedi.`, 5);
+          else if (event.winner !== null) offer(`Round a ${SEATS[event.winner]!.name}! È l'ultimo automa in piedi.`, 5);
+          else if (field.automata.some((automaton) => automaton.alive)) {
+            offer(`${PLAYER.name} è fuori: il round è perso. Si ricomincia.`, 5);
+          } else offer('Pareggio! Nessun punto: si rifà.', 5);
           break;
       }
     }
     if (ignited === 1) offer('La cassa colpita prende fuoco.', 1);
-    if (ignited > 1) offer('Le casse colpite prendono fuoco.', 1);
-    if (destroyed === 1) offer('Lo scoppio ha distrutto un potenziamento.', 1);
-    if (destroyed > 1) offer(`Lo scoppio ha distrutto ${count(destroyed)} potenziamenti.`, 1);
-    if (spawned.length === 1) offer(`Dalla cassa è uscito un potenziamento: ${spawned[0]}.`, 3);
-    if (spawned.length > 1) {
-      offer(`Dalle casse sono usciti ${count(spawned.length)} potenziamenti: ${listNames([...new Set(spawned)])}.`, 3);
-    }
+    if (ignited > 1)
+      offer(
+        `${count(ignited)} casse prendono fuoco.`.replace(/^./, (c) => c.toUpperCase()),
+        1,
+      );
     if (knocked.length > 0) offer(`${listNames(knocked)} ${knocked.length === 1 ? 'è fuori' : 'sono fuori'}!`, 4);
     if (strongest > 0) shake(strongest);
     if (message) hooks.say(message);
-    return message;
   }
 
   // ───────────── time ─────────────
 
   let running = false;
+  let visible = true;
   let last = 0;
   let pending = 0;
+
+  /** Directions held down, the latest last: it is the one that counts. */
+  const held: Dir[] = [];
+  let bombQueued = false;
 
   const tick = (now: number): void => {
     pending += Math.min(MAX_GAP, Math.max(0, (now - last) / 1000));
     last = now;
     const events: FieldEvent[] = [];
     while (pending >= STEP) {
-      events.push(...stepField(field));
+      before = field.automata.map(place);
+      events.push(...stepField(field, { move: held.at(-1) ?? null, bomb: bombQueued }, botMove));
+      bombQueued = false;
       pending -= STEP;
     }
-    const said = events.length > 0 ? handle(events) : '';
-    drawCells();
-    drawFuses();
-    if (isBusy(field)) {
+    if (events.length > 0) handle(events);
+    draw(pending / STEP);
+    if (live && visible && field.phase !== 'over') {
       requestAnimationFrame(tick);
       return;
     }
     running = false;
-    if (!introDone && field.phase === 'playing') {
-      introDone = true;
-      // The last crates may drop their pickups on this very frame: keep that news.
-      hooks.say(said ? `${said} ${INTRO}` : INTRO);
-    }
   };
 
   function wake(): void {
-    if (running) return;
+    if (running || !live || !visible || field.phase === 'over') return;
     running = true;
     last = performance.now();
     pending = 0;
     requestAnimationFrame(tick);
   }
 
+  function begin(): void {
+    if (live || field.phase === 'over') return;
+    live = true;
+    hooks.started();
+    hooks.say(GO);
+    wake();
+  }
+
+  // The round waits while the field is off screen: nobody is there to dodge.
+  new IntersectionObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    if (!entry) return;
+    visible = entry.isIntersecting;
+    wake();
+  }).observe(frame);
+
   // ───────────── input ─────────────
 
-  let focusIndex = field.charges[0]?.cell ?? Math.floor(cells.length / 2);
-  cells[focusIndex]!.tabIndex = 0;
-
-  function moveFocus(index: number): void {
-    if (index === focusIndex || index < 0 || index >= cells.length) return;
-    cells[focusIndex]!.tabIndex = -1;
-    focusIndex = index;
-    const cell = cells[index]!;
-    cell.tabIndex = 0;
-    cell.focus();
+  function press(dir: Dir): void {
+    const at = held.indexOf(dir);
+    if (at >= 0) held.splice(at, 1);
+    held.push(dir);
+    begin();
   }
 
-  function act(index: number): void {
-    const outcome = placeCharge(field, index);
-    if (outcome === 'placed' || outcome === 'lit') {
-      hooks.started();
-      hooks.rule('place');
-      fresh.add(index);
-      hooks.say(outcome === 'lit' ? 'Miccia accesa: via dalla sua riga e dalla sua colonna!' : 'Mortaretto piazzato.');
-      drawCells();
-      wake();
+  function release(dir: Dir): void {
+    const at = held.indexOf(dir);
+    if (at >= 0) held.splice(at, 1);
+  }
+
+  function bomb(): void {
+    if (field.phase === 'over') return;
+    begin();
+    bombQueued = true;
+  }
+
+  frame.addEventListener('keydown', (event) => {
+    // Alt+Arrow is the browser's Back and Forward.
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const dir = MOVES[event.code] ?? MOVES[event.key];
+    if (dir !== undefined) {
+      event.preventDefault();
+      if (!event.repeat || !held.includes(dir)) press(dir);
       return;
     }
-    const refusal =
-      outcome === 'automaton' && automatonAt(field, index)?.alive === false ? KNOCKED_OUT_REFUSAL : REFUSALS[outcome];
-    if (refusal) {
-      flash(index);
-      hooks.say(refusal);
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      // A held key places one charge, not a string of them.
+      if (!event.repeat) bomb();
     }
+  });
+
+  frame.addEventListener('keyup', (event) => {
+    const dir = MOVES[event.code] ?? MOVES[event.key];
+    if (dir !== undefined) release(dir);
+  });
+
+  // Keys released while the focus is elsewhere never arrive: let go of everything.
+  frame.addEventListener('blur', () => (held.length = 0));
+  window.addEventListener('blur', () => (held.length = 0));
+
+  // A press on the field gives it the focus, so the keys work at once.
+  frame.addEventListener('pointerdown', () => frame.focus({ preventScroll: true }));
+
+  for (const button of cross.querySelectorAll<HTMLButtonElement>('.pad__key')) {
+    const dir = Number(button.dataset.dir) as Dir;
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      button.classList.add('is-down');
+      press(dir);
+    });
+    const up = (): void => {
+      button.classList.remove('is-down');
+      release(dir);
+    };
+    button.addEventListener('pointerup', up);
+    button.addEventListener('pointercancel', up);
+    button.addEventListener('lostpointercapture', up);
+    // Keyboard and switch users of the pad: one cell per click.
+    button.addEventListener('click', (event) => {
+      if (event.detail !== 0) return;
+      press(dir);
+      window.setTimeout(() => release(dir), Math.ceil(1000 / RULES.baseSpeed));
+    });
   }
-
-  grid.addEventListener('click', (event) => {
-    const cell = (event.target as Element).closest<HTMLElement>('[data-cell]');
-    if (!cell) return;
-    const index = Number(cell.dataset.cell);
-    cells[focusIndex]!.tabIndex = -1;
-    focusIndex = index;
-    cell.tabIndex = 0;
-    act(index);
-  });
-
-  // A cell can take the focus without a click (a press released elsewhere, during a shake):
-  // the roving tabindex follows the focus, whatever moved it.
-  grid.addEventListener('focusin', (event) => {
-    const cell = (event.target as Element).closest<HTMLElement>('[data-cell]');
-    if (!cell) return;
-    cells[focusIndex]!.tabIndex = -1;
-    focusIndex = Number(cell.dataset.cell);
-    cell.tabIndex = 0;
-  });
-
-  grid.addEventListener('keydown', (event) => {
-    // Alt+Arrow is the browser's Back and Forward.
-    if (event.altKey || event.metaKey) return;
-    const x = focusIndex % cols;
-    const y = Math.floor(focusIndex / cols);
-    let next: number;
-    switch (event.key) {
-      case 'ArrowUp':
-        next = y > 0 ? focusIndex - cols : focusIndex;
-        break;
-      case 'ArrowDown':
-        next = y < rows - 1 ? focusIndex + cols : focusIndex;
-        break;
-      case 'ArrowLeft':
-        next = x > 0 ? focusIndex - 1 : focusIndex;
-        break;
-      case 'ArrowRight':
-        next = x < cols - 1 ? focusIndex + 1 : focusIndex;
-        break;
-      case 'Home':
-        next = event.ctrlKey ? 0 : y * cols;
-        break;
-      case 'End':
-        next = event.ctrlKey ? cells.length - 1 : y * cols + cols - 1;
-        break;
-      case 'Enter':
-      case ' ':
-        event.preventDefault();
-        // A held key places one charge, not a charge and a string of refusals.
-        if (!event.repeat) act(focusIndex);
-        return;
-      default:
-        return;
-    }
+  fire.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    moveFocus(next);
+    bomb();
   });
+  fire.addEventListener('click', (event) => {
+    if (event.detail === 0) bomb();
+  });
+  pad.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  drawCells();
+  buildWalkers();
+  draw(1);
+  hooks.say(coarsePointer() ? WAITING_TOUCH : WAITING);
 
   return {
     restart(): void {
