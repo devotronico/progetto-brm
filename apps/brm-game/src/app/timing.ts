@@ -46,6 +46,49 @@ export function frameSeconds(nowMs: number, previousMs: number): number {
   return Math.min(seconds, MAX_FRAME_SECONDS);
 }
 
+// ───────────────────────────── online ─────────────────────────────
+
+/**
+ * How an online round is played back. The frames of the relay arrive unevenly; a
+ * few are kept in hand against the jitter of the network, and the playback runs a
+ * little slower or faster than real time to keep that many.
+ */
+export const PLAYOUT = {
+  /** Frames kept in hand: 2 ticks, about 33 ms. */
+  target: 2,
+  /** Speed change per frame above or below the target. */
+  gain: 0.05,
+  minRate: 0.9,
+  maxRate: 1.3,
+  /** Past this many frames in hand (back from a stall, a tab in the background) the round jumps ahead. */
+  jump: 30,
+  /** Steps a jump runs in one frame at most: catching up stays smooth. */
+  maxSteps: 60,
+} as const;
+
+export interface PlayoutAdvance {
+  /** Frames to simulate now. */
+  steps: number;
+  /** Playback clock carried to the next frame, in ticks. */
+  clock: number;
+  /** How far the view is between the latest step and the next one, in [0, 1]. */
+  alpha: number;
+}
+
+/** Frames to play in a frame of `seconds`, with `buffered` frames received and not yet played. */
+export function advancePlayout(clock: number, seconds: number, buffered: number): PlayoutAdvance {
+  if (buffered > PLAYOUT.jump) {
+    return { steps: Math.min(buffered - PLAYOUT.target, PLAYOUT.maxSteps), clock: 0, alpha: 1 };
+  }
+  const rate = Math.min(PLAYOUT.maxRate, Math.max(PLAYOUT.minRate, 1 + (buffered - PLAYOUT.target) * PLAYOUT.gain));
+  const ahead = clock + Math.max(0, seconds) * TICK_RATE * rate;
+  const due = Math.floor(ahead + EPSILON);
+  // Starved: everything there is, and the view rests on the newest tick until more arrives.
+  if (due > buffered) return { steps: buffered, clock: 0, alpha: 1 };
+  const rest = Math.max(0, ahead - due);
+  return { steps: due, clock: rest, alpha: Math.min(rest, 1 - EPSILON) };
+}
+
 // ───────────────────────────── countdown ─────────────────────────────
 
 export const COUNTDOWN = {

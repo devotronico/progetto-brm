@@ -10,7 +10,17 @@ const INK = '#2a1f3d';
 const CREAM = '#fff4dc';
 
 export type IconName =
-  PickupKind | 'star' | 'arrowLeft' | 'arrowRight' | 'close' | 'keyboard' | 'gamepad' | 'gear' | 'infinity' | 'pause';
+  | PickupKind
+  | 'star'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'close'
+  | 'keyboard'
+  | 'gamepad'
+  | 'gear'
+  | 'infinity'
+  | 'pause'
+  | 'online';
 
 /** Signature colour of each pickup, shared by the HUD and the how-to legend. */
 export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
@@ -72,6 +82,9 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="12" cy="12" r="3.6" fill="${CREAM}"/>`,
   infinity: `<path d="M12 12c-1.8-2.6-3.4-4.3-5.7-4.3A4.3 4.3 0 0 0 2 12a4.3 4.3 0 0 0 4.3 4.3c2.3 0 3.9-1.7 5.7-4.3zm0 0c1.8 2.6 3.4 4.3 5.7 4.3A4.3 4.3 0 0 0 22 12a4.3 4.3 0 0 0-4.3-4.3c-2.3 0-3.9 1.7-5.7 4.3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
   pause: `<rect x="5" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/><rect x="14" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/>`,
+  online: `
+    <path d="M2.6 9.4a13.4 13.4 0 0 1 18.8 0M6 12.9a8.6 8.6 0 0 1 12 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+    <circle cx="12" cy="19.9" r="2" fill="currentColor"/>`,
 };
 
 /** A fresh SVG element for an icon; it takes the text colour unless styled otherwise. */

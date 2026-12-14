@@ -72,6 +72,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await gone();
 
   await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   assertEqual(await screenOf(page), 'howto', 'screen');
   await plug(page, 2, false);
@@ -88,6 +89,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await press(page, 'Escape');
   await wait(SCREEN_GUARD_MS);
 
+  await press(page, 'ArrowUp');
   await press(page, 'ArrowUp');
   await press(page, 'ArrowUp');
   await press(page, 'Enter');

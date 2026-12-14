@@ -66,16 +66,20 @@ export default async function rounds({ page, shot, wait, log }) {
   await press(page, 'Enter');
   await expectScreen(page, 'menu');
   await press(page, 'KeyK');
-  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Come si gioca', 'IJKL moves the cursor');
+  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca online', 'IJKL moves the cursor');
   await press(page, 'Numpad5');
-  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Impostazioni', 'the numeric pad moves the cursor');
+  assertEqual(
+    await textOf(page, '.mc-menu .mc-button.is-focused'),
+    'Come si gioca',
+    'the numeric pad moves the cursor',
+  );
   await press(page, 'ArrowUp');
   await press(page, 'KeyW');
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca', 'arrows and WASD move it back');
   await press(page, 'Numpad0');
   await expectScreen(page, 'lobby');
   assertEqual(
-    await page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length),
+    await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),
     0,
     'opening the lobby seats nobody',
   );

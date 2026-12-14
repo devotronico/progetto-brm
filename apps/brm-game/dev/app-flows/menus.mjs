@@ -69,7 +69,7 @@ export default async function menus({ page, shot, wait, log }) {
   );
 
   // ── how to play, reached with the arrow keys ──
-  await press(page, 'ArrowDown');
+  await pressTimes(page, 'ArrowDown', 2);
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Come si gioca', 'cursor moved with the arrows');
   await press(page, 'Enter');
   await expectScreen(page, 'howto');
@@ -185,7 +185,7 @@ export default async function menus({ page, shot, wait, log }) {
   await expectScreen(page, 'lobby');
   await press(page, 'KeyM');
   assertEqual(
-    await page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length),
+    await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),
     1,
     'the IJKL keyboard joined',
   );
@@ -194,7 +194,7 @@ export default async function menus({ page, shot, wait, log }) {
   assertEqual(await textOf(page, '.mc-lobby__options .mc-row:nth-child(1) .mc-row__value'), '3', 'three CPU opponents');
   await page.click('.mc-seat__leave');
   assertEqual(
-    await page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length),
+    await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),
     0,
     'seat freed with a click on the X',
   );

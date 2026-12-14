@@ -4,6 +4,7 @@
  */
 import type { PickupKind } from '../config';
 import type { BotDifficulty, GraphicsQuality } from '../contracts';
+import type { Refusal } from '../net/protocol';
 
 export const T = {
   gameName: 'Miccia Corta',
@@ -12,11 +13,12 @@ export const T = {
   title: {
     tagline: "La sagra dei botti: l'ultimo automa in piedi vince!",
     prompt: 'Premi un tasto per iniziare',
-    players: 'Da 2 a 4 giocatori sullo stesso schermo, con tastiera o controller',
+    players: 'Da 2 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
   },
 
   menu: {
     play: 'Gioca',
+    online: 'Gioca online',
     howto: 'Come si gioca',
     settings: 'Impostazioni',
     hint: 'Direzioni per scegliere · tasto azione per confermare',
@@ -102,7 +104,9 @@ export const T = {
     knockouts: 'KO inflitti',
     rematch: 'Rivincita',
     lobby: "Sala d'attesa",
+    room: 'Stanza',
     menu: 'Menu',
+    hostChooses: 'Rivincita o stanza: decide chi ha creato la stanza.',
   },
 
   pause: {
@@ -116,6 +120,54 @@ export const T = {
     quitYes: 'Sì, abbandona',
     padLost: (tag: string, colour: string): string =>
       `Controller di ${tag} (${colour}) scollegato: ricollegalo per continuare.`,
+  },
+
+  online: {
+    title: 'Gioca online',
+    intro:
+      'Ognuno dal suo computer, fino a 4 giocatori: crea una stanza e manda il codice agli amici, oppure entra nella loro.',
+    create: 'Crea una stanza',
+    or: 'oppure',
+    codeLabel: 'Codice della stanza',
+    codePlaceholder: 'ABCD',
+    join: 'Entra',
+    connecting: 'Collegamento…',
+    hint: 'Direzioni per scegliere · scrivi il codice e premi Invio · Esc: indietro',
+    badCode: 'Il codice è di 4 lettere, per esempio KPQR.',
+    refused: {
+      version: 'Il server ha un’altra versione del gioco: ricarica la pagina.',
+      noRoom: 'Nessuna stanza con questo codice: controllalo e riprova.',
+      full: 'La stanza è piena: ci stanno al massimo 4 computer.',
+      playing: 'In questa stanza si sta già giocando: riprova a fine partita.',
+      busy: 'Il server è al completo: riprova tra poco.',
+    } satisfies Record<Refusal, string>,
+    unreachable: 'Il server delle partite online non risponde.',
+    lost: 'Collegamento con la stanza perso.',
+    desync: 'I computer non giocavano più la stessa partita: si torna alla stanza.',
+    lostTrack: 'Questo computer ha perso il filo della partita: sei uscito dalla stanza.',
+    left: 'Sei uscito dalla stanza.',
+    playerLeft: (tag: string, colour: string): string =>
+      `${tag} (${colour}) ha lasciato la partita: dal prossimo round gioca una CPU.`,
+    newHost: 'Ora sei tu a creare la stanza: scegli le opzioni e dai il via.',
+    pauseNote: 'Online la partita non si ferma: finché il menu è aperto il tuo automa resta fermo.',
+    quitDetail: 'Uscirai dalla stanza: al tuo posto giocherà una CPU.',
+    room: {
+      title: 'Stanza',
+      code: 'Codice',
+      copy: 'Copia link',
+      copied: 'Link della stanza copiato: mandalo a chi vuoi invitare.',
+      copyFailed: 'Copia non riuscita: manda il codice della stanza.',
+      computers: (count: number): string =>
+        count === 1 ? '1 computer nella stanza' : `${count} computer nella stanza`,
+      youChoose: 'Le opzioni le scegli tu',
+      hostChooses: 'Le opzioni le sceglie chi ha creato la stanza',
+      remote: 'In rete',
+      ping: (ms: number): string => `${ms} ms`,
+      waiting: 'Pronti: si aspetta il via di chi ha creato la stanza.',
+      startHint: 'Tutto pronto: scegli INIZIA! oppure premi P / Start.',
+      navHint: 'Direzioni: sposta il cursore · Esc o Select: esci dalla stanza',
+      navHintSeat: 'Direzioni: sposta il cursore · Tasto azione: libera il posto · Esc o Select: esci dalla stanza',
+    },
   },
 
   howto: {

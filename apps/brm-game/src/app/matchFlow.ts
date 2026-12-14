@@ -2,39 +2,68 @@
  * Plays a match: countdown → round → result, again and again until somebody has
  * won enough rounds, with the pause on top. Owns the in-match interface (HUD,
  * announcements, pause, results); the pure rules of the match are in match.ts.
+ *
+ * Online, the same flow plays what the relay sends (net/session.ts): the start of
+ * the match and of every round, then the input frames, tick after tick. This
+ * computer's players send their inputs to the relay and play them when they come
+ * back in the frames, like everybody else's; nothing waits for them here.
  */
 import { DT, TICK_RATE } from '../config';
 import {
+  GAMEPAD_DEVICES,
   KEYBOARD_DEVICES,
   SLOT_LOOKS,
   type AudioManager,
+  type BotDifficulty,
   type DeviceId,
   type GameRenderer,
   type InputManager,
   type MatchSettings,
   type MenuAction,
+  type Participant,
   type ScreenId,
 } from '../contracts';
+import {
+  CHECK_TICKS,
+  IDLE_INPUT,
+  INPUT_CHARGE,
+  encodeInput,
+  type ClientMessage,
+  type EndReason,
+  type NetMatchSettings,
+} from '../net/protocol';
+import type { FeedEntry, Queue } from '../net/session';
 import { getArena } from '../sim/arenas';
-import { createGame } from '../sim/game';
+import { createGame, hashState } from '../sim/game';
 import type { ArenaDef, GameEvent, GameState } from '../sim/types';
 import {
   createMatch,
   freshSeed,
+  handOverToBots,
   matchWinner,
+  netMatchSettings,
   participantTag,
   recordRound,
   roundConfig,
   roundRenderInfo,
   type MatchState,
 } from './match';
-import { createDrivers, stepRound, type BotFactory, type PlayerDriver } from './round';
+import { createDrivers, createNetDrivers, stepNetRound, stepRound, type BotFactory, type PlayerDriver } from './round';
 import { T } from './strings';
-import { COUNTDOWN, MAX_STEPS_PER_FRAME, ROUND_END, advanceClock, countdownNumber, countdownStep } from './timing';
+import {
+  COUNTDOWN,
+  MAX_STEPS_PER_FRAME,
+  PLAYOUT,
+  ROUND_END,
+  advanceClock,
+  advancePlayout,
+  countdownNumber,
+  countdownStep,
+} from './timing';
 import type { UiFeedback } from './ui/focusGroup';
 import { createHud } from './ui/hud';
 import { createPauseOverlay } from './ui/pauseOverlay';
-import { createResultPanels } from './ui/resultPanels';
+import { createResultPanels, type MatchRole } from './ui/resultPanels';
 import { createStageOverlay } from './ui/stageOverlay';
 
 export type MatchScreenId = Extract<
@@ -42,8 +71,21 @@ export type MatchScreenId = Extract<
   'countdown' | 'playing' | 'paused' | 'roundEnd' | 'matchEnd' | 'settings'
 >;
 
-/** Where the players go when a match is left. */
-export type MatchExit = 'lobby' | 'menu';
+/** Where the players go when a match is left: online, 'room' keeps them in the room. */
+export type MatchExit = 'lobby' | 'menu' | 'room';
+
+/** Why an online match was left without the players choosing it. */
+export type MatchNotice = 'desync' | 'lostTrack';
+
+/** What an online match needs of the connection to its room (net/session.ts). */
+export interface NetLink {
+  /** This computer, as the relay calls it. */
+  readonly peer: string | null;
+  /** What the relay sent for the match, oldest first: the flow takes entries off the front as it plays them. */
+  readonly feed: Queue<FeedEntry>;
+  isHost(): boolean;
+  send(message: ClientMessage): void;
+}
 
 export interface MatchFlowOptions {
   readonly renderer: GameRenderer;
@@ -55,17 +97,23 @@ export interface MatchFlowOptions {
   readonly mount: HTMLElement;
   /** Shows the settings on top of the pause; `onClose` must be called when they are dismissed. */
   openSettings(onClose: () => void): void;
+  /** A notice for the players (online: somebody left). */
+  notify(text: string): void;
   /** The match was finished or abandoned and its interface is gone. */
-  onExit(target: MatchExit): void;
+  onExit(target: MatchExit, notice?: MatchNotice): void;
 }
 
 export interface MatchFlow {
   /** True from the first countdown until the players leave the match. */
   readonly active: boolean;
-  /** True while the pause freezes the round (the renderer then gets dt = 0). */
+  /** True while the match is played online (startOnline). */
+  readonly online: boolean;
+  /** True while the pause freezes the round (the renderer then gets dt = 0). Never online. */
   readonly paused: boolean;
   /** Starts a match; `seed` fixes the first round. Throws on invalid settings. */
   start(settings: MatchSettings, seed?: number): void;
+  /** Starts the online match at the front of the link's feed. */
+  startOnline(link: NetLink): void;
   /** Drops the match at once and hides its interface. */
   stop(): void;
   /** Advances the match by `dt` seconds of real time; returns the interpolation alpha for the renderer. */
@@ -75,16 +123,19 @@ export interface MatchFlow {
   screen(): MatchScreenId;
   state(): GameState | null;
   scores(): number[] | null;
-  /** Debug: simulates up to `seconds` of the round at once, humans standing still. Returns the ticks run. */
+  /** Debug: simulates up to `seconds` of the round at once, humans standing still. Returns the ticks run. Not online. */
   fastForward(seconds: number): number;
   /**
    * The players looked away (tab in the background, window without the focus) or came back.
    * Away pauses a running round; between rounds, the next one starts paused unless they
-   * are back by then. Coming back never resumes by itself.
+   * are back by then. Coming back never resumes by itself. Online nothing pauses: this
+   * computer's players stand still while away.
    */
   setPageAway(away: boolean): void;
-  /** Gamepads came or went: a round pauses when a seated human lost theirs. */
+  /** Gamepads came or went: a round pauses when a seated human lost theirs (not online). */
   syncDevices(): void;
+  /** Online: the computer of these participants left the room. */
+  playersLeft(players: readonly number[]): void;
   dispose(): void;
 }
 
@@ -95,10 +146,45 @@ interface Round {
   readonly drivers: readonly PlayerDriver[];
 }
 
+/** A participant of an online match played on this computer, with the input last sent for it. */
+interface LocalPlayer {
+  readonly index: number;
+  readonly device: DeviceId;
+}
+
+interface Online {
+  readonly link: NetLink;
+  /** The round being played, as the relay counts them (from 0). */
+  round: number;
+  /** The participants played on this computer. */
+  local: LocalPlayer[];
+  /** Input code last sent for each of them, charge press excluded. */
+  readonly sent: Map<number, number>;
+  /** Playback clock, in ticks (timing.ts, advancePlayout). */
+  clock: number;
+  /** Of the CPUs that take over the players of a computer that left. */
+  difficulty: BotDifficulty;
+  /** "Avanti" was already sent for this round. */
+  nextSent: boolean;
+  /** The page is hidden or without the focus: this computer's players stand still. */
+  away: boolean;
+  /** Role shown on the match result. */
+  role: MatchRole;
+}
+
 /** Rumble of a human who has just been knocked out. */
 const KNOCKOUT_RUMBLE = { strength: 0.9, milliseconds: 450 } as const;
 
+/** Of the steps a frame catches up on, only the last few are heard. */
+const AUDIBLE_STEPS = 3;
+
+/** Frames counted ahead at most: enough to know that a jump is due. */
+const MAX_COUNTED_FRAMES = 1000;
+
 const isKeyboard = (device: DeviceId): boolean => (KEYBOARD_DEVICES as readonly DeviceId[]).includes(device);
+
+const DEVICES: readonly string[] = [...KEYBOARD_DEVICES, ...GAMEPAD_DEVICES];
+const isDeviceId = (device: string): device is DeviceId => DEVICES.includes(device);
 
 /**
  * Does this action stop a round that is counting down or running? Start does, from
@@ -108,6 +194,11 @@ const isKeyboard = (device: DeviceId): boolean => (KEYBOARD_DEVICES as readonly 
 const pausesRound = (action: MenuAction, device: DeviceId): boolean =>
   action === 'start' || (action === 'back' && isKeyboard(device));
 
+const localPlayers = (participants: readonly Participant[]): LocalPlayer[] =>
+  participants.flatMap((participant, index) =>
+    participant.kind === 'human' ? [{ index, device: participant.device }] : [],
+  );
+
 export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   const { renderer, input, audio, feedback } = options;
 
@@ -115,8 +206,11 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   let arena: ArenaDef | null = null;
   let round: Round | null = null;
   let phase: Phase = 'countdown';
-  let paused = false;
+  /** The pause menu is open: offline it freezes the round, online the game goes on. */
+  let pauseOpen = false;
   let settingsOpen = false;
+  /** Set while the match is played online. */
+  let net: Online | null = null;
   /** Seed imposed on the next round (debug), otherwise a fresh one is drawn. */
   let pendingSeed: number | undefined;
   let accumulator = 0;
@@ -135,9 +229,13 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     feedback,
     onNext: () => continueAfterRound(),
     onRematch: () => {
-      if (match !== null) start(match.settings);
+      if (net !== null) net.link.send({ type: 'rematch' });
+      else if (match !== null) start(match.settings);
     },
-    onLobby: () => leave('lobby'),
+    onLobby: () => {
+      if (net !== null) net.link.send({ type: 'toRoom' });
+      else leave('lobby');
+    },
     onMenu: () => leave('menu'),
   });
   const pause = createPauseOverlay({
@@ -151,7 +249,8 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
         pause.setCovered(false);
       });
     },
-    onQuit: () => leave('lobby'),
+    // Online, leaving the match is leaving the room.
+    onQuit: () => leave(net === null ? 'lobby' : 'menu'),
   });
   options.mount.append(hud.el, stage.el, results.el, pause.el);
 
@@ -164,27 +263,31 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
 
   // ───────────────────────────── rounds ─────────────────────────────
 
-  function beginRound(): void {
-    if (match === null || arena === null) return;
-    const seed = pendingSeed ?? freshSeed();
-    pendingSeed = undefined;
-    const state = createGame(roundConfig(match, arena, seed));
-    round = { state, drivers: createDrivers(match.settings.participants, seed, options.createBot) };
+  /** Puts a fresh round on stage: arena, HUD and the "Round N" card of the countdown. */
+  function presentRound(current: MatchState, state: GameState): void {
     phase = 'countdown';
     accumulator = 0;
     alpha = 0;
     countdownElapsed = 0;
     countdownShown = -1;
     resultShown = false;
-
     renderer.setCameraMode('game');
-    renderer.startRound(state, roundRenderInfo(match.settings, arena));
-    hud.setScores(match.scores);
+    renderer.startRound(state, roundRenderInfo(current.settings, arena!));
+    hud.setScores(current.scores);
     hud.update(state);
     results.hide();
     stage.clear();
-    stage.showRound(T.round.label(match.roundsPlayed + 1));
+    stage.showRound(T.round.label(current.roundsPlayed + 1));
     audio.playMusic(null);
+  }
+
+  function beginRound(): void {
+    if (match === null || arena === null) return;
+    const seed = pendingSeed ?? freshSeed();
+    pendingSeed = undefined;
+    const state = createGame(roundConfig(match, arena, seed));
+    round = { state, drivers: createDrivers(match.settings.participants, seed, options.createBot) };
+    presentRound(match, state);
     // A pad that went missing between two rounds is noticed here.
     syncDevices();
     // So are players who looked away while the result was up: the round waits for them.
@@ -219,8 +322,10 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       audio.playMusic('finale');
       stage.showFinale();
     } else if (event.type === 'playerDied' && live) {
-      const driver = round?.drivers[event.player];
-      if (driver?.kind === 'human') input.rumble(driver.device, KNOCKOUT_RUMBLE.strength, KNOCKOUT_RUMBLE.milliseconds);
+      const participant = match?.settings.participants[event.player];
+      if (participant?.kind === 'human') {
+        input.rumble(participant.device, KNOCKOUT_RUMBLE.strength, KNOCKOUT_RUMBLE.milliseconds);
+      }
     }
   }
 
@@ -262,7 +367,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       const champion = matchWinner(match);
       if (champion !== null) {
         phase = 'matchEnd';
-        results.showMatch(match, champion);
+        results.showMatch(match, champion, net?.role ?? 'local');
         audio.play('matchWin');
       } else {
         results.showRound(match);
@@ -271,31 +376,207 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       return;
     }
     results.setRoundProgress(endElapsed / ROUND_END.autoContinue);
-    if (endElapsed >= ROUND_END.autoContinue) beginRound();
+    // Online the relay starts the next round, for everybody at once.
+    if (net === null && endElapsed >= ROUND_END.autoContinue) beginRound();
   }
 
   /** "Avanti" on the round result, by key or by click; too early a press is ignored. */
   function continueAfterRound(): void {
     if (phase !== 'roundEnd' || !resultShown || endElapsed < ROUND_END.confirmGuard) return;
-    feedback.confirm();
-    beginRound();
+    if (net === null) {
+      feedback.confirm();
+      beginRound();
+    } else if (!net.nextSent) {
+      // Online it starts the next round for everybody, as soon as the relay hears it.
+      net.nextSent = true;
+      feedback.confirm();
+      net.link.send({ type: 'next', round: net.round });
+    }
+  }
+
+  // ───────────────────────────── online ─────────────────────────────
+
+  function startNetMatch(settings: NetMatchSettings): void {
+    if (net === null) return;
+    const next = createMatch(netMatchSettings(settings, net.link.peer ?? '', isDeviceId));
+    match = next;
+    arena = getArena(settings.arenaId);
+    round = null;
+    phase = 'countdown';
+    net.round = -1;
+    net.local = localPlayers(next.settings.participants);
+    net.difficulty = settings.difficulty;
+    net.role = net.link.isHost() ? 'host' : 'guest';
+    hud.setMatch(next);
+    hud.setVisible(true);
+    applyInsets();
+    results.hide();
+    stage.clear();
+    audio.play('ready');
+  }
+
+  function beginNetRound(entry: Extract<FeedEntry, { type: 'round' }>): void {
+    if (net === null || match === null || arena === null) return;
+    // Every computer plays every round: one that is missing here means the thread is lost.
+    if (entry.round !== match.roundsPlayed) return lostTrack();
+    if (entry.bots.some((index) => match!.settings.participants[index]?.kind !== 'bot')) {
+      match = handOverToBots(match, entry.bots, net.difficulty);
+      net.local = localPlayers(match.settings.participants);
+      hud.setMatch(match);
+    }
+    const state = createGame(roundConfig(match, arena, entry.seed));
+    round = { state, drivers: createNetDrivers(match.settings.participants, entry.seed, options.createBot) };
+    net.round = entry.round;
+    net.clock = 0;
+    net.nextSent = false;
+    // The relay starts every round with everybody standing still.
+    net.sent.clear();
+    for (const player of net.local) net.sent.set(player.index, IDLE_INPUT);
+    presentRound(match, state);
+  }
+
+  /** Frames of the round in progress waiting at the front of the feed. */
+  function bufferedFrames(link: NetLink, roundNumber: number): number {
+    let count = 0;
+    for (let entry = link.feed.peek(count); count < MAX_COUNTED_FRAMES; entry = link.feed.peek(count)) {
+      if (entry?.type !== 'frame' || entry.round !== roundNumber) break;
+      count += 1;
+    }
+    return count;
+  }
+
+  /**
+   * Plays the control entries at the front of the feed: a new match, a new round, the end.
+   * Stops at the frames of the round in progress, which the playback takes at its own pace.
+   * Returns false when the match was left.
+   */
+  function drainFeed(online: Online): boolean {
+    const { feed } = online.link;
+    for (let entry = feed.peek(); entry !== undefined; entry = feed.peek()) {
+      const playing = round !== null && (phase === 'countdown' || phase === 'playing');
+      if (entry.type === 'frame') {
+        if (playing && entry.round === online.round) return true;
+        // What the relay sent after the end of a round that is over here.
+        feed.shift();
+        continue;
+      }
+      // A new round or match before this one ended here: this computer went its own way.
+      if (playing && entry.type !== 'ended') {
+        lostTrack();
+        return false;
+      }
+      feed.shift();
+      if (entry.type === 'match') startNetMatch(entry.settings);
+      else if (entry.type === 'round') beginNetRound(entry);
+      else {
+        endNetMatch(entry.reason);
+        return false;
+      }
+      if (net === null) return false;
+    }
+    return true;
+  }
+
+  /** Sends what this computer's players do, when it changed. Still while away or in the pause menu. */
+  function sendInputs(online: Online): void {
+    const still = pauseOpen || online.away;
+    for (const { index, device } of online.local) {
+      const code = still ? IDLE_INPUT : encodeInput(input.sample(device));
+      const held = code & ~INPUT_CHARGE;
+      if (code === held && online.sent.get(index) === held) continue;
+      online.link.send({ type: 'input', round: online.round, player: index, code });
+      online.sent.set(index, held);
+    }
+  }
+
+  function stepNet(online: Online, frame: readonly number[], audible: boolean): void {
+    if (round === null) return;
+    const { state } = round;
+    const events = stepNetRound(state, round.drivers, frame);
+    renderer.syncTick(state, events);
+    if (audible) audio.handleGameEvents(events, state);
+    for (const event of events) onGameEvent(event, audible);
+    if (state.phase === 'over') {
+      online.link.send({
+        type: 'over',
+        round: online.round,
+        tick: state.tick,
+        winner: state.winner,
+        hash: hashState(state),
+      });
+      finishRound(state);
+    } else if (state.tick % CHECK_TICKS === 0) {
+      online.link.send({ type: 'check', round: online.round, tick: state.tick, hash: hashState(state) });
+    }
+  }
+
+  function playFrames(online: Online, dt: number): void {
+    if (round === null) return;
+    const advance = advancePlayout(online.clock, dt, bufferedFrames(online.link, online.round));
+    online.clock = advance.clock;
+    alpha = advance.alpha;
+    for (let done = 0; done < advance.steps && phase === 'playing'; done++) {
+      const entry = online.link.feed.shift();
+      if (entry?.type !== 'frame' || entry.tick !== round.state.tick + 1) return lostTrack();
+      stepNet(online, entry.inputs, advance.steps - done <= AUDIBLE_STEPS);
+      if (net === null) return;
+    }
+    hud.update(round.state);
+  }
+
+  function updateOnline(online: Online, dt: number): void {
+    if (!drainFeed(online) || round === null) return;
+    const role: MatchRole = online.link.isHost() ? 'host' : 'guest';
+    if (role !== online.role) {
+      online.role = role;
+      results.setRole(role);
+    }
+    if (phase === 'countdown') {
+      tickCountdown(dt);
+      // Behind the others (back from a stall): no time for a countdown.
+      if (phase === 'countdown' && bufferedFrames(online.link, online.round) > PLAYOUT.jump) beginPlay();
+    }
+    if (phase === 'playing') {
+      sendInputs(online);
+      playFrames(online, dt);
+    } else if (phase === 'roundEnd') {
+      tickRoundEnd(dt);
+    } else if (phase === 'matchEnd') {
+      endElapsed += dt;
+    }
+  }
+
+  function endNetMatch(reason: EndReason): void {
+    leave('room', reason === 'desync' ? 'desync' : undefined);
+  }
+
+  /** This computer can no longer follow the match: it leaves the room. */
+  function lostTrack(): void {
+    leave('menu', 'lostTrack');
   }
 
   // ───────────────────────────── pause ─────────────────────────────
 
   function pauseRound(note: string | null): void {
-    if (paused || (phase !== 'countdown' && phase !== 'playing')) return;
-    paused = true;
+    if (pauseOpen || (phase !== 'countdown' && phase !== 'playing')) return;
+    pauseOpen = true;
     audio.play('pause');
-    audio.setPaused(true);
-    pause.open(note);
+    if (net === null) {
+      audio.setPaused(true);
+      pause.setQuitDetail(T.pause.quitDetail);
+      pause.open(note);
+    } else {
+      pause.setQuitDetail(T.online.quitDetail);
+      pause.open(T.online.pauseNote);
+      if (phase === 'playing') sendInputs(net);
+    }
   }
 
   function resume(): void {
-    if (!paused) return;
-    paused = false;
+    if (!pauseOpen) return;
+    pauseOpen = false;
     pause.close();
-    audio.setPaused(false);
+    if (net === null) audio.setPaused(false);
     input.reset();
   }
 
@@ -310,9 +591,10 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   }
 
   function syncDevices(): void {
-    if (match === null) return;
+    // Online nothing waits: a lost controller only leaves its player standing still.
+    if (match === null || net !== null) return;
     const note = lostPadNote();
-    if (paused) pause.setNote(note);
+    if (pauseOpen) pause.setNote(note);
     else if (note !== null) pauseRound(note);
   }
 
@@ -330,12 +612,30 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     beginRound();
   }
 
+  function startOnline(link: NetLink): void {
+    if (link.feed.peek()?.type !== 'match') return;
+    stop();
+    net = {
+      link,
+      round: -1,
+      local: [],
+      sent: new Map(),
+      clock: 0,
+      difficulty: 'normal',
+      nextSent: false,
+      away: false,
+      role: link.isHost() ? 'host' : 'guest',
+    };
+    drainFeed(net);
+  }
+
   function stop(): void {
-    if (paused) audio.setPaused(false);
+    if (pauseOpen && net === null) audio.setPaused(false);
     match = null;
     arena = null;
     round = null;
-    paused = false;
+    net = null;
+    pauseOpen = false;
     settingsOpen = false;
     awayBetweenRounds = false;
     hud.setVisible(false);
@@ -345,23 +645,32 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     applyInsets();
   }
 
-  function leave(target: MatchExit): void {
+  function leave(target: MatchExit, notice?: MatchNotice): void {
     stop();
-    options.onExit(target);
+    options.onExit(target, notice);
   }
 
   return {
     get active(): boolean {
       return match !== null;
     },
+    get online(): boolean {
+      return net !== null;
+    },
     get paused(): boolean {
-      return paused;
+      return pauseOpen && net === null;
     },
     start,
+    startOnline,
     stop,
 
     update(dt: number): number {
-      if (match === null || paused) return alpha;
+      if (net !== null) {
+        updateOnline(net, dt);
+        stage.update(dt);
+        return alpha;
+      }
+      if (match === null || pauseOpen) return alpha;
       if (phase === 'countdown') {
         tickCountdown(dt);
       } else if (phase === 'playing') {
@@ -383,7 +692,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       if (match === null) return;
       // Somebody pressed something: the players are here.
       awayBetweenRounds = false;
-      if (paused) {
+      if (pauseOpen) {
         pause.handle(action);
         return;
       }
@@ -404,14 +713,14 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
 
     screen(): MatchScreenId {
       if (settingsOpen) return 'settings';
-      return paused ? 'paused' : phase;
+      return pauseOpen ? 'paused' : phase;
     },
 
     state: () => round?.state ?? null,
     scores: () => (match === null ? null : [...match.scores]),
 
     fastForward(seconds: number): number {
-      if (match === null || round === null || paused) return 0;
+      if (match === null || round === null || pauseOpen || net !== null) return 0;
       if (phase === 'countdown') beginPlay();
       if (phase !== 'playing') return 0;
       const limit = Math.max(0, Math.round(seconds * TICK_RATE));
@@ -428,6 +737,12 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
 
     setPageAway(away: boolean): void {
       if (match === null) return;
+      if (net !== null) {
+        net.away = away;
+        // The relay keeps the last input it heard: this computer's players must stop at once.
+        if (away && phase === 'playing') sendInputs(net);
+        return;
+      }
       if (!away) {
         awayBetweenRounds = false;
       } else if (phase === 'countdown' || phase === 'playing') {
@@ -437,6 +752,16 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       }
     },
     syncDevices,
+
+    playersLeft(players: readonly number[]): void {
+      if (match === null) return;
+      for (const index of players) {
+        const participant = match.settings.participants[index];
+        if (participant === undefined) continue;
+        const look = SLOT_LOOKS[participant.slot] ?? SLOT_LOOKS[0]!;
+        options.notify(T.online.playerLeft(participantTag(participant), look.name));
+      }
+    },
 
     dispose(): void {
       hudObserver.disconnect();

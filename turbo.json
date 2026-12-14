@@ -21,6 +21,12 @@
       "cache": false,
       "persistent": true
     },
+    "serve": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["PORT", "HOST", "RELAY_ONLY"]
+    },
     "test": {
       "env": ["VERCEL_ENV"],
       "inputs": ["$TURBO_DEFAULT$", ".env.test.local", ".env.test", ".env"]

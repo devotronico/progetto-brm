@@ -12,6 +12,8 @@ import type {
   InputManager,
   RendererOptions,
 } from '../contracts';
+import { relayUrl } from '../net/protocol';
+import type { SocketFactory } from '../net/session';
 import { createApp, type RunningApp } from './app';
 import { createErrorLog, describeError } from './errors';
 import { loadSettings, type SettingsStorage } from './settings';
@@ -25,6 +27,8 @@ export interface AppModules {
   createInputManager(): InputManager;
   createAudioManager(): AudioManager;
   createBot(playerIndex: number, difficulty: BotDifficulty, seed: number): BotController;
+  /** Connections to the relay of online play; the browser's WebSocket when left out. */
+  socketFactory?: SocketFactory;
 }
 
 export interface AppHandle {
@@ -66,6 +70,7 @@ function inertDebugApi(getErrors: () => string[]): DebugApi {
     },
     fastForward: () => 0,
     getErrors,
+    getOnline: () => null,
   };
 }
 
@@ -124,6 +129,9 @@ export function startApp(root: HTMLElement, modules: AppModules): AppHandle {
         errors,
         storage,
         settings,
+        // Next to the page, unless the build names a relay elsewhere (VITE_NET_URL).
+        relayUrl: relayUrl(window.location.href, import.meta.env.VITE_NET_URL),
+        socketFactory: modules.socketFactory,
         onFatal: (message) => fail('runtime', message),
       });
       if (debug) window.__mc = app.debug;

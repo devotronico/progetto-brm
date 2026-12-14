@@ -117,7 +117,9 @@ export default async function rules({ page, shot, wait, log }) {
   assertEqual(await value(), 'Difficile', 'hard CPUs');
   assertEqual(
     await page.evaluate(() =>
-      [...document.querySelectorAll('.mc-seat.is-cpu .mc-seat__keys')].map((el) => el.textContent.trim()),
+      [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-cpu .mc-seat__keys')].map((el) =>
+        el.textContent.trim(),
+      ),
     ),
     ['Difficile', 'Difficile', 'Difficile'],
     'the CPU seats show the difficulty',

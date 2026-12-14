@@ -16,13 +16,18 @@ export interface ResultPanelsOptions {
   onMenu(): void;
 }
 
+/** Who chooses what comes after a match: anybody on one computer; online, the computer that created the room. */
+export type MatchRole = 'local' | 'host' | 'guest';
+
 export interface ResultPanels {
   readonly el: HTMLElement;
   /** Result of the round that has just been recorded in `match`. */
   showRound(match: MatchState): void;
   /** How much of the wait before the next round has passed, 0 … 1. */
   setRoundProgress(fraction: number): void;
-  showMatch(match: MatchState, champion: number): void;
+  showMatch(match: MatchState, champion: number, role?: MatchRole): void;
+  /** Online, the room may change hands while the match result is up. */
+  setRole(role: MatchRole): void;
   /** Navigation on the match result (Rivincita / Sala d'attesa / Menu). */
   handleMatch(action: MenuAction): void;
   hide(): void;
@@ -109,6 +114,10 @@ export function createResultPanels(options: ResultPanelsOptions): ResultPanels {
   const rematch = button(T.matchEnd.rematch, 'primary');
   const lobby = button(T.matchEnd.lobby);
   const menu = button(T.matchEnd.menu);
+  const lobbyLabel = lobby.querySelector('.mc-button__label');
+  const hostNote = h('p', { class: 'mc-matchend__note', hidden: true }, T.matchEnd.hostChooses);
+  let role: MatchRole = 'local';
+  const chooses = (): boolean => role !== 'guest';
   const matchSheet = h(
     'div',
     { class: 'mc-sheet mc-matchend' },
@@ -141,6 +150,7 @@ export function createResultPanels(options: ResultPanelsOptions): ResultPanels {
       statsBody,
     ),
     h('div', { class: 'mc-button-row' }, rematch, lobby, menu),
+    hostNote,
   );
   const matchPanel = h('div', { class: 'mc-overlay mc-result mc-result--match', hidden: true }, matchSheet);
 
@@ -148,11 +158,17 @@ export function createResultPanels(options: ResultPanelsOptions): ResultPanels {
     orientation: 'horizontal',
     feedback: options.feedback,
     items: [
-      { el: rematch, activate: options.onRematch },
-      { el: lobby, activate: options.onLobby },
+      { el: rematch, enabled: chooses, activate: options.onRematch },
+      { el: lobby, enabled: chooses, activate: options.onLobby },
       { el: menu, activate: options.onMenu },
     ],
   });
+
+  function applyRole(next: MatchRole): void {
+    role = next;
+    if (lobbyLabel !== null) setText(lobbyLabel, role === 'local' ? T.matchEnd.lobby : T.matchEnd.room);
+    setVisible(hostNote, role === 'guest');
+  }
 
   const el = h('div', { class: 'mc-results' }, roundPanel, matchPanel);
 
@@ -177,7 +193,8 @@ export function createResultPanels(options: ResultPanelsOptions): ResultPanels {
       progress.style.transform = `scaleX(${Math.min(1, Math.max(0, fraction)).toFixed(3)})`;
     },
 
-    showMatch(match: MatchState, champion: number): void {
+    showMatch(match: MatchState, champion: number, matchRole: MatchRole = 'local'): void {
+      applyRole(matchRole);
       const winner = match.settings.participants[champion]!;
       const look = lookOf(winner);
       applySeatLook(matchSheet, look);
@@ -190,6 +207,12 @@ export function createResultPanels(options: ResultPanelsOptions): ResultPanels {
     },
 
     handleMatch: (action) => matchGroup.handle(action),
+
+    setRole(next: MatchRole): void {
+      if (next === role) return;
+      applyRole(next);
+      matchGroup.refresh();
+    },
 
     hide(): void {
       setVisible(roundPanel, false);

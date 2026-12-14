@@ -24,10 +24,11 @@ import {
 } from './lib.mjs';
 
 const focusedButton = (page) => textOf(page, '.mc-menu .mc-button.is-focused');
-const humans = (page) => page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length);
+const humans = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length);
 const joinItems = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.mc-lobby__join-item')].map((item) => [
+    [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-lobby__join-item')].map((item) => [
       item.querySelector('span')?.textContent.trim(),
       item.querySelector('.mc-keycap')?.textContent.trim(),
     ]),
@@ -61,6 +62,7 @@ export default async function padModels({ page, shot, wait, log }) {
   // ── an 8BitDo and a generic joypad come too: the how-to has a row for each kind, and still fits ──
   await plug(page, 1, true, 'android');
   await plug(page, 2, true, 'generic');
+  await padPress(page, 0, SWITCH.down);
   await padPress(page, 0, SWITCH.down);
   assertEqual(await focusedButton(page), 'Come si gioca', 'the Switch d-pad moves the cursor');
   await padPress(page, 0, SWITCH.a);
@@ -96,6 +98,7 @@ export default async function padModels({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
 
   // ── the lobby names what each one carries; the 8BitDo joins with Y, the Switch with A ──
+  await padPress(page, 0, SWITCH.up);
   await padPress(page, 0, SWITCH.up);
   await padPress(page, 0, SWITCH.a);
   await expectScreen(page, 'lobby');

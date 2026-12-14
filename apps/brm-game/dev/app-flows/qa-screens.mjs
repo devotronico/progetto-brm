@@ -140,6 +140,11 @@ export default async function screens({ page, shot, wait, log }) {
   await check('menu');
   await press(page, 'KeyS');
   await press(page, 'Space');
+  await expectScreen(page, 'online');
+  await check('online');
+  await press(page, 'Escape');
+  await press(page, 'KeyS');
+  await press(page, 'Space');
   await expectScreen(page, 'howto');
   await check('how-to');
   await press(page, 'Escape');
@@ -152,7 +157,7 @@ export default async function screens({ page, shot, wait, log }) {
     await expectFocus(page, `settings row ${row + 2}`);
   }
   await press(page, 'Escape');
-  await pressTimes(page, 'KeyW', 2);
+  await pressTimes(page, 'KeyW', 3);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await check('empty lobby');

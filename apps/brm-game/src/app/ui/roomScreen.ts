@@ -1,0 +1,245 @@
+import {
+  GAMEPAD_DEVICES,
+  KEYBOARD_DEVICES,
+  SLOT_LOOKS,
+  type DeviceId,
+  type DeviceInfo,
+  type SlotLook,
+} from '../../contracts';
+import { inviteUrl, roomSeatViews, roomStartBlocker, type RoomSeatView } from '../../net/protocol';
+import type { ArenaDef } from '../../sim/types';
+import type { LobbyRow, OptionRow } from '../lobby';
+import { canAdjustRoom, isRoomHost, roomRowEnabled, type RoomAction, type RoomCursor, type RoomView } from '../room';
+import { T, roundTimeLabel } from '../strings';
+import { h, replayAnimation, setChildren, setText, setVisible } from './dom';
+import { icon } from './icons';
+import { cpuSeat, createArenaCard, freeSeat, humanSeat, joinHintItems, remoteSeat, seatLeaveButton } from './seatCards';
+import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
+
+export interface RoomScreenOptions {
+  /** The arena catalogue, in the order the Arena row goes through it. */
+  readonly arenas: readonly ArenaDef[];
+  dispatch(action: RoomAction): void;
+  describeDevice(device: DeviceId): DeviceInfo;
+  /** "Copia link" was clicked. */
+  onCopyLink(): void;
+}
+
+export interface RoomScreen {
+  readonly el: HTMLElement;
+  render(view: RoomView, cursor: RoomCursor): void;
+  /** Rebuilds the "how to join" line from the devices that can be used right now. */
+  setDevices(devices: readonly DeviceInfo[]): void;
+}
+
+const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
+  { row: 'cpu', label: T.lobby.rows.cpu },
+  { row: 'difficulty', label: T.lobby.rows.difficulty },
+  { row: 'arena', label: T.lobby.rows.arena },
+  { row: 'rounds', label: T.lobby.rows.rounds },
+  { row: 'time', label: T.lobby.rows.time },
+];
+
+const DEVICES: readonly string[] = [...KEYBOARD_DEVICES, ...GAMEPAD_DEVICES];
+const isDeviceId = (device: string): device is DeviceId => DEVICES.includes(device);
+
+interface SeatElements {
+  readonly el: HTMLElement;
+  /** What the seat showed at the last render, to redraw (and animate) only real changes. */
+  shown: string;
+  /** Who sat there at the last render, to animate a new arrival. */
+  occupant: string;
+}
+
+/**
+ * The room of an online match: its code and link for the others, the four seats -
+ * players of this computer, players of the other computers, CPUs - and the match
+ * options, which only the computer that created the room can change.
+ */
+export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
+  const { arenas, dispatch, describeDevice } = options;
+
+  const hover = (element: HTMLElement, row: LobbyRow, seat?: number): void => {
+    element.addEventListener('pointermove', () => dispatch({ type: 'hover', row, seat }));
+  };
+
+  // ───────────────────────────── head ─────────────────────────────
+
+  const code = h('strong', { class: 'mc-room__code', 'aria-label': T.online.room.code });
+  const link = h('span', { class: 'mc-room__link' });
+  const copy = button(T.online.room.copy);
+  copy.classList.add('mc-room__copy');
+  copy.addEventListener('click', () => options.onCopyLink());
+  const computers = h('span', { class: 'mc-room__computers' });
+  const chooser = h('span', { class: 'mc-room__chooser' });
+
+  // ───────────────────────────── seats ─────────────────────────────
+
+  const seats: SeatElements[] = SLOT_LOOKS.map((look) => {
+    const el = h('div', { class: 'mc-seat' });
+    applySeatLook(el, look);
+    hover(el, 'seats', look.slot);
+    return { el, shown: '', occupant: '' };
+  });
+
+  function drawSeat(target: SeatElements, look: SlotLook, seatView: RoomSeatView, view: RoomView): void {
+    const { room, me } = view;
+    let shown: string;
+    let occupant = '';
+    let draw: () => HTMLElement[];
+    if (seatView.kind === 'human') {
+      const { peer, device } = seatView.seat;
+      occupant = `${peer}|${device}`;
+      if (peer === me && isDeviceId(device)) {
+        const info = describeDevice(device);
+        shown = `here|${info.id}|${info.label}|${info.moveHint}|${info.bombHint}`;
+        draw = () =>
+          humanSeat(
+            look,
+            info,
+            seatLeaveButton(() => dispatch({ type: 'freeSeat', seat: look.slot })),
+          );
+      } else {
+        const ping = room.peers.find((entry) => entry.id === peer)?.ping ?? null;
+        shown = `remote|${occupant}|${ping}`;
+        draw = () => remoteSeat(look, ping);
+      }
+    } else if (seatView.kind === 'cpu') {
+      shown = `cpu|${room.options.difficulty}`;
+      draw = () => cpuSeat(look, room.options.difficulty);
+    } else {
+      shown = 'free';
+      draw = () => freeSeat();
+    }
+    if (shown === target.shown) return;
+    const arrived = occupant !== '' && occupant !== target.occupant;
+    target.shown = shown;
+    target.occupant = occupant;
+    const remote = seatView.kind === 'human' && !shown.startsWith('here|');
+    target.el.className = `mc-seat is-${seatView.kind}${remote ? ' is-remote' : ''}`;
+    setChildren(target.el, ...draw());
+    if (arrived) replayAnimation(target.el, 'is-joining');
+  }
+
+  // ───────────────────────────── options ─────────────────────────────
+
+  const rows = new Map<OptionRow, ValueRow>(
+    OPTION_ROWS.map(({ row, label }) => {
+      const widget = valueRow(label, (delta) => dispatch({ type: 'adjust', row, delta }));
+      hover(widget.el, row);
+      return [row, widget];
+    }),
+  );
+  const arenaCard = createArenaCard();
+
+  // ───────────────────────────── start ─────────────────────────────
+
+  const start = button(T.lobby.start, 'primary');
+  start.classList.add('mc-lobby__start');
+  start.addEventListener('click', () => dispatch({ type: 'requestStart' }));
+  hover(start, 'start');
+  const status = h('p', { class: 'mc-lobby__status' });
+  const joinHints = h('div', { class: 'mc-lobby__join' });
+  const navHint = h('p', { class: 'mc-hint' }, T.online.room.navHint);
+
+  const el = h(
+    'section',
+    { class: 'mc-screen mc-lobby mc-room', hidden: true },
+    garland('mc-garland--top'),
+    h(
+      'header',
+      { class: 'mc-room__head' },
+      h(
+        'div',
+        { class: 'mc-room__badge' },
+        h('h2', { class: 'mc-heading mc-heading--light mc-room__title' }, T.online.room.title),
+        code,
+      ),
+      h(
+        'div',
+        { class: 'mc-room__share' },
+        h('div', { class: 'mc-room__share-link' }, icon('online'), link, copy),
+        h('p', { class: 'mc-room__facts' }, computers, chooser),
+      ),
+    ),
+    h('div', { class: 'mc-seats' }, ...seats.map((seat) => seat.el)),
+    h(
+      'div',
+      { class: 'mc-lobby__body' },
+      h(
+        'div',
+        { class: 'mc-sheet mc-lobby__options' },
+        h('div', { class: 'mc-rows' }, ...OPTION_ROWS.map(({ row }) => rows.get(row)?.el)),
+      ),
+      arenaCard.el,
+    ),
+    h('div', { class: 'mc-lobby__foot' }, start, status),
+    h('div', { class: 'mc-lobby__hints' }, joinHints, navHint),
+  );
+
+  function optionText(view: RoomView, row: OptionRow): string {
+    const { options: values } = view.room;
+    switch (row) {
+      case 'cpu':
+        return String(values.cpuCount);
+      case 'difficulty':
+        return T.difficulty[values.difficulty];
+      case 'arena':
+        return arenas.find((arena) => arena.id === values.arenaId)?.name ?? '';
+      case 'rounds':
+        return String(values.roundsToWin);
+      case 'time':
+        return roundTimeLabel(values.roundSeconds);
+    }
+  }
+
+  return {
+    el,
+
+    render(view: RoomView, cursor: RoomCursor): void {
+      const { room, me } = view;
+      const host = isRoomHost(view);
+      setText(code, room.code);
+      setText(link, inviteUrl(window.location.href, room.code));
+      setText(computers, T.online.room.computers(room.peers.length));
+      setText(chooser, host ? T.online.room.youChoose : T.online.room.hostChooses);
+      el.classList.toggle('is-host', host);
+
+      const seatViews = roomSeatViews(room);
+      seats.forEach((seat, index) => {
+        drawSeat(seat, SLOT_LOOKS[index]!, seatViews[index]!, view);
+        seat.el.classList.toggle('is-focused', cursor.row === 'seats' && cursor.seatCursor === index);
+      });
+
+      for (const { row } of OPTION_ROWS) {
+        const widget = rows.get(row);
+        if (widget === undefined) continue;
+        widget.setValue(optionText(view, row));
+        widget.setArrows(canAdjustRoom(view, row, -1), canAdjustRoom(view, row, 1));
+        // Greyed only when the host could not use it either; for the others the values are just shown.
+        widget.el.classList.toggle('is-disabled', row === 'difficulty' && room.options.cpuCount === 0);
+        widget.el.classList.toggle('is-readonly', !host);
+        widget.el.classList.toggle('is-focused', cursor.row === row && roomRowEnabled(view, row));
+      }
+
+      const arena = arenas.find((entry) => entry.id === room.options.arenaId) ?? arenas[0];
+      if (arena !== undefined) arenaCard.show(arena);
+
+      const blocker = roomStartBlocker(room);
+      setVisible(start, host);
+      start.classList.toggle('is-disabled', blocker !== null);
+      start.classList.toggle('is-focused', cursor.row === 'start');
+      start.setAttribute('aria-disabled', String(blocker !== null));
+      const ready = host ? T.online.room.startHint : T.online.room.waiting;
+      setText(status, blocker === null ? ready : T.lobby.blockers[blocker]);
+      status.classList.toggle('is-ready', blocker === null);
+      const seat = room.seats[cursor.seatCursor] ?? null;
+      const onOwnSeat = cursor.row === 'seats' && seat !== null && seat.peer === me;
+      setText(navHint, onOwnSeat ? T.online.room.navHintSeat : T.online.room.navHint);
+    },
+
+    setDevices(devices: readonly DeviceInfo[]): void {
+      setChildren(joinHints, ...joinHintItems(devices));
+    },
+  };
+}

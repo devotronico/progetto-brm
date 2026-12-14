@@ -1,0 +1,397 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_ROOM_OPTIONS,
+  IDLE_INPUT,
+  INPUT_CHARGE,
+  PROTOCOL_VERSION,
+  ROOM_CODE_ALPHABET,
+  type ClientMessage,
+  type RoomState,
+  type ServerMessage,
+} from '../../src/net/protocol';
+import { COUNTDOWN_MS, NEXT_GUARD_MS, RESULT_MS, createRelay, type Relay, type RelayPeer } from '../../server/relay';
+
+const TICK_MS = 1000 / 60;
+const HASH = '0badc0de';
+
+interface FakePeer {
+  readonly peer: RelayPeer;
+  readonly inbox: ServerMessage[];
+  send(message: ClientMessage): void;
+  /** Messages of a type received so far. */
+  all<K extends ServerMessage['type']>(type: K): Extract<ServerMessage, { type: K }>[];
+  last<K extends ServerMessage['type']>(type: K): Extract<ServerMessage, { type: K }> | undefined;
+  room(): RoomState;
+}
+
+let time = 0;
+let relay: Relay;
+
+function connect(): FakePeer {
+  const inbox: ServerMessage[] = [];
+  const peer = relay.connect({ send: (message) => inbox.push(message) });
+  const all = <K extends ServerMessage['type']>(type: K) =>
+    inbox.filter((message): message is Extract<ServerMessage, { type: K }> => message.type === type);
+  return {
+    peer,
+    inbox,
+    send: (message) => peer.receive(message),
+    all,
+    last: (type) => all(type).at(-1),
+    room() {
+      const latest = inbox.findLast((message) => message.type === 'room' || message.type === 'welcome');
+      if (latest === undefined || (latest.type !== 'room' && latest.type !== 'welcome')) throw new Error('no room');
+      return latest.room;
+    },
+  };
+}
+
+/** Lets `ms` go by, pumping the relay every 4 ms like the real server. */
+function wait(ms: number): void {
+  const end = time + ms;
+  while (time < end) {
+    time = Math.min(end, time + 4);
+    relay.pump();
+  }
+}
+
+/** Pumps until `count` frames of the round have reached `peer`. */
+function waitForFrames(peer: FakePeer, round: number, count: number): void {
+  for (let guard = 0; framesOf(peer, round).length < count; guard++) {
+    if (guard > 10_000) throw new Error('no frames');
+    time += 1;
+    relay.pump();
+  }
+}
+
+/** Host with a room, guest inside, one keyboard seated each. */
+function twoPlayers(): { host: FakePeer; guest: FakePeer; code: string } {
+  const host = connect();
+  host.send({ type: 'create', version: PROTOCOL_VERSION });
+  const code = host.room().code;
+  const guest = connect();
+  guest.send({ type: 'join', version: PROTOCOL_VERSION, code });
+  host.send({ type: 'seat', device: 'kb1' });
+  guest.send({ type: 'seat', device: 'kb1' });
+  return { host, guest, code };
+}
+
+/** All frames of a round received so far, in order. */
+function framesOf(peer: FakePeer, round: number): number[][] {
+  const frames: number[][] = [];
+  for (const message of peer.all('frames')) {
+    if (message.round !== round) continue;
+    expect(message.tick).toBe(frames.length + 1);
+    frames.push(...message.inputs);
+  }
+  return frames;
+}
+
+beforeEach(() => {
+  time = 1000;
+  let seed = 7;
+  relay = createRelay({
+    now: () => time,
+    random: () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    },
+    maxRooms: 3,
+  });
+});
+
+describe('rooms', () => {
+  it('are created with a fresh code and an empty lobby', () => {
+    const host = connect();
+    host.send({ type: 'create', version: PROTOCOL_VERSION });
+    const welcome = host.last('welcome')!;
+    expect(welcome.peer).toBe(host.peer.id);
+    expect(welcome.room.code).toMatch(new RegExp(`^[${ROOM_CODE_ALPHABET}]{4}$`));
+    expect(welcome.room).toMatchObject({ host: host.peer.id, phase: 'lobby', seats: [null, null, null, null] });
+    expect(welcome.room.options).toEqual(DEFAULT_ROOM_OPTIONS);
+    expect(relay.stats()).toEqual({ rooms: 1, peers: 1 });
+  });
+
+  it('turn away other versions, unknown codes and a fifth computer', () => {
+    const host = connect();
+    host.send({ type: 'create', version: PROTOCOL_VERSION + 1 });
+    expect(host.last('refused')?.reason).toBe('version');
+    host.send({ type: 'create', version: PROTOCOL_VERSION });
+    const code = host.room().code;
+
+    const stranger = connect();
+    stranger.send({ type: 'join', version: PROTOCOL_VERSION, code: code === 'ZZZZ' ? 'YYYY' : 'ZZZZ' });
+    expect(stranger.last('refused')?.reason).toBe('noRoom');
+
+    for (let i = 0; i < 3; i++) {
+      const guest = connect();
+      guest.send({ type: 'join', version: PROTOCOL_VERSION, code: code.toLowerCase() });
+      expect(guest.last('welcome')?.room.peers).toHaveLength(i + 2);
+    }
+    expect(host.room().peers).toHaveLength(4);
+    const fifth = connect();
+    fifth.send({ type: 'join', version: PROTOCOL_VERSION, code: `http://x/?stanza=${code}` });
+    expect(fifth.last('refused')?.reason).toBe('full');
+  });
+
+  it('refuse new rooms past the limit', () => {
+    for (let i = 0; i < 3; i++) connect().send({ type: 'create', version: PROTOCOL_VERSION });
+    const late = connect();
+    late.send({ type: 'create', version: PROTOCOL_VERSION });
+    expect(late.last('refused')?.reason).toBe('busy');
+  });
+
+  it('seat devices on the first free seat, once each', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'seat', device: 'kb1' });
+    host.send({ type: 'seat', device: 'pad0' });
+    expect(guest.room().seats).toEqual([
+      { peer: host.peer.id, device: 'kb1' },
+      { peer: guest.peer.id, device: 'kb1' },
+      { peer: host.peer.id, device: 'pad0' },
+      null,
+    ]);
+    // Only the computer of a seat can free it.
+    host.send({ type: 'unseat', slot: 1 });
+    expect(guest.room().seats[1]).not.toBeNull();
+    host.send({ type: 'unseat', slot: 0 });
+    expect(guest.room().seats[0]).toBeNull();
+    guest.send({ type: 'seat', device: 'kb2' });
+    expect(host.room().seats[0]).toEqual({ peer: guest.peer.id, device: 'kb2' });
+  });
+
+  it('let only the host choose the options, within what the game offers', () => {
+    const { host, guest } = twoPlayers();
+    guest.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, roundsToWin: 5 } });
+    expect(host.room().options.roundsToWin).toBe(DEFAULT_ROOM_OPTIONS.roundsToWin);
+    host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, arenaId: 'atlantide' } });
+    expect(host.room().options.arenaId).toBe(DEFAULT_ROOM_OPTIONS.arenaId);
+    host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, cpuCount: 3, difficulty: 'hard' } });
+    expect(guest.room().options).toMatchObject({ cpuCount: 2, difficulty: 'hard' });
+    // A new human takes the place of a CPU.
+    guest.send({ type: 'seat', device: 'kb2' });
+    expect(guest.room().options.cpuCount).toBe(1);
+  });
+
+  it('pass the host on, and close when the last computer leaves', () => {
+    const { host, guest } = twoPlayers();
+    host.peer.leave();
+    expect(guest.room().host).toBe(guest.peer.id);
+    expect(guest.room().seats.filter((seat) => seat !== null)).toHaveLength(1);
+    expect(relay.stats()).toEqual({ rooms: 1, peers: 1 });
+    guest.peer.leave();
+    expect(relay.stats()).toEqual({ rooms: 0, peers: 0 });
+  });
+
+  it('answer pings and tell the room about new round trips', () => {
+    const { host, guest } = twoPlayers();
+    guest.send({ type: 'ping', id: 9, rtt: null });
+    expect(guest.last('pong')).toEqual({ type: 'pong', id: 9 });
+    guest.send({ type: 'ping', id: 10, rtt: 40 });
+    expect(host.room().peers.find((peer) => peer.id === guest.peer.id)?.ping).toBe(40);
+    const before = host.inbox.length;
+    guest.send({ type: 'ping', id: 11, rtt: 42 });
+    expect(host.inbox.length).toBe(before);
+  });
+});
+
+describe('matches', () => {
+  it('start only from the host, only with someone to play against', () => {
+    const host = connect();
+    host.send({ type: 'create', version: PROTOCOL_VERSION });
+    host.send({ type: 'seat', device: 'kb1' });
+    host.send({ type: 'start' });
+    expect(host.all('match')).toHaveLength(0);
+
+    const guest = connect();
+    guest.send({ type: 'join', version: PROTOCOL_VERSION, code: host.room().code });
+    guest.send({ type: 'seat', device: 'pad1' });
+    guest.send({ type: 'start' });
+    expect(guest.all('match')).toHaveLength(0);
+
+    host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, cpuCount: 1, difficulty: 'easy' } });
+    host.send({ type: 'start' });
+    expect(guest.last('match')?.settings).toEqual({
+      participants: [
+        { kind: 'human', slot: 0, peer: host.peer.id, device: 'kb1' },
+        { kind: 'human', slot: 1, peer: guest.peer.id, device: 'pad1' },
+        { kind: 'bot', slot: 2, difficulty: 'easy' },
+      ],
+      arenaId: DEFAULT_ROOM_OPTIONS.arenaId,
+      roundsToWin: DEFAULT_ROOM_OPTIONS.roundsToWin,
+      roundSeconds: DEFAULT_ROOM_OPTIONS.roundSeconds,
+      difficulty: 'easy',
+    });
+    expect(guest.room().phase).toBe('match');
+    expect(guest.last('round')).toMatchObject({ round: 0, bots: [] });
+    expect(host.last('round')?.seed).toBe(guest.last('round')?.seed);
+
+    const late = connect();
+    late.send({ type: 'join', version: PROTOCOL_VERSION, code: host.room().code });
+    expect(late.last('refused')?.reason).toBe('playing');
+  });
+
+  it('send the same frames to everybody once the countdown is over', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS - 10);
+    expect(host.all('frames')).toHaveLength(0);
+    wait(10 + TICK_MS * 9.5);
+    const frames = framesOf(host, 0);
+    expect(frames).toHaveLength(10);
+    expect(framesOf(guest, 0)).toEqual(frames);
+    expect(frames.every((frame) => frame.every((code) => code === IDLE_INPUT))).toBe(true);
+  });
+
+  it('keep a direction sent just before the first tick, but no charge press', () => {
+    const { host } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS - 10);
+    host.send({ type: 'input', round: 0, player: 0, code: 1 | INPUT_CHARGE });
+    waitForFrames(host, 0, 2);
+    expect(framesOf(host, 0).slice(0, 2)).toEqual([
+      [1, IDLE_INPUT],
+      [1, IDLE_INPUT],
+    ]);
+  });
+
+  it('hold the latest input of each player and deliver a charge press exactly once', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS);
+    const start = framesOf(guest, 0).length;
+    host.send({ type: 'input', round: 0, player: 0, code: 1 | INPUT_CHARGE });
+    guest.send({ type: 'input', round: 0, player: 1, code: 2 });
+    // A computer can only move its own players.
+    guest.send({ type: 'input', round: 0, player: 0, code: 3 });
+    waitForFrames(guest, 0, start + 3);
+    host.send({ type: 'input', round: 0, player: 0, code: IDLE_INPUT });
+    waitForFrames(guest, 0, start + 5);
+    const frames = framesOf(guest, 0).slice(start, start + 5);
+    expect(frames).toEqual([
+      [1 | INPUT_CHARGE, 2],
+      [1, 2],
+      [1, 2],
+      [IDLE_INPUT, 2],
+      [IDLE_INPUT, 2],
+    ]);
+  });
+
+  it('keep the score from the reported ends and move on to the next round', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 100);
+    host.send({ type: 'over', round: 0, tick: 90, winner: 1, hash: HASH });
+    guest.send({ type: 'over', round: 0, tick: 90, winner: 1, hash: HASH });
+    const sent = framesOf(host, 0).length;
+    wait(TICK_MS * 20);
+    expect(framesOf(host, 0)).toHaveLength(sent);
+    expect(host.all('ended')).toHaveLength(0);
+
+    // "Avanti" counts only once the result has had time to appear.
+    guest.send({ type: 'next', round: 0 });
+    wait(4);
+    expect(host.all('round')).toHaveLength(1);
+    wait(NEXT_GUARD_MS);
+    guest.send({ type: 'next', round: 0 });
+    wait(4);
+    expect(host.last('round')?.round).toBe(1);
+  });
+
+  it('start the next round by itself after the result', () => {
+    const { host } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 50);
+    host.send({ type: 'over', round: 0, tick: 40, winner: null, hash: HASH });
+    wait(RESULT_MS - 10);
+    expect(host.all('round')).toHaveLength(1);
+    wait(20);
+    expect(host.last('round')?.round).toBe(1);
+  });
+
+  it('stop the match when the computers disagree', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 130);
+    host.send({ type: 'check', round: 0, tick: 120, hash: HASH });
+    guest.send({ type: 'check', round: 0, tick: 120, hash: 'deadbeef' });
+    expect(host.last('ended')?.reason).toBe('desync');
+    expect(guest.room().phase).toBe('lobby');
+  });
+
+  it('ignore a fingerprint of a tick whose frame has not gone out', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    host.send({ type: 'check', round: 0, tick: 120, hash: HASH });
+    wait(TICK_MS * 120);
+    guest.send({ type: 'check', round: 0, tick: 120, hash: 'deadbeef' });
+    expect(host.all('ended')).toHaveLength(0);
+    host.send({ type: 'check', round: 0, tick: 120, hash: HASH });
+    expect(host.last('ended')?.reason).toBe('desync');
+  });
+
+  it('stop the match when two ends differ, or one is impossible', () => {
+    const first = twoPlayers();
+    first.host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 100);
+    first.host.send({ type: 'over', round: 0, tick: 90, winner: 1, hash: HASH });
+    first.guest.send({ type: 'over', round: 0, tick: 90, winner: 0, hash: HASH });
+    expect(first.guest.last('ended')?.reason).toBe('desync');
+
+    const second = twoPlayers();
+    second.host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    second.host.send({ type: 'over', round: 0, tick: 500, winner: 0, hash: HASH });
+    expect(second.guest.last('ended')?.reason).toBe('desync');
+  });
+
+  it('end when somebody has won enough rounds: the host chooses a rematch or the room', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, roundsToWin: 1 } });
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    host.send({ type: 'over', round: 0, tick: 5, winner: 0, hash: HASH });
+    wait(RESULT_MS * 2);
+    expect(host.all('round')).toHaveLength(1);
+
+    guest.send({ type: 'rematch' });
+    expect(guest.all('match')).toHaveLength(1);
+    host.send({ type: 'rematch' });
+    expect(guest.all('match')).toHaveLength(2);
+    expect(guest.last('round')?.round).toBe(0);
+
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    guest.send({ type: 'over', round: 0, tick: 8, winner: 1, hash: HASH });
+    host.send({ type: 'toRoom' });
+    expect(guest.last('ended')?.reason).toBe('room');
+    expect(guest.room().phase).toBe('lobby');
+  });
+
+  it('hand the players of a computer that left to a CPU from the next round', () => {
+    const { host, guest } = twoPlayers();
+    const third = connect();
+    third.send({ type: 'join', version: PROTOCOL_VERSION, code: host.room().code });
+    third.send({ type: 'seat', device: 'pad0' });
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 5);
+    third.send({ type: 'input', round: 0, player: 2, code: 3 });
+    wait(TICK_MS * 2);
+    expect(framesOf(host, 0).at(-1)).toEqual([IDLE_INPUT, IDLE_INPUT, 3]);
+
+    third.peer.leave();
+    expect(host.last('gone')).toEqual({ type: 'gone', players: [2] });
+    expect(guest.last('gone')).toEqual({ type: 'gone', players: [2] });
+    wait(TICK_MS * 2);
+    expect(framesOf(host, 0).at(-1)).toEqual([IDLE_INPUT, IDLE_INPUT, IDLE_INPUT]);
+
+    host.send({ type: 'over', round: 0, tick: 10, winner: 0, hash: HASH });
+    wait(RESULT_MS);
+    expect(guest.last('round')).toMatchObject({ round: 1, bots: [2] });
+
+    // The host leaves too: the guest becomes the host, the match goes on.
+    host.peer.leave();
+    expect(guest.last('gone')).toEqual({ type: 'gone', players: [0] });
+    expect(guest.room().host).toBe(guest.peer.id);
+  });
+});

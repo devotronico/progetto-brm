@@ -5,7 +5,9 @@ import { createGame } from '../../src/sim/game';
 import {
   createMatch,
   freshSeed,
+  handOverToBots,
   matchWinner,
+  netMatchSettings,
   participantTag,
   recordRound,
   roundConfig,
@@ -228,5 +230,68 @@ describe('freshSeed', () => {
       expect(Number.isInteger(seed)).toBe(true);
       expect(seed).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe('online matches', () => {
+  const isDevice = (device: string): device is 'kb1' | 'pad0' => device === 'kb1' || device === 'pad0';
+
+  it('are seen from this computer: its own players on their devices, the others remote', () => {
+    const settings = netMatchSettings(
+      {
+        participants: [
+          { kind: 'human', slot: 0, peer: 'p1', device: 'kb1' },
+          { kind: 'human', slot: 1, peer: 'p2', device: 'kb1' },
+          { kind: 'bot', slot: 2, difficulty: 'hard' },
+          { kind: 'human', slot: 3, peer: 'p1', device: 'pad0' },
+        ],
+        arenaId: ARENAS[0]!.id,
+        roundsToWin: 2,
+        roundSeconds: 90,
+        difficulty: 'hard',
+      },
+      'p1',
+      isDevice,
+    );
+    expect(settings).toEqual({
+      participants: [
+        { kind: 'human', slot: 0, device: 'kb1' },
+        { kind: 'remote', slot: 1 },
+        { kind: 'bot', slot: 2, difficulty: 'hard' },
+        { kind: 'human', slot: 3, device: 'pad0' },
+      ],
+      arenaId: ARENAS[0]!.id,
+      roundsToWin: 2,
+      roundSeconds: 90,
+    });
+    expect(participantTag({ kind: 'remote', slot: 1 })).toBe('G2');
+    expect(roundRenderInfo(settings, ARENAS[0]!).players.map((player) => player.isBot)).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it('hand the players of a computer that left to a CPU, keeping the score', () => {
+    const match = recordRound(
+      createMatch({
+        participants: [
+          { kind: 'human', slot: 0, device: 'kb1' },
+          { kind: 'remote', slot: 2 },
+        ],
+        arenaId: ARENAS[0]!.id,
+        roundsToWin: 3,
+        roundSeconds: 120,
+      }),
+      { winner: 1, kills: [0, 1] },
+    );
+    const handed = handOverToBots(match, [1], 'easy');
+    expect(handed.settings.participants).toEqual([
+      { kind: 'human', slot: 0, device: 'kb1' },
+      { kind: 'bot', slot: 2, difficulty: 'easy' },
+    ]);
+    expect(handed.scores).toEqual([0, 1]);
+    expect(handed.roundsPlayed).toBe(1);
   });
 });

@@ -93,8 +93,10 @@ async function plug(page, index, connected) {
   await frames(page, 3);
 }
 
-const humans = (page) => page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length);
-const joinHints = (page) => page.evaluate(() => document.querySelectorAll('.mc-lobby__join-item').length);
+const humans = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length);
+const joinHints = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-lobby__join-item').length);
 const focusedRow = (page) => textOf(page, '.mc-lobby__options .mc-row.is-focused .mc-row__label');
 const count = async (page, type) => (await audioLog(page)).filter((entry) => entry.type === type).length;
 
@@ -128,6 +130,7 @@ export default async function devices({ page, shot, wait, log }) {
   await padPress(page, 0, BUTTON.y);
   await expectScreen(page, 'menu');
   assertEqual(await count(page, 'unlock'), 1, 'the first controller press unlocks the audio');
+  await padPress(page, 0, BUTTON.down);
   await padPress(page, 0, BUTTON.down);
   await padPress(page, 0, BUTTON.down);
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Impostazioni', 'd-pad moves the cursor');

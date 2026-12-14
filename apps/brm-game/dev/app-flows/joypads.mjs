@@ -37,10 +37,11 @@ const DY = [-1, 0, 1, 0];
 const toasts = (page) =>
   page.evaluate(() => [...document.querySelectorAll('.mc-toast')].map((toast) => toast.textContent.trim()));
 const focusedButton = (page) => textOf(page, '.mc-menu .mc-button.is-focused');
-const humans = (page) => page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length);
+const humans = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length);
 const joinItems = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.mc-lobby__join-item')].map((item) => [
+    [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-lobby__join-item')].map((item) => [
       item.querySelector('span')?.textContent.trim(),
       item.querySelector('.mc-keycap')?.textContent.trim(),
     ]),
@@ -79,7 +80,7 @@ export default async function joypads({ page, shot, wait, log }) {
   // ── before any controller: the game says they are welcome ──
   assertEqual(
     await textOf(page, '.mc-title__players'),
-    'Da 2 a 4 giocatori sullo stesso schermo, con tastiera o controller',
+    'Da 2 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
     'the title mentions controllers',
   );
 
@@ -94,7 +95,9 @@ export default async function joypads({ page, shot, wait, log }) {
   // ── the hat drives the menu ──
   assertEqual(await focusedButton(page), 'Gioca', 'the menu opens on Gioca');
   await hatPress(page, 0, HAT.down);
-  assertEqual(await focusedButton(page), 'Come si gioca', 'hat down moves the cursor');
+  assertEqual(await focusedButton(page), 'Gioca online', 'hat down moves the cursor');
+  await hatPress(page, 0, HAT.down);
+  assertEqual(await focusedButton(page), 'Come si gioca', 'and on');
   await hatPress(page, 0, HAT.down);
   await hatPress(page, 0, HAT.up);
   assertEqual(await focusedButton(page), 'Come si gioca', 'hat up moves it back');
@@ -120,6 +123,7 @@ export default async function joypads({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
 
   // ── the lobby: the generic joypad joins with any face button ──
+  await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);
   assertEqual(await focusedButton(page), 'Gioca', 'back on Gioca');
   await padPress(page, 0, GENERIC.face[1]);

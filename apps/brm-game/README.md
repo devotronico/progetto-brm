@@ -1,11 +1,12 @@
 # Miccia Corta
 
-Gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo. Alla sagra dei botti, automi di latta
-a molla si sfidano a colpi di mortaretti: piazza la carica, mettiti al riparo e fai in modo che
-l'ultimo automa in piedi sia il tuo.
+Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o in rete. Alla sagra dei botti, automi
+di latta a molla si sfidano a colpi di mortaretti: piazza la carica, mettiti al riparo e fai in modo
+che l'ultimo automa in piedi sia il tuo.
 
 È un gioco originale: regole, arene, personaggi, grafica e musiche sono stati creati per questo
-progetto. Tutto gira nel browser (TypeScript, three.js, Web Audio), senza file audio o modelli esterni.
+progetto. Tutto gira nel browser (TypeScript, three.js, Web Audio), senza file audio o modelli esterni;
+le partite online passano da un piccolo server Node incluso nell'app.
 
 ## Avvio
 
@@ -18,6 +19,7 @@ pnpm install
 pnpm dev:brm-game      # gioco in sviluppo su http://localhost:3040
 pnpm build:brm-game    # versione statica in apps/brm-game/dist/
 pnpm preview:brm-game  # build e dist/ servita su http://localhost:3040
+pnpm serve:brm-game    # build, poi gioco e partite online serviti da Node su http://localhost:3040
 ```
 
 ## Comandi
@@ -68,6 +70,30 @@ almeno un controller.
   entrerebbe anche una tastiera e durante il round si muoverebbe anche il suo automa. In quel caso
   disattiva Steam Input per il layout desktop (Steam › Impostazioni › Controller) oppure chiudi Steam.
 
+## Gioca online
+
+Fino a quattro computer giocano la stessa partita, ognuno con le sue tastiere e i suoi controller.
+
+1. Un computer sceglie **Gioca online** › **Crea una stanza** e riceve un codice di quattro lettere e un
+   link d'invito, da copiare con **Copia link**.
+2. Gli altri scrivono il codice nella stessa schermata e premono **Entra**, oppure aprono il link. Il
+   codice si scrive con la tastiera: chi ha solo un controller apre il link.
+3. Nella stanza ognuno si siede con i propri dispositivi, come in sala d'attesa. Chi ha creato la stanza
+   sceglie avversari del computer, arena, round e durata, e dà il via.
+
+Durante la partita la pausa non ferma gli altri: finché il menu è aperto il proprio automa resta fermo.
+Se un computer esce, dal round dopo i suoi automi li guida il computer. A fine partita chi ha creato la
+stanza sceglie fra Rivincita e Stanza. I comandi arrivano con il ritardo della connessione con il
+server: meglio un cavo, o un Wi-Fi vicino.
+
+Le partite online passano da un piccolo server, il relay, che in `pnpm dev:brm-game` e
+`pnpm preview:brm-game` è già attivo sulla porta del gioco. Per giocare da più computer della stessa
+rete avvia il gioco con `pnpm --filter brm-game dev --host` e apri da tutti l'indirizzo di rete che
+Vite stampa (per esempio `http://192.168.1.10:3040/`); su un indirizzo senza HTTPS il browser non lascia
+copiare il link, quindi detta il codice. Per pubblicare il gioco online serve un host che esegua Node:
+`pnpm serve:brm-game` costruisce il gioco e lo serve insieme al relay (porta 3040, o quella di `PORT`).
+Variabili e parametri sono nel `TSD.md` alla root del monorepo (§11 e §12.12).
+
 ## Regole in breve
 
 - Un mortaretto scoppia dopo poco meno di due secondi e mezzo; lo scoppio corre lungo righe e colonne
@@ -100,5 +126,7 @@ monorepo (branch, hook, documentazione) sono in `AGENTS.md` alla root; le specif
 - `src/render` — scena 3D (three.js).
 - `src/input` — tastiere e controller.
 - `src/audio` — effetti e musiche sintetizzati.
-- `src/app` — schermate, sala d'attesa, partita, HUD.
+- `src/app` — schermate, sala d'attesa, stanza online, partita, HUD.
+- `src/net` — gioco online: protocollo e connessione con il relay.
+- `server/` — relay delle partite online e server Node della build.
 - `scripts/shot.mjs` e `dev/` — prove automatiche nel browser e ambienti di prova dei singoli moduli.

@@ -140,7 +140,7 @@ export function buildMatchSettings(state: LobbyState, arenas: readonly ArenaDef[
 // ───────────────────────────── values ─────────────────────────────
 
 /** The neighbour of `current` in a list of options; stops at the ends. */
-function stepOption<V>(options: readonly V[], current: V, delta: -1 | 1): V {
+export function stepOption<V>(options: readonly V[], current: V, delta: -1 | 1): V {
   const at = Math.max(0, options.indexOf(current));
   return options[Math.min(options.length - 1, Math.max(0, at + delta))] ?? current;
 }

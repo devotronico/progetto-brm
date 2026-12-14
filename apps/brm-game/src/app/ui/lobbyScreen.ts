@@ -13,10 +13,8 @@ import {
 } from '../lobby';
 import { T, roundTimeLabel } from '../strings';
 import { h, replayAnimation, setChildren, setText } from './dom';
-import { icon, portrait } from './icons';
-import { deviceKeys, joinControl } from './keyHints';
-import { miniMap } from './miniMap';
-import { applySeatLook, button, garland, keycap, valueRow, type ValueRow } from './widgets';
+import { cpuSeat, createArenaCard, freeSeat, humanSeat, joinHintItems, seatLeaveButton } from './seatCards';
+import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
 
 export interface LobbyScreenOptions {
   /** The arena catalogue, in the order the Arena row goes through it. */
@@ -62,16 +60,6 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     return { el, shown: '' };
   });
 
-  function leaveButton(seat: number): HTMLButtonElement {
-    const el = h(
-      'button',
-      { class: 'mc-seat__leave', type: 'button', tabindex: -1, 'aria-label': T.lobby.seatLeave },
-      icon('close'),
-    );
-    el.addEventListener('click', () => dispatch({ type: 'freeSeat', seat }));
-    return el;
-  }
-
   function drawSeat(target: SeatElements, look: SlotLook, view: SeatView, state: LobbyState): void {
     const device = view.kind === 'human' ? describeDevice(view.device) : null;
     const shown =
@@ -84,59 +72,13 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     target.el.className = `mc-seat is-${view.kind}`;
 
     if (device !== null) {
-      const keys = deviceKeys(device);
-      setChildren(
-        target.el,
-        h('div', { class: 'mc-seat__face' }, portrait(look, 'human')),
-        h(
-          'div',
-          { class: 'mc-seat__info' },
-          h(
-            'div',
-            { class: 'mc-seat__title' },
-            h('span', { class: 'mc-tag' }, T.tags.human(look.slot)),
-            h('span', { class: 'mc-seat__name' }, look.name),
-          ),
-          h(
-            'div',
-            { class: 'mc-seat__device' },
-            icon(device.kind === 'gamepad' ? 'gamepad' : 'keyboard'),
-            device.label,
-          ),
-          h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.move), keycap(keys.move)),
-          h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.action), keycap(keys.action)),
-        ),
-        leaveButton(look.slot),
-      );
+      const leave = seatLeaveButton(() => dispatch({ type: 'freeSeat', seat: look.slot }));
+      setChildren(target.el, ...humanSeat(look, device, leave));
       if (joined) replayAnimation(target.el, 'is-joining');
     } else if (view.kind === 'cpu') {
-      setChildren(
-        target.el,
-        h('div', { class: 'mc-seat__face' }, portrait(look, 'cpu')),
-        h(
-          'div',
-          { class: 'mc-seat__info' },
-          h(
-            'div',
-            { class: 'mc-seat__title' },
-            h('span', { class: 'mc-tag' }, T.tags.cpu),
-            h('span', { class: 'mc-seat__name' }, look.name),
-          ),
-          h('div', { class: 'mc-seat__device' }, icon('gear'), T.lobby.seatCpuHint),
-          h('div', { class: 'mc-seat__keys' }, h('span', {}, T.difficulty[state.difficulty])),
-        ),
-      );
+      setChildren(target.el, ...cpuSeat(look, state.difficulty));
     } else {
-      setChildren(
-        target.el,
-        h('div', { class: 'mc-seat__face mc-seat__face--empty' }, h('span', {}, '+')),
-        h(
-          'div',
-          { class: 'mc-seat__info' },
-          h('div', { class: 'mc-seat__title' }, h('span', { class: 'mc-seat__name' }, T.lobby.seatFree)),
-          h('div', { class: 'mc-seat__invite' }, T.lobby.seatFreeHint),
-        ),
-      );
+      setChildren(target.el, ...freeSeat());
     }
   }
 
@@ -150,26 +92,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     }),
   );
 
-  const arenaName = h('strong', { class: 'mc-arena__name' });
-  const arenaBlurb = h('p', { class: 'mc-arena__blurb' });
-  const arenaSize = h('span', { class: 'mc-arena__size' });
-  const arenaMap = h('div', { class: 'mc-arena__map' });
-  const maps = new Map<string, SVGSVGElement>();
-  let shownArena: ArenaDef | null = null;
-
-  function drawArena(arena: ArenaDef): void {
-    if (arena === shownArena) return;
-    shownArena = arena;
-    let map = maps.get(arena.id);
-    if (map === undefined) {
-      map = miniMap(arena);
-      maps.set(arena.id, map);
-    }
-    setChildren(arenaMap, map);
-    setText(arenaName, arena.name);
-    setText(arenaBlurb, arena.blurb);
-    setText(arenaSize, T.lobby.arenaSize(arena.cols, arena.rows));
-  }
+  const arenaCard = createArenaCard();
 
   // ───────────────────────────── start ─────────────────────────────
 
@@ -195,12 +118,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
         { class: 'mc-sheet mc-lobby__options' },
         h('div', { class: 'mc-rows' }, ...OPTION_ROWS.map(({ row }) => rows.get(row)?.el)),
       ),
-      h(
-        'div',
-        { class: 'mc-sheet mc-arena' },
-        arenaMap,
-        h('div', { class: 'mc-arena__text' }, arenaName, arenaSize, arenaBlurb),
-      ),
+      arenaCard.el,
     ),
     h('div', { class: 'mc-lobby__foot' }, start, status),
     h('div', { class: 'mc-lobby__hints' }, joinHints, navHint),
@@ -245,7 +163,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
       }
 
       const arena = arenas[state.arenaIndex] ?? arenas[0];
-      if (arena !== undefined) drawArena(arena);
+      if (arena !== undefined) arenaCard.show(arena);
 
       const blocker = startBlocker(state);
       start.classList.toggle('is-disabled', blocker !== null);
@@ -259,19 +177,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     },
 
     setDevices(devices: readonly DeviceInfo[]): void {
-      setChildren(
-        joinHints,
-        h('span', { class: 'mc-lobby__join-title' }, T.lobby.joinTitle),
-        ...devices.map((device) =>
-          h(
-            'span',
-            { class: 'mc-lobby__join-item' },
-            icon(device.kind === 'gamepad' ? 'gamepad' : 'keyboard'),
-            h('span', {}, device.label),
-            keycap(joinControl(device)),
-          ),
-        ),
-      );
+      setChildren(joinHints, ...joinHintItems(devices));
     },
   };
 }

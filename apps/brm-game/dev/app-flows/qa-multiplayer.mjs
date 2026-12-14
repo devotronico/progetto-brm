@@ -37,12 +37,13 @@ const PAD_DIRECTION = [PAD.up, PAD.right, PAD.down, PAD.left];
 const DX = [0, 1, 0, -1];
 const DY = [-1, 0, 1, 0];
 
-const humans = (page) => page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length);
+const humans = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length);
 const status = (page) => textOf(page, '.mc-lobby__status');
 const focusedRow = (page) => textOf(page, '.mc-lobby__options .mc-row.is-focused .mc-row__label');
 const seatDevices = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.mc-seat')].map(
+    [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat')].map(
       (seat) => seat.querySelector('.mc-seat__device')?.textContent.trim() ?? null,
     ),
   );
@@ -82,6 +83,7 @@ export default async function multiplayer({ page, shot, wait, log }) {
   await plug(page, 0, true);
   await padPress(page, 0, PAD.a);
   await expectScreen(page, 'menu');
+  await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.a);
   await expectScreen(page, 'howto');
@@ -145,7 +147,7 @@ export default async function multiplayer({ page, shot, wait, log }) {
   );
   assertEqual(
     await page.evaluate(() =>
-      [...document.querySelectorAll('.mc-seat')].map((seat) =>
+      [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat')].map((seat) =>
         [...seat.querySelectorAll('.mc-seat__keys .mc-keycap')].map((key) => key.textContent.trim()),
       ),
     ),
@@ -245,7 +247,9 @@ export default async function multiplayer({ page, shot, wait, log }) {
   await expectScreen(page, 'lobby');
   const focusedSeat = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('.mc-seat')].findIndex((seat) => seat.classList.contains('is-focused')),
+      [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat')].findIndex((seat) =>
+        seat.classList.contains('is-focused'),
+      ),
     );
   assertEqual(await focusedSeat(), 2, 'the lobby kept its cursor on seat 3');
   // A seated player's action key frees the seat under the cursor.
@@ -260,7 +264,9 @@ export default async function multiplayer({ page, shot, wait, log }) {
   await padPress(page, 0, PAD.right);
   assertEqual(await textOf(page, '.mc-lobby__options .mc-row.is-focused .mc-row__value'), '1', 'one CPU');
   assert(
-    await page.evaluate(() => document.querySelectorAll('.mc-seat')[3].classList.contains('is-cpu')),
+    await page.evaluate(() =>
+      document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat')[3].classList.contains('is-cpu'),
+    ),
     'the CPU takes seat 4',
   );
   await wait(300);

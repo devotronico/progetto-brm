@@ -27,7 +27,8 @@ const COLOURS = ['Rosso', 'Blu', 'Giallo', 'Verde'];
 const focused = (page, scope) => textOf(page, `${scope} .mc-button.is-focused`);
 const focusedRow = (page) => textOf(page, '.mc-lobby__options .mc-row.is-focused .mc-row__label');
 const focusedValue = (page) => textOf(page, '.mc-lobby__options .mc-row.is-focused .mc-row__value');
-const humans = (page) => page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length);
+const humans = (page) =>
+  page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length);
 /** Stars lit on each visible HUD card, in participant order. */
 const hudStars = (page) =>
   page.evaluate(() =>
@@ -71,7 +72,8 @@ export default async function journey({ page, shot, wait, baseUrl, log }) {
   await expectScreen(page, 'menu');
   assertEqual(await focused(page, '.mc-menu'), 'Gioca', 'the menu opens on Gioca');
   await press(page, 'ArrowDown');
-  assertEqual(await focused(page, '.mc-menu'), 'Come si gioca', 'arrows move the cursor');
+  assertEqual(await focused(page, '.mc-menu'), 'Gioca online', 'arrows move the cursor');
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await expectScreen(page, 'howto');
   await press(page, 'Escape');
@@ -86,6 +88,7 @@ export default async function journey({ page, shot, wait, baseUrl, log }) {
   await expectScreen(page, 'menu');
 
   // ── lobby (numeric keypad): one keyboard joins against the default CPU ──
+  await press(page, 'Numpad8');
   await press(page, 'Numpad8');
   await press(page, 'Numpad8');
   assertEqual(await focused(page, '.mc-menu'), 'Gioca', 'the keypad moves the cursor');

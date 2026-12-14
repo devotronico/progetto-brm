@@ -15,7 +15,7 @@
  *   --at <ms,ms,...>   Capture times in ms after page load. Default "1500".
  *   --size <WxH>       Viewport size. Default "1280x720".
  *   --script <file>    ES module whose default export is `async (ctx) => {}` with
- *                      ctx = { page, shot(name), wait(ms), baseUrl, log(...) }.
+ *                      ctx = { page, shot(name[, otherPage]), wait(ms), baseUrl, log(...) }.
  *                      When given, --at is ignored and the script drives the page.
  *   --eval <js>        Expression evaluated in the page after the last capture; its
  *                      JSON result is printed.
@@ -156,9 +156,9 @@ try {
   await page.goto(target, { waitUntil: 'load', timeout: 60_000 });
   const t0 = Date.now();
 
-  const shot = async (name) => {
+  const shot = async (name, target = page) => {
     const file = `${outPrefix}-${name}.png`;
-    await page.screenshot({ path: file });
+    await target.screenshot({ path: file });
     summary.files.push(file);
     log('saved', file);
     return file;

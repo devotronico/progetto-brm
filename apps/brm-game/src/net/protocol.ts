@@ -1,0 +1,424 @@
+/**
+ * The language spoken between the game and its relay server (server/relay.ts),
+ * shared by both ends. Every message is a JSON object with a `type`.
+ *
+ * Online play is deterministic lockstep. The relay keeps the clock of a round: at
+ * every tick it sends each computer the same frame - the latest input of every
+ * player, a charge press delivered exactly once - and every computer steps the
+ * same simulation with it. The rounds stay identical without the game state ever
+ * travelling; CPU opponents are worked out by each computer from that same state.
+ * The relay only knows rooms, seats, the clock and the score; the rules stay in
+ * src/sim.
+ *
+ * Plain data and pure functions only: the relay runs this file under Node.
+ */
+import { MATCH_DEFAULTS } from '../config';
+import { BOT_DIFFICULTIES, SLOT_COUNT, type BotDifficulty } from '../contracts';
+import { ARENAS } from '../sim/arenas';
+import type { Dir, PlayerInput } from '../sim/types';
+
+/** Raised whenever a message or the rules change in a way an older game cannot follow. */
+export const PROTOCOL_VERSION = 1;
+
+/** Path of the relay's WebSocket, next to the game's page ("…/net"). */
+export const NET_PATH = 'net';
+
+/** Query parameter of an invitation link: "?stanza=ABCD". */
+export const INVITE_PARAM = 'stanza';
+
+export const ROOM_CODE_LENGTH = 4;
+/** Letters of a room code: no I and no O, which read like 1 and 0. */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+/** Largest message a computer may send to the relay, in bytes. */
+export const MAX_MESSAGE_BYTES = 2048;
+
+/** Every this many ticks each computer reports a fingerprint of its state, to catch a divergence early. */
+export const CHECK_TICKS = 120;
+
+// ───────────────────────────── inputs ─────────────────────────────
+
+/** A player's input in one number: move in bits 0-2, alt in bits 3-5 (4 = none), the charge press in bit 6. */
+const NO_DIR = 4;
+export const INPUT_CHARGE = 64;
+/** The input of a player who touches nothing. */
+export const IDLE_INPUT = NO_DIR | (NO_DIR << 3);
+
+export function encodeInput(input: PlayerInput): number {
+  return (input.move ?? NO_DIR) | ((input.alt ?? NO_DIR) << 3) | (input.bomb ? INPUT_CHARGE : 0);
+}
+
+const asDir = (bits: number): Dir | null => (bits < NO_DIR ? (bits as Dir) : null);
+
+export function decodeInput(code: number): PlayerInput {
+  return { move: asDir(code & 7), alt: asDir((code >> 3) & 7), bomb: (code & INPUT_CHARGE) !== 0 };
+}
+
+// ───────────────────────────── rooms ─────────────────────────────
+
+/** The match options of a room, chosen by its host. */
+export interface RoomOptions {
+  cpuCount: number;
+  difficulty: BotDifficulty;
+  arenaId: string;
+  roundsToWin: number;
+  roundSeconds: number;
+}
+
+/** A seat taken by one of the devices of a computer. `device` means something only to that computer. */
+export interface RoomSeat {
+  peer: string;
+  device: string;
+}
+
+export interface RoomPeer {
+  id: string;
+  /** Round trip to the relay in milliseconds, as that computer last measured it. */
+  ping: number | null;
+}
+
+export type RoomPhase = 'lobby' | 'match';
+
+export interface RoomState {
+  code: string;
+  /** The computer that chooses the options and starts the match. */
+  host: string;
+  /** In the order they arrived. */
+  peers: RoomPeer[];
+  /** One entry per seat (SLOT_COUNT). */
+  seats: (RoomSeat | null)[];
+  options: RoomOptions;
+  phase: RoomPhase;
+}
+
+export const DEFAULT_ROOM_OPTIONS: Readonly<RoomOptions> = Object.freeze({
+  cpuCount: 0,
+  difficulty: 'normal',
+  arenaId: ARENAS[0]!.id,
+  roundsToWin: MATCH_DEFAULTS.roundsToWin,
+  roundSeconds: MATCH_DEFAULTS.roundSeconds,
+});
+
+export type RoomSeatView = { kind: 'human'; seat: RoomSeat } | { kind: 'cpu' } | { kind: 'free' };
+
+/** Why the host cannot start yet; the same reasons as in the lobby on one computer. */
+export type RoomBlocker = 'noHuman' | 'tooFew';
+
+export function seatedHumans(seats: readonly (RoomSeat | null)[]): number {
+  return seats.reduce((count, seat) => count + (seat === null ? 0 : 1), 0);
+}
+
+/** CPU opponents the room accepts right now: at least one seat always stays for a human. */
+export function roomCpuLimit(seats: readonly (RoomSeat | null)[]): number {
+  return Math.min(SLOT_COUNT - 1, SLOT_COUNT - seatedHumans(seats));
+}
+
+/** What sits on each seat: humans where they joined, CPUs on the first free seats. */
+export function roomSeatViews(room: Pick<RoomState, 'seats' | 'options'>): RoomSeatView[] {
+  let cpus = Math.min(room.options.cpuCount, roomCpuLimit(room.seats));
+  return room.seats.map((seat): RoomSeatView => {
+    if (seat !== null) return { kind: 'human', seat };
+    if (cpus > 0) {
+      cpus -= 1;
+      return { kind: 'cpu' };
+    }
+    return { kind: 'free' };
+  });
+}
+
+export function roomStartBlocker(room: Pick<RoomState, 'seats' | 'options'>): RoomBlocker | null {
+  const humans = seatedHumans(room.seats);
+  if (humans === 0) return 'noHuman';
+  if (humans + Math.min(room.options.cpuCount, roomCpuLimit(room.seats)) < 2) return 'tooFew';
+  return null;
+}
+
+/**
+ * The options as the relay keeps them: null when a value is not one the game
+ * offers, the CPU count lowered to what the seats leave free.
+ */
+export function normalizeRoomOptions(options: RoomOptions, seats: readonly (RoomSeat | null)[]): RoomOptions | null {
+  if (!BOT_DIFFICULTIES.includes(options.difficulty)) return null;
+  if (!ARENAS.some((arena) => arena.id === options.arenaId)) return null;
+  if (!(MATCH_DEFAULTS.roundsToWinOptions as readonly number[]).includes(options.roundsToWin)) return null;
+  if (!(MATCH_DEFAULTS.roundSecondsOptions as readonly number[]).includes(options.roundSeconds)) return null;
+  if (!Number.isInteger(options.cpuCount) || options.cpuCount < 0) return null;
+  return { ...options, cpuCount: Math.min(options.cpuCount, roomCpuLimit(seats)) };
+}
+
+/** A room code as typed or pasted - an invitation link works too - or null when it cannot be one. */
+export function normalizeRoomCode(text: string): string | null {
+  const linked = new RegExp(`[?&]${INVITE_PARAM}=([A-Za-z]+)`).exec(text);
+  const code = (linked?.[1] ?? text).toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== ROOM_CODE_LENGTH) return null;
+  return [...code].every((letter) => ROOM_CODE_ALPHABET.includes(letter)) ? code : null;
+}
+
+/** Address of the relay: `configured` when given (VITE_NET_URL), otherwise next to the page. */
+export function relayUrl(page: string, configured?: string): string {
+  const url = new URL(configured !== undefined && configured.trim() !== '' ? configured.trim() : NET_PATH, page);
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  else if (url.protocol === 'http:') url.protocol = 'ws:';
+  url.hash = '';
+  if (configured === undefined || configured.trim() === '') url.search = '';
+  return url.href;
+}
+
+/** The page's address with nothing but the invitation to a room. */
+export function inviteUrl(page: string, code: string): string {
+  const url = new URL(page);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set(INVITE_PARAM, code);
+  return url.href;
+}
+
+// ───────────────────────────── matches ─────────────────────────────
+
+export type NetParticipant =
+  | { kind: 'human'; slot: number; peer: string; device: string }
+  | { kind: 'bot'; slot: number; difficulty: BotDifficulty };
+
+export interface NetMatchSettings {
+  participants: NetParticipant[];
+  arenaId: string;
+  roundsToWin: number;
+  roundSeconds: number;
+  /** Difficulty of the CPU that takes over the players of a computer that left. */
+  difficulty: BotDifficulty;
+}
+
+/** Participants ordered by seat, ready for a match. */
+export function roomParticipants(room: Pick<RoomState, 'seats' | 'options'>): NetParticipant[] {
+  return roomSeatViews(room).flatMap((view, slot): NetParticipant[] => {
+    if (view.kind === 'human') return [{ kind: 'human', slot, peer: view.seat.peer, device: view.seat.device }];
+    if (view.kind === 'cpu') return [{ kind: 'bot', slot, difficulty: room.options.difficulty }];
+    return [];
+  });
+}
+
+// ───────────────────────────── messages ─────────────────────────────
+
+/** Why the relay turned a computer away. */
+export type Refusal = 'version' | 'noRoom' | 'full' | 'playing' | 'busy';
+/** Why a match stopped before its players chose to leave it: back to the room, or the computers disagreed. */
+export type EndReason = 'room' | 'desync';
+
+export type ClientMessage =
+  | { type: 'create'; version: number }
+  | { type: 'join'; version: number; code: string }
+  | { type: 'seat'; device: string }
+  | { type: 'unseat'; slot: number }
+  | { type: 'options'; options: RoomOptions }
+  | { type: 'start' }
+  /** The input of one of this computer's players from now on (`player` is the participant index). */
+  | { type: 'input'; round: number; player: number; code: number }
+  /** Fingerprint of the state after `tick` (see CHECK_TICKS). */
+  | { type: 'check'; round: number; tick: number; hash: string }
+  /** The simulation ended the round at `tick`. */
+  | { type: 'over'; round: number; tick: number; winner: number | null; hash: string }
+  /** "Avanti" on the result of `round`. */
+  | { type: 'next'; round: number }
+  | { type: 'rematch' }
+  | { type: 'toRoom' }
+  | { type: 'ping'; id: number; rtt: number | null };
+
+export type ServerMessage =
+  | { type: 'welcome'; peer: string; room: RoomState }
+  | { type: 'refused'; reason: Refusal }
+  | { type: 'room'; room: RoomState }
+  | { type: 'match'; settings: NetMatchSettings }
+  /** Round `round` begins: its countdown starts now. `bots` are participants a CPU drives from this round on. */
+  | { type: 'round'; round: number; seed: number; bots: number[] }
+  /** Input frames of `round` from `tick` on, one array of input codes per tick (one code per participant). */
+  | { type: 'frames'; round: number; tick: number; inputs: number[][] }
+  /** The computer of these participants left: they stand still, and a CPU takes over from the next round. */
+  | { type: 'gone'; players: number[] }
+  | { type: 'ended'; reason: EndReason }
+  | { type: 'pong'; id: number };
+
+// ───────────────────────────── validation ─────────────────────────────
+
+type Fields = Record<string, unknown>;
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isInt = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= max;
+
+const isHash = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value);
+
+const isPlayer = (value: unknown): value is number => isInt(value, 0, SLOT_COUNT - 1);
+
+const BIG = 2 ** 31 - 1;
+
+function parseJson(text: string): Fields | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isFields(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function asOptions(value: unknown): RoomOptions | null {
+  if (!isFields(value)) return null;
+  const { cpuCount, difficulty, arenaId, roundsToWin, roundSeconds } = value;
+  if (!isInt(cpuCount, 0, SLOT_COUNT) || typeof difficulty !== 'string' || !isText(arenaId, 64)) return null;
+  if (!isInt(roundsToWin, 1, 99) || !isInt(roundSeconds, 0, 3600)) return null;
+  if (!(BOT_DIFFICULTIES as readonly string[]).includes(difficulty)) return null;
+  return { cpuCount, difficulty: difficulty as BotDifficulty, arenaId, roundsToWin, roundSeconds };
+}
+
+/** A message from a computer, checked field by field; null for anything else. */
+export function parseClientMessage(text: string): ClientMessage | null {
+  const data = parseJson(text);
+  if (data === null) return null;
+  switch (data.type) {
+    case 'create':
+      return isInt(data.version, 0, BIG) ? { type: 'create', version: data.version } : null;
+    case 'join':
+      return isInt(data.version, 0, BIG) && typeof data.code === 'string' && data.code.length <= 16
+        ? { type: 'join', version: data.version, code: data.code }
+        : null;
+    case 'seat':
+      return isText(data.device, 16) ? { type: 'seat', device: data.device } : null;
+    case 'unseat':
+      return isPlayer(data.slot) ? { type: 'unseat', slot: data.slot } : null;
+    case 'options': {
+      const options = asOptions(data.options);
+      return options === null ? null : { type: 'options', options };
+    }
+    case 'start':
+    case 'rematch':
+    case 'toRoom':
+      return { type: data.type };
+    case 'input':
+      return isInt(data.round, 0, BIG) && isPlayer(data.player) && isInt(data.code, 0, 127)
+        ? { type: 'input', round: data.round, player: data.player, code: data.code }
+        : null;
+    case 'check':
+      return isInt(data.round, 0, BIG) && isInt(data.tick, 0, BIG) && isHash(data.hash)
+        ? { type: 'check', round: data.round, tick: data.tick, hash: data.hash }
+        : null;
+    case 'over':
+      return isInt(data.round, 0, BIG) &&
+        isInt(data.tick, 0, BIG) &&
+        (data.winner === null || isPlayer(data.winner)) &&
+        isHash(data.hash)
+        ? { type: 'over', round: data.round, tick: data.tick, winner: data.winner, hash: data.hash }
+        : null;
+    case 'next':
+      return isInt(data.round, 0, BIG) ? { type: 'next', round: data.round } : null;
+    case 'ping':
+      return isInt(data.id, 0, BIG) && (data.rtt === null || isInt(data.rtt, 0, 600_000))
+        ? { type: 'ping', id: data.id, rtt: data.rtt }
+        : null;
+    default:
+      return null;
+  }
+}
+
+function asRoom(value: unknown): RoomState | null {
+  if (!isFields(value)) return null;
+  const { code, host, peers, seats, options, phase } = value;
+  if (!isText(code, 16) || !isText(host, 64) || (phase !== 'lobby' && phase !== 'match')) return null;
+  if (!Array.isArray(peers) || !Array.isArray(seats) || seats.length !== SLOT_COUNT) return null;
+  const peerList: RoomPeer[] = [];
+  for (const peer of peers) {
+    if (!isFields(peer) || !isText(peer.id, 64) || !(peer.ping === null || isInt(peer.ping, 0, BIG))) return null;
+    peerList.push({ id: peer.id, ping: peer.ping });
+  }
+  const seatList: (RoomSeat | null)[] = [];
+  for (const seat of seats) {
+    if (seat === null) seatList.push(null);
+    else if (isFields(seat) && isText(seat.peer, 64) && isText(seat.device, 16))
+      seatList.push({ peer: seat.peer, device: seat.device });
+    else return null;
+  }
+  const roomOptions = asOptions(options);
+  if (roomOptions === null) return null;
+  return { code, host, peers: peerList, seats: seatList, options: roomOptions, phase };
+}
+
+function asParticipant(value: unknown): NetParticipant | null {
+  if (!isFields(value) || !isPlayer(value.slot)) return null;
+  if (value.kind === 'human' && isText(value.peer, 64) && isText(value.device, 16)) {
+    return { kind: 'human', slot: value.slot, peer: value.peer, device: value.device };
+  }
+  if (value.kind === 'bot' && (BOT_DIFFICULTIES as readonly unknown[]).includes(value.difficulty)) {
+    return { kind: 'bot', slot: value.slot, difficulty: value.difficulty as BotDifficulty };
+  }
+  return null;
+}
+
+function asSettings(value: unknown): NetMatchSettings | null {
+  if (!isFields(value) || !Array.isArray(value.participants)) return null;
+  const { arenaId, roundsToWin, roundSeconds, difficulty } = value;
+  if (!isText(arenaId, 64) || !isInt(roundsToWin, 1, 99) || !isInt(roundSeconds, 0, 3600)) return null;
+  if (!(BOT_DIFFICULTIES as readonly unknown[]).includes(difficulty)) return null;
+  const participants: NetParticipant[] = [];
+  for (const entry of value.participants) {
+    const participant = asParticipant(entry);
+    if (participant === null) return null;
+    participants.push(participant);
+  }
+  if (participants.length < 1 || participants.length > SLOT_COUNT) return null;
+  return { participants, arenaId, roundsToWin, roundSeconds, difficulty: difficulty as BotDifficulty };
+}
+
+const isPlayerList = (value: unknown): value is number[] => Array.isArray(value) && value.every(isPlayer);
+
+const isFrameList = (value: unknown): value is number[][] =>
+  Array.isArray(value) &&
+  value.every(
+    (frame) => Array.isArray(frame) && frame.length <= SLOT_COUNT && frame.every((code) => isInt(code, 0, 127)),
+  );
+
+/** A message from the relay, checked field by field; null for anything else. */
+export function parseServerMessage(text: string): ServerMessage | null {
+  const data = parseJson(text);
+  if (data === null) return null;
+  switch (data.type) {
+    case 'welcome': {
+      const room = asRoom(data.room);
+      return room !== null && isText(data.peer, 64) ? { type: 'welcome', peer: data.peer, room } : null;
+    }
+    case 'refused':
+      return data.reason === 'version' ||
+        data.reason === 'noRoom' ||
+        data.reason === 'full' ||
+        data.reason === 'playing' ||
+        data.reason === 'busy'
+        ? { type: 'refused', reason: data.reason }
+        : null;
+    case 'room': {
+      const room = asRoom(data.room);
+      return room === null ? null : { type: 'room', room };
+    }
+    case 'match': {
+      const settings = asSettings(data.settings);
+      return settings === null ? null : { type: 'match', settings };
+    }
+    case 'round':
+      return isInt(data.round, 0, BIG) && isInt(data.seed, 0, 2 ** 32 - 1) && isPlayerList(data.bots)
+        ? { type: 'round', round: data.round, seed: data.seed, bots: data.bots }
+        : null;
+    case 'frames':
+      return isInt(data.round, 0, BIG) && isInt(data.tick, 1, BIG) && isFrameList(data.inputs)
+        ? { type: 'frames', round: data.round, tick: data.tick, inputs: data.inputs }
+        : null;
+    case 'gone':
+      return isPlayerList(data.players) ? { type: 'gone', players: data.players } : null;
+    case 'ended':
+      return data.reason === 'room' || data.reason === 'desync' ? { type: 'ended', reason: data.reason } : null;
+    case 'pong':
+      return isInt(data.id, 0, BIG) ? { type: 'pong', id: data.id } : null;
+    default:
+      return null;
+  }
+}

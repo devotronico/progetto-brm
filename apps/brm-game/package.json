@@ -2,12 +2,13 @@
   "name": "brm-game",
   "version": "0.1.0",
   "private": true,
-  "description": "Miccia Corta — battaglia pirotecnica 3D per 2-4 giocatori in locale",
+  "description": "Miccia Corta — battaglia pirotecnica 3D per 2-4 giocatori, in locale o online",
   "type": "module",
   "scripts": {
     "dev": "vite --port 3040 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3040 --strictPort",
+    "serve": "node server/start.mjs",
     "lint": "eslint",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
@@ -17,12 +18,15 @@
   "dependencies": {
     "@fontsource/fredoka": "catalog:",
     "@fontsource/titan-one": "catalog:",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
     "@typescript/native": "catalog:",
     "eslint": "catalog:",
     "playwright-core": "^1.66.0",

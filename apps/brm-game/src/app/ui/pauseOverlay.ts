@@ -20,6 +20,8 @@ export interface PauseOverlay {
   setNote(note: string | null): void;
   /** Hidden while the settings are open on top of the pause. */
   setCovered(covered: boolean): void;
+  /** What abandoning costs, as the confirmation explains it. */
+  setQuitDetail(text: string): void;
   handle(action: MenuAction): void;
 }
 
@@ -38,13 +40,14 @@ export function createPauseOverlay(options: PauseOverlayOptions): PauseOverlay {
     h('nav', { class: 'mc-pause__list' }, resume, settings, quit),
   );
 
+  const quitDetail = h('p', { class: 'mc-pause__detail' }, T.pause.quitDetail);
   const stay = button(T.pause.quitNo, 'primary');
   const leave = button(T.pause.quitYes, 'danger');
   const confirmPanel = h(
     'div',
     { class: 'mc-sheet mc-pause__sheet mc-pause__sheet--confirm', hidden: true, role: 'alertdialog' },
     h('h2', { class: 'mc-heading mc-heading--small' }, T.pause.quitTitle),
-    h('p', { class: 'mc-pause__detail' }, T.pause.quitDetail),
+    quitDetail,
     h('div', { class: 'mc-button-row' }, stay, leave),
   );
 
@@ -96,6 +99,7 @@ export function createPauseOverlay(options: PauseOverlayOptions): PauseOverlay {
     close: () => setVisible(el, false),
     setNote,
     setCovered: (covered) => setVisible(el, !covered),
+    setQuitDetail: (text) => setText(quitDetail, text),
 
     handle(action: MenuAction): void {
       if (confirming) {

@@ -9,6 +9,7 @@
     "dev:brm-game": "turbo run dev --filter=brm-game",
     "build:brm-game": "turbo run build --filter=brm-game",
     "preview:brm-game": "turbo run preview --filter=brm-game",
+    "serve:brm-game": "turbo run serve --filter=brm-game",
     "dev:brm-web": "turbo run dev --filter=brm-web",
     "build:brm-web": "turbo run build --filter=brm-web",
     "preview:brm-web": "turbo run preview --filter=brm-web",

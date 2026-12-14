@@ -62,7 +62,7 @@ export default async function tour({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
   await visit('02-menu');
 
-  await press(page, 'KeyS');
+  await pressTimes(page, 'KeyS', 2);
   await press(page, 'Space');
   await expectScreen(page, 'howto');
   await visit('03-howto');
@@ -74,7 +74,7 @@ export default async function tour({ page, shot, wait, log }) {
   await visit('04-settings');
   await press(page, 'Escape');
 
-  await pressTimes(page, 'KeyW', 2);
+  await pressTimes(page, 'KeyW', 3);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await press(page, 'Space');

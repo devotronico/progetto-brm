@@ -543,6 +543,14 @@
   animation: mc-pop 340ms var(--ease-pop) both;
 }
 
+.mc-matchend__note {
+  margin: -0.3rem 0 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
 .mc-matchend__winner {
   display: flex;
   align-items: center;

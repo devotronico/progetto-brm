@@ -7,6 +7,7 @@ import { button, garland, logo } from './widgets';
 export interface MenuScreenOptions {
   readonly feedback: UiFeedback;
   onPlay(): void;
+  onOnline(): void;
   onHowto(): void;
   onSettings(): void;
   onBack(): void;
@@ -19,9 +20,10 @@ export interface MenuScreen {
   reset(): void;
 }
 
-/** The main menu: Gioca / Come si gioca / Impostazioni. */
+/** The main menu: Gioca / Gioca online / Come si gioca / Impostazioni. */
 export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
   const play = button(T.menu.play, 'primary');
+  const online = button(T.menu.online);
   const howto = button(T.menu.howto);
   const settings = button(T.menu.settings);
 
@@ -31,6 +33,7 @@ export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
     onBack: options.onBack,
     items: [
       { el: play, activate: options.onPlay },
+      { el: online, activate: options.onOnline },
       { el: howto, activate: options.onHowto },
       { el: settings, activate: options.onSettings },
     ],
@@ -44,7 +47,7 @@ export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
       { class: 'mc-menu__board' },
       garland('mc-garland--board'),
       logo('compact'),
-      h('nav', { class: 'mc-menu__list' }, play, howto, settings),
+      h('nav', { class: 'mc-menu__list' }, play, online, howto, settings),
       h('p', { class: 'mc-hint' }, T.menu.hint),
     ),
   );

@@ -8,6 +8,7 @@
  *   src/audio    Web Audio sound and music      → createAudioManager()
  *   src/app      screens, match flow, main loop (the only place that wires modules together)
  */
+import type { RoomState } from './net/protocol';
 import type { ArenaDef, GameEvent, GameState, PlayerInput } from './sim/types';
 
 // ───────────────────────────── seats ─────────────────────────────
@@ -224,8 +225,14 @@ export interface BotController {
 
 // ───────────────────────────── match setup ─────────────────────────────
 
+/**
+ * Who plays on a seat: a human on one of this computer's devices, a CPU, or - in an
+ * online match - a human on another computer, whose inputs arrive through the relay.
+ */
 export type Participant =
-  { kind: 'human'; slot: number; device: DeviceId } | { kind: 'bot'; slot: number; difficulty: BotDifficulty };
+  | { kind: 'human'; slot: number; device: DeviceId }
+  | { kind: 'bot'; slot: number; difficulty: BotDifficulty }
+  | { kind: 'remote'; slot: number };
 
 export interface MatchSettings {
   participants: Participant[];
@@ -239,7 +246,28 @@ export interface MatchSettings {
 // ───────────────────────────── debug hook ─────────────────────────────
 
 export type ScreenId =
-  'title' | 'menu' | 'lobby' | 'howto' | 'settings' | 'countdown' | 'playing' | 'paused' | 'roundEnd' | 'matchEnd';
+  | 'title'
+  | 'menu'
+  | 'lobby'
+  | 'online'
+  | 'room'
+  | 'howto'
+  | 'settings'
+  | 'countdown'
+  | 'playing'
+  | 'paused'
+  | 'roundEnd'
+  | 'matchEnd';
+
+/** Online play as the debug hook shows it. */
+export interface OnlineDebugInfo {
+  status: 'connecting' | 'open' | 'closed';
+  /** This computer's id in the room, once inside. */
+  peer: string | null;
+  room: RoomState | null;
+  /** Latest round trip to the relay, in milliseconds. */
+  ping: number | null;
+}
 
 /**
  * Automation hook exposed as `window.__mc` when the page is opened with `?debug=1`.
@@ -261,6 +289,8 @@ export interface DebugApi {
   fastForward(seconds: number): number;
   /** Messages of uncaught errors seen since load. */
   getErrors(): string[];
+  /** The connection to an online room, or null when there is none. */
+  getOnline(): OnlineDebugInfo | null;
 }
 
 declare global {

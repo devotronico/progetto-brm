@@ -4,9 +4,11 @@ import {
   COUNTDOWN,
   MAX_FRAME_SECONDS,
   MAX_STEPS_PER_FRAME,
+  PLAYOUT,
   SCREEN_GUARD_SECONDS,
   actionAllowed,
   advanceClock,
+  advancePlayout,
   countdownNumber,
   countdownStep,
   formatClock,
@@ -175,5 +177,42 @@ describe('actionAllowed', () => {
   it('keeps the guard shorter than a deliberate second press', () => {
     expect(SCREEN_GUARD_SECONDS).toBeGreaterThan(0.1);
     expect(SCREEN_GUARD_SECONDS).toBeLessThanOrEqual(0.3);
+  });
+});
+
+describe('advancePlayout', () => {
+  it('plays one frame per tick of real time when the frames come in on time', () => {
+    let clock = 0;
+    let played = 0;
+    for (let frame = 0; frame < 600; frame++) {
+      const advance = advancePlayout(clock, DT, PLAYOUT.target + 1);
+      clock = advance.clock;
+      played += advance.steps;
+    }
+    expect(played).toBeGreaterThanOrEqual(600);
+    expect(played).toBeLessThanOrEqual(600 * (1 + PLAYOUT.gain) + 1);
+  });
+
+  it('never plays a frame it does not have, and rests on the newest tick meanwhile', () => {
+    expect(advancePlayout(0.5, DT, 0)).toEqual({ steps: 0, clock: 0, alpha: 1 });
+    expect(advancePlayout(0.9, DT * 3, 1)).toEqual({ steps: 1, clock: 0, alpha: 1 });
+  });
+
+  it('runs a little faster with frames piling up and a little slower when short of them', () => {
+    const fast = advancePlayout(0, DT, PLAYOUT.target + 4);
+    expect(fast.steps).toBe(1);
+    expect(fast.clock).toBeCloseTo(4 * PLAYOUT.gain, 6);
+    const slow = advancePlayout(0, DT, PLAYOUT.target - 1);
+    expect(slow.steps).toBe(0);
+    expect(slow.clock).toBeCloseTo(1 - PLAYOUT.gain, 6);
+    expect(advancePlayout(0, DT * 0.5, PLAYOUT.target).alpha).toBeCloseTo(0.5, 6);
+    // However many frames there are, the speed stays within bounds.
+    expect(advancePlayout(0, DT, PLAYOUT.jump).clock).toBeCloseTo(PLAYOUT.maxRate - 1, 6);
+    expect(TICK_RATE * DT).toBeCloseTo(1, 9);
+  });
+
+  it('jumps ahead when far behind, a bounded number of frames at a time', () => {
+    expect(advancePlayout(0.3, DT, 100)).toEqual({ steps: PLAYOUT.maxSteps, clock: 0, alpha: 1 });
+    expect(advancePlayout(0, DT, PLAYOUT.jump + 1).steps).toBe(PLAYOUT.jump + 1 - PLAYOUT.target);
   });
 });

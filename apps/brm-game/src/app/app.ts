@@ -15,7 +15,9 @@ import {
   type MenuAction,
   type ScreenId,
 } from '../contracts';
-import { ARENAS } from '../sim/arenas';
+import { INVITE_PARAM, inviteUrl, normalizeRoomCode, type Refusal, type RoomState } from '../net/protocol';
+import { openSession, type NetSession, type SessionIntent, type SessionLoss, type SocketFactory } from '../net/session';
+import { ARENAS, findArena } from '../sim/arenas';
 import type { ArenaDef } from '../sim/types';
 import { createAttract } from './attract';
 import type { ErrorLog } from './errors';
@@ -27,7 +29,15 @@ import {
   type LobbyEffect,
   type LobbyResult,
 } from './lobby';
-import { createMatchFlow, type MatchExit } from './matchFlow';
+import { createMatchFlow, type MatchExit, type MatchNotice } from './matchFlow';
+import {
+  createRoomCursor,
+  reduceRoom,
+  settleRoomCursor,
+  type RoomAction,
+  type RoomCursor,
+  type RoomView,
+} from './room';
 import type { BotFactory } from './round';
 import { audioVolumes, saveSettings, type Settings, type SettingsStorage } from './settings';
 import { T } from './strings';
@@ -38,6 +48,8 @@ import { createHowtoScreen } from './ui/howtoScreen';
 import { controlRows, joinDevices } from './ui/keyHints';
 import { createLobbyScreen } from './ui/lobbyScreen';
 import { createMenuScreen } from './ui/menuScreen';
+import { createOnlineScreen } from './ui/onlineScreen';
+import { createRoomScreen } from './ui/roomScreen';
 import { createSettingsScreen } from './ui/settingsScreen';
 import { createTitleScreen } from './ui/titleScreen';
 import { createToasts } from './ui/toasts';
@@ -52,6 +64,10 @@ export interface AppContext {
   readonly errors: ErrorLog;
   readonly storage: SettingsStorage | null;
   readonly settings: Settings;
+  /** Address of the relay of online play (net/protocol.ts, relayUrl). */
+  readonly relayUrl: string;
+  /** Opens the connection to the relay; the browser's WebSocket when undefined. */
+  readonly socketFactory?: SocketFactory;
   /** Frames keep failing: the loop has stopped and the app must be replaced by an error panel. */
   onFatal(message: string): void;
 }
@@ -61,7 +77,7 @@ export interface RunningApp {
   dispose(): void;
 }
 
-type MenuScreenId = Extract<ScreenId, 'title' | 'menu' | 'lobby' | 'howto' | 'settings'>;
+type MenuScreenId = Extract<ScreenId, 'title' | 'menu' | 'lobby' | 'online' | 'room' | 'howto' | 'settings'>;
 
 /** After this many frames in a row that threw, the game gives up instead of limping on. */
 const MAX_BROKEN_FRAMES = 3;
@@ -76,6 +92,20 @@ interface Cleanup {
   add(undo: () => void): void;
   listen(target: EventTarget, type: string, listener: (event: Event) => void, capture?: boolean): void;
   run(): void;
+}
+
+/**
+ * The room code of the invitation link the page was opened with ("?stanza=ABCD"), taken off the
+ * address so that a reload does not join again.
+ */
+function takeInvite(): string | null {
+  const url = new URL(window.location.href);
+  const code = normalizeRoomCode(url.searchParams.get(INVITE_PARAM) ?? '');
+  if (url.searchParams.has(INVITE_PARAM)) {
+    url.searchParams.delete(INVITE_PARAM);
+    window.history.replaceState(window.history.state, '', url.href);
+  }
+  return code;
 }
 
 function createCleanup(): Cleanup {
@@ -146,6 +176,11 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   let screen: MenuScreenId = 'title';
   let lobby = createLobby();
+  /** The connection to an online room, from "Crea una stanza" or "Entra" until the room is left. */
+  let session: NetSession | null = null;
+  let roomCursor: RoomCursor = createRoomCursor(false);
+  /** The room of the invitation link the page was opened with, until the title is left. */
+  let invite = takeInvite();
   /** Set while the settings are open: what to do when they are dismissed. */
   let onSettingsClosed: (() => void) | null = null;
 
@@ -153,6 +188,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   const menu = createMenuScreen({
     feedback,
     onPlay: () => enterLobby(),
+    onOnline: () => enterOnline(),
     onHowto: () => showScreen('howto'),
     onSettings: () => {
       showScreen('settings');
@@ -164,6 +200,21 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     arenas: ARENAS,
     dispatch: (action) => dispatchLobby(action),
     describeDevice: (device) => input.getDevice(device),
+  });
+  const onlineScreen = createOnlineScreen({
+    feedback,
+    onCreate: () => openRoom({ type: 'create' }),
+    onJoin: (code) => openRoom({ type: 'join', code }),
+    onBack: () => {
+      closeSession();
+      showScreen('menu');
+    },
+  });
+  const roomScreen = createRoomScreen({
+    arenas: ARENAS,
+    dispatch: (action) => dispatchRoom(action),
+    describeDevice: (device) => input.getDevice(device),
+    onCopyLink: () => copyRoomLink(),
   });
   const howto = createHowtoScreen({ feedback, onBack: () => showScreen('menu') });
   const settingsScreen = createSettingsScreen({
@@ -184,7 +235,16 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   // Bottom to top: the match interface, the menus, and the settings (which also open over a paused match),
   // with the notices above everything.
   const matchLayer = h('div', { class: 'mc-layer' });
-  const menuLayer = h('div', { class: 'mc-layer' }, title.el, menu.el, lobbyScreen.el, howto.el);
+  const menuLayer = h(
+    'div',
+    { class: 'mc-layer' },
+    title.el,
+    menu.el,
+    lobbyScreen.el,
+    onlineScreen.el,
+    roomScreen.el,
+    howto.el,
+  );
   const topLayer = h('div', { class: 'mc-layer' }, settingsScreen.el, toasts.el);
   ui.append(matchLayer, menuLayer, topLayer);
   cleanup.add(() => {
@@ -202,9 +262,11 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     feedback,
     mount: matchLayer,
     openSettings,
+    notify: (text) => toasts.show(text, 'online', 'quiet'),
     onExit: enterMenus,
   });
   cleanup.add(() => matchFlow.dispose());
+  cleanup.add(() => closeSession());
 
   const selectedArena = (): ArenaDef => ARENAS[lobby.arenaIndex] ?? ARENAS[0]!;
 
@@ -213,13 +275,19 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     setVisible(title.el, next === 'title');
     setVisible(menu.el, next === 'menu');
     setVisible(lobbyScreen.el, next === 'lobby');
+    setVisible(onlineScreen.el, next === 'online');
+    if (next !== 'online') onlineScreen.release();
+    setVisible(roomScreen.el, next === 'room');
     setVisible(howto.el, next === 'howto');
-    // The lobby explains how to join along its bottom edge, the controllers last: notices go to the top there.
-    toasts.el.classList.toggle('mc-toasts--top', next === 'lobby');
+    // The lobby and the room explain how to join along their bottom edge, the controllers last: notices go to the top there.
+    toasts.el.classList.toggle('mc-toasts--top', next === 'lobby' || next === 'room');
   }
 
   function hideMenus(): void {
-    for (const el of [title.el, menu.el, lobbyScreen.el, howto.el, settingsScreen.el]) setVisible(el, false);
+    for (const el of [title.el, menu.el, lobbyScreen.el, onlineScreen.el, roomScreen.el, howto.el, settingsScreen.el]) {
+      setVisible(el, false);
+    }
+    onlineScreen.release();
     toasts.el.classList.remove('mc-toasts--top');
     onSettingsClosed = null;
   }
@@ -228,6 +296,13 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     feedback.confirm();
     menu.reset();
     showScreen('menu');
+    // Opened with an invitation: straight into that room.
+    if (invite !== null) {
+      const code = invite;
+      invite = null;
+      enterOnline(code);
+      openRoom({ type: 'join', code });
+    }
   }
 
   function enterLobby(): void {
@@ -235,17 +310,32 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     showScreen('lobby');
   }
 
-  /** Back from a match: the show behind the menus starts again. */
-  function enterMenus(target: MatchExit): void {
+  /** Back from a match: the show behind the menus starts again. Leaving an online match for the menu leaves its room. */
+  function enterMenus(target: MatchExit, notice?: MatchNotice): void {
     audio.playMusic('menu');
+    const room = session?.room ?? null;
+    if (target === 'room' && room !== null) {
+      attract.show(roomArena(room));
+      enterRoom();
+      if (notice === 'desync') toasts.show(T.online.desync, 'online', 'quiet');
+      return;
+    }
+    closeSession();
     attract.show(selectedArena());
-    if (target === 'lobby') enterLobby();
-    else showScreen('menu');
+    if (target === 'lobby') {
+      enterLobby();
+    } else if (notice === 'lostTrack') {
+      enterOnline();
+      onlineScreen.setMessage(T.online.lostTrack, 'error');
+    } else {
+      showScreen('menu');
+    }
   }
 
   function beginMatch(matchSettings: MatchSettings, seed?: number): void {
     // Throws on invalid settings before anything on screen has changed.
     matchFlow.start(matchSettings, seed);
+    closeSession();
     attract.stop();
     hideMenus();
   }
@@ -339,6 +429,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     const freePad = GAMEPAD_DEVICES.map((id) => input.getDevice(id)).find((device) => !device.connected) ?? null;
     howto.setDevices(controlRows(devices, freePad, T.devices.anyPad));
     lobbyScreen.setDevices(joinDevices(devices, freePad, T.devices.anyPad));
+    roomScreen.setDevices(joinDevices(devices, freePad, T.devices.anyPad));
     announcePads(devices);
     const connected = devices.map((device) => device.id);
     applyLobby(
@@ -346,7 +437,166 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       screen === 'lobby' && !matchFlow.active,
     );
     lobbyScreen.render(lobby);
+    if (screen === 'room') dispatchRoom({ type: 'syncDevices', connected });
     matchFlow.syncDevices();
+  }
+
+  // ───────────────────────────── online ─────────────────────────────
+
+  const roomArena = (room: RoomState): ArenaDef => findArena(room.options.arenaId) ?? ARENAS[0]!;
+
+  function enterOnline(code = ''): void {
+    onlineScreen.reset(code);
+    showScreen('online');
+  }
+
+  function closeSession(): void {
+    const current = session;
+    session = null;
+    current?.close();
+  }
+
+  /** Connects to the relay to create a room or to join one; the room screen comes with the relay's welcome. */
+  function openRoom(intent: SessionIntent): void {
+    closeSession();
+    onlineScreen.setBusy(true);
+    onlineScreen.setMessage(T.online.connecting);
+    const opened: NetSession = openSession({
+      url: context.relayUrl,
+      intent,
+      socketFactory: context.socketFactory,
+      listener: {
+        room: (room, previous) => {
+          if (session === opened) onRoom(opened, room, previous);
+        },
+        refused: (reason) => {
+          if (session === opened) onRefused(reason);
+        },
+        gone: (players) => {
+          if (session === opened) matchFlow.playersLeft(players);
+        },
+        lost: (loss) => {
+          if (session === opened) onLost(loss);
+        },
+      },
+    });
+    session = opened;
+  }
+
+  function onRoom(current: NetSession, room: RoomState, previous: RoomState | null): void {
+    const me = current.peer;
+    if (me === null) return;
+    if (previous === null) {
+      roomCursor = createRoomCursor(room.host === me);
+      onlineScreen.setBusy(false);
+      onlineScreen.setMessage(null);
+      attract.show(roomArena(room));
+      enterRoom();
+      return;
+    }
+    if (screen !== 'room' || matchFlow.active) return;
+    // Somebody sat down or got up, on this computer or another one.
+    const joined = room.seats.some((seat, slot) => seat !== null && previous.seats[slot] === null);
+    const left = room.seats.some((seat, slot) => seat === null && previous.seats[slot] !== null);
+    if (joined) audio.play('join');
+    else if (left) audio.play('leave');
+    if (previous.host !== room.host && room.host === me) toasts.show(T.online.newHost, 'online');
+    if (previous.options.arenaId !== room.options.arenaId) attract.show(roomArena(room));
+    renderRoom();
+  }
+
+  function onRefused(reason: Refusal): void {
+    session = null;
+    onlineScreen.setBusy(false);
+    onlineScreen.setMessage(T.online.refused[reason], 'error');
+    if (screen !== 'online' && !matchFlow.active) showScreen('online');
+  }
+
+  function onLost(loss: SessionLoss): void {
+    session = null;
+    const message = loss === 'unreachable' ? T.online.unreachable : T.online.lost;
+    if (matchFlow.online || screen === 'room') {
+      if (matchFlow.active) {
+        matchFlow.stop();
+        audio.playMusic('menu');
+      }
+      attract.show(selectedArena());
+      enterOnline();
+    }
+    onlineScreen.setBusy(false);
+    onlineScreen.setMessage(message, 'error');
+  }
+
+  function roomView(): RoomView | null {
+    const room = session?.room ?? null;
+    const me = session?.peer ?? null;
+    return room === null || me === null ? null : { room, me, arenas: ARENAS };
+  }
+
+  function renderRoom(): void {
+    const view = roomView();
+    if (view === null) return;
+    roomCursor = settleRoomCursor(view, roomCursor);
+    roomScreen.render(view, roomCursor);
+  }
+
+  function enterRoom(): void {
+    showScreen('room');
+    // Seats of pads that went away while the match was on are given back, the hints follow the devices.
+    syncDevices();
+    renderRoom();
+  }
+
+  function leaveRoom(): void {
+    closeSession();
+    attract.show(selectedArena());
+    enterOnline();
+    onlineScreen.setMessage(T.online.left);
+  }
+
+  function dispatchRoom(action: RoomAction): void {
+    const view = roomView();
+    if (screen !== 'room' || matchFlow.active || view === null || session === null) return;
+    const result = reduceRoom(view, roomCursor, action);
+    const moved = result.cursor !== roomCursor;
+    roomCursor = result.cursor;
+    for (const effect of result.effects) {
+      if (effect.type === 'sound') {
+        audio.play(effect.sound);
+      } else if (effect.type === 'send') {
+        session.send(effect.message);
+      } else {
+        leaveRoom();
+        return;
+      }
+    }
+    if (moved) renderRoom();
+  }
+
+  function copyRoomLink(): void {
+    const code = session?.room?.code;
+    if (code === undefined) return;
+    const failed = (): void => toasts.show(T.online.room.copyFailed, 'online', 'quiet');
+    try {
+      // Missing where the page is not a secure origin (http on the local network): the link stays on screen.
+      navigator.clipboard
+        .writeText(inviteUrl(window.location.href, code))
+        .then(() => toasts.show(T.online.room.copied, 'online'), failed);
+    } catch {
+      failed();
+    }
+  }
+
+  /** The host started: every computer of the room plays the match the relay announced. */
+  function startOnlineMatch(current: NetSession): void {
+    const { feed } = current;
+    // Whatever is left of a match that is over here.
+    while (feed.length > 0 && feed.peek()?.type !== 'match') feed.shift();
+    if (feed.peek()?.type !== 'match') return;
+    matchFlow.startOnline(current);
+    if (!matchFlow.active) return;
+    attract.stop();
+    hideMenus();
   }
 
   // ───────────────────────────── screen changes ─────────────────────────────
@@ -409,6 +659,10 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       menu.handle(action);
     } else if (screen === 'lobby') {
       dispatchLobby({ type: 'menu', action, device });
+    } else if (screen === 'online') {
+      onlineScreen.handle(action);
+    } else if (screen === 'room') {
+      dispatchRoom({ type: 'menu', action, device });
     } else if (screen === 'howto') {
       howto.handle(action);
     }
@@ -463,6 +717,10 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     lastFrame = now;
     noteScreen();
     input.poll();
+    if (session !== null) {
+      session.update();
+      if (!matchFlow.active) startOnlineMatch(session);
+    }
     const alpha = matchFlow.active ? matchFlow.update(dt) : attract.update(dt);
     noteScreen();
     renderer.render(alpha, matchFlow.paused ? 0 : dt);
@@ -483,5 +741,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     startMatch: beginMatch,
     fastForward: (seconds) => matchFlow.fastForward(seconds),
     getErrors: () => errors.list(),
+    getOnline: () =>
+      session === null ? null : { status: session.status, peer: session.peer, room: session.room, ping: session.ping },
   };
 }

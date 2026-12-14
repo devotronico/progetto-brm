@@ -36,7 +36,11 @@ export default async function fullMatch({ page, shot, wait, log }) {
   await shot('02-menu');
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
-  assertEqual(await page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length), 0, 'nobody seated yet');
+  assertEqual(
+    await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),
+    0,
+    'nobody seated yet',
+  );
   assert(
     await page.evaluate(() => document.querySelector('.mc-lobby__start').classList.contains('is-disabled')),
     'start disabled without humans',
@@ -47,7 +51,9 @@ export default async function fullMatch({ page, shot, wait, log }) {
   await press(page, 'Enter');
   assertEqual(
     await page.evaluate(() =>
-      [...document.querySelectorAll('.mc-seat')].map((seat) => seat.className.match(/is-(human|cpu|free)/)?.[1]),
+      [...document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat')].map(
+        (seat) => seat.className.match(/is-(human|cpu|free)/)?.[1],
+      ),
     ),
     ['human', 'human', 'cpu', 'free'],
     'seats',
@@ -133,7 +139,7 @@ export default async function fullMatch({ page, shot, wait, log }) {
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   assertEqual(
-    await page.evaluate(() => document.querySelectorAll('.mc-seat.is-human').length),
+    await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),
     2,
     'seats kept after the match',
   );

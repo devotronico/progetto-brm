@@ -2,7 +2,15 @@
  * The match around the rounds: who takes part, where they spawn, the score and
  * who wins. Pure data in, pure data out - the flow that plays it is matchFlow.ts.
  */
-import { SLOT_COUNT, type MatchSettings, type Participant, type RoundRenderInfo } from '../contracts';
+import {
+  SLOT_COUNT,
+  type BotDifficulty,
+  type DeviceId,
+  type MatchSettings,
+  type Participant,
+  type RoundRenderInfo,
+} from '../contracts';
+import type { NetMatchSettings } from '../net/protocol';
 import type { ArenaDef, GameConfig } from '../sim/types';
 import { T } from './strings';
 
@@ -98,9 +106,9 @@ export function standings(match: MatchState): number[] {
     );
 }
 
-/** Short tag of a participant: "G1" … "G4" by seat for humans, "CPU" for bots. */
+/** Short tag of a participant: "G1" … "G4" by seat for humans, here or online; "CPU" for bots. */
 export function participantTag(participant: Participant): string {
-  return participant.kind === 'human' ? T.tags.human(participant.slot) : T.tags.cpu;
+  return participant.kind === 'bot' ? T.tags.cpu : T.tags.human(participant.slot);
 }
 
 export function roundRenderInfo(settings: MatchSettings, arena: ArenaDef): RoundRenderInfo {
@@ -124,6 +132,36 @@ export function roundConfig(match: MatchState, arena: ArenaDef, seed: number): G
     seed,
     roundSeconds,
   };
+}
+
+/**
+ * The settings of an online match as this computer plays it: its own players on
+ * their devices, the players of the other computers as remote participants.
+ */
+export function netMatchSettings(
+  settings: NetMatchSettings,
+  peer: string,
+  isDevice: (device: string) => device is DeviceId,
+): MatchSettings {
+  const participants = settings.participants.map((participant): Participant => {
+    if (participant.kind === 'bot') return { ...participant };
+    if (participant.peer === peer && isDevice(participant.device)) {
+      return { kind: 'human', slot: participant.slot, device: participant.device };
+    }
+    return { kind: 'remote', slot: participant.slot };
+  });
+  const { arenaId, roundsToWin, roundSeconds } = settings;
+  return { participants, arenaId, roundsToWin, roundSeconds };
+}
+
+/** The match once a CPU of `difficulty` drives these participants (online: their computer left). */
+export function handOverToBots(match: MatchState, players: readonly number[], difficulty: BotDifficulty): MatchState {
+  const participants = match.settings.participants.map((participant, index): Participant =>
+    players.includes(index) && participant.kind !== 'bot'
+      ? { kind: 'bot', slot: participant.slot, difficulty }
+      : participant,
+  );
+  return { ...match, settings: { ...match.settings, participants } };
 }
 
 /** A new uint32 seed; `random` returns a float in [0, 1). */
