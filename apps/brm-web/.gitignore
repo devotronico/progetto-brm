@@ -1,0 +1,29 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+
+# testing
+/coverage
+
+# production (vite build)
+/dist
+
+# screenshot di prova della pagina
+/.shots
+
+# misc
+.DS_Store
+Thumbs.db
+*.pem
+
+# debug
+*.log
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+*.local
+
+# typescript
+*.tsbuildinfo

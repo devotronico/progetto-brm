@@ -1,0 +1,297 @@
+/* ───────────────────────────── hero ───────────────────────────── */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  overflow: clip;
+  text-align: center;
+  background: radial-gradient(120% 80% at 50% 12%, var(--night-2), var(--night) 62%);
+}
+
+.hero__garland {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: clamp(3rem, 2.4rem + 2vw, 4.4rem);
+}
+
+/* Fireworks: over the stage and the sky, under the words. */
+.hero__fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero__body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(5.5rem, 4.2rem + 4vw, 8rem) var(--gutter) 0;
+}
+
+.hero__motto {
+  max-width: 24em;
+  margin-top: clamp(1.8rem, 1.2rem + 2vw, 2.8rem);
+  font-size: clamp(1.3rem, 1.05rem + 1vw, 1.8rem);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--cream);
+  text-wrap: balance;
+}
+
+.hero__text {
+  max-width: 32em;
+  margin-top: 0.7rem;
+  color: var(--cream-dim);
+  text-wrap: pretty;
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem 1.8rem;
+  margin-top: 1.9rem;
+}
+
+/* Only where there is no mouse: the game itself needs keys or a controller. Full cream:
+   the stage's string lights shine through the top of the picture just under it. */
+.hero__touch {
+  display: none;
+  max-width: 26em;
+  margin-top: 1.4rem;
+  font-size: var(--text-s);
+  color: var(--cream);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hero__touch {
+    display: block;
+  }
+}
+
+/* The real stage of the game, rising out of the night under the call to action. */
+.hero__scene {
+  position: relative;
+  z-index: 0;
+  margin-top: calc(-1 * clamp(2.5rem, 7vw, 8rem));
+}
+
+.hero__stage img,
+.hero__flash {
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 34%, #000 80%, transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 34%, #000 80%, transparent);
+}
+
+.hero__stage img {
+  width: 100%;
+}
+
+/* Light of a burst falling on the stage (hero.ts sets --at and plays it). */
+.hero__flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(60% 75% at var(--at, 50%) 18%, rgba(255, 196, 120, 0.55), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+/* ───────────────────────────── logo ───────────────────────────── */
+
+.logo {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* The fuse hangs out on the right: this keeps the whole drawing centred. */
+  margin-right: 0.9em;
+  font-family: var(--font-display);
+  font-size: var(--text-logo);
+  font-weight: 400;
+  line-height: 0.86;
+  transform: rotate(-4deg);
+}
+
+.logo__word {
+  position: relative;
+  display: block;
+  letter-spacing: 0.015em;
+  -webkit-text-stroke: 0.05em var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.05em 0 var(--ink),
+    0 0.1em 0 var(--ember-deep),
+    0 0.14em 0 var(--ink),
+    0 0.2em 0.3em rgba(5, 8, 25, 0.55);
+}
+
+.logo__word--top {
+  color: var(--cream);
+}
+
+.logo__word--bottom {
+  margin-left: 0.42em;
+  color: var(--spark);
+}
+
+.logo__fuse {
+  position: absolute;
+  bottom: 0.12em;
+  left: 98%;
+  width: 0.92em;
+  height: 0.62em;
+  overflow: visible;
+}
+
+.logo__rope-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.logo__rope {
+  fill: none;
+  stroke: var(--paper-edge);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  stroke-dasharray: 4 5;
+}
+
+.logo__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sizzle 0.36s steps(2, jump-none) infinite;
+}
+
+.logo__spark path {
+  fill: var(--spark);
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
+.logo__glow {
+  fill: var(--ember);
+  opacity: 0.6;
+}
+
+.logo__core {
+  fill: #fff;
+}
+
+/* While the long fuse burns the spark glows brighter. */
+.hero.is-lighting .logo__glow {
+  opacity: 0.85;
+}
+
+@keyframes sizzle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  100% {
+    transform: rotate(22deg) scale(0.84);
+  }
+}
+
+/* ───────────────────────────── bar ───────────────────────────── */
+
+.bar {
+  display: none;
+}
+
+.js .bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: var(--bar-height);
+  padding: 0.5rem var(--gutter);
+  background: rgba(12, 17, 40, 0.9);
+  border-bottom: 0.13rem solid var(--cream-faint);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  visibility: hidden;
+  transform: translateY(-105%);
+  transition:
+    transform 220ms ease-out,
+    visibility 0s linear 220ms;
+}
+
+.js .bar.is-shown {
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 220ms ease-out,
+    visibility 0s;
+}
+
+.bar__brand {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1;
+  color: var(--spark);
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.05em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 0.08em 0 var(--ember-deep);
+  transform: rotate(-3deg);
+}
+
+.bar__nav {
+  display: flex;
+  gap: 1.6rem;
+  margin-left: auto;
+}
+
+.bar__nav a {
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--cream);
+  text-decoration: none;
+  border-radius: 0.2rem;
+}
+
+.bar__nav a:hover {
+  color: var(--spark);
+  text-decoration: underline;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.3em;
+}
+
+@media (max-width: 52rem) {
+  .bar__nav {
+    display: none;
+  }
+
+  .bar .button {
+    margin-left: auto;
+  }
+}
+
+/* On the narrowest phones (and at 400 % zoom) only the call to action fits. */
+@media (max-width: 25rem) {
+  .bar__brand {
+    display: none;
+  }
+}
+
+/* On paper: no fixed bar printed over every page, no effect layers. */
+@media print {
+  .bar,
+  .hero__fx,
+  .hero__flash {
+    display: none !important;
+  }
+}

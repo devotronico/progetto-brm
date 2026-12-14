@@ -1,0 +1,32 @@
+{
+  "name": "brm-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Miccia Corta — la landing page del gioco",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3041 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 3041 --strictPort",
+    "lint": "eslint",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "screens": "pnpm --filter brm-game shot --url \"dev/render-sandbox.html?paused=1\" --script ../brm-web/scripts/screens.mjs"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "catalog:",
+    "@fontsource/titan-one": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@typescript/native": "catalog:",
+    "eslint": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.x"
+  }
+}

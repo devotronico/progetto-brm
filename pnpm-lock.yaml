@@ -183,6 +183,12 @@ settings:
 
 catalogs:
   default:
+    '@fontsource/fredoka':
+      specifier: ^5.3.1
+      version: 5.3.1
+    '@fontsource/titan-one':
+      specifier: ^5.3.1
+      version: 5.3.1
     '@typescript/native':
       specifier: npm:typescript@^7.0.2
       version: 7.0.2
@@ -192,6 +198,12 @@ catalogs:
     typescript:
       specifier: npm:@typescript/typescript6@^6.0.2
       version: 6.0.2
+    vite:
+      specifier: ^8.4.2
+      version: 8.4.2
+    vitest:
+      specifier: ^5.1.2
+      version: 5.1.2
 
 importers:
 
@@ -225,10 +237,10 @@ importers:
   apps/brm-game:
     dependencies:
       '@fontsource/fredoka':
-        specifier: ^5.3.1
+        specifier: 'catalog:'
         version: 5.3.1
       '@fontsource/titan-one':
-        specifier: ^5.3.1
+        specifier: 'catalog:'
         version: 5.3.1
       three:
         specifier: ^0.187.0
@@ -253,10 +265,38 @@ importers:
         specifier: ^1.66.0
         version: 1.66.0
       vite:
-        specifier: ^8.4.2
+        specifier: 'catalog:'
         version: 8.4.2(jiti@2.7.0)(yaml@2.9.1)
       vitest:
-        specifier: ^5.1.2
+        specifier: 'catalog:'
+        version: 5.1.2(vite@8.4.2(jiti@2.7.0)(yaml@2.9.1))
+
+  apps/brm-web:
+    dependencies:
+      '@fontsource/fredoka':
+        specifier: 'catalog:'
+        version: 5.3.1
+      '@fontsource/titan-one':
+        specifier: 'catalog:'
+        version: 5.3.1
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      eslint:
+        specifier: 'catalog:'
+        version: 10.17.0(jiti@2.7.0)
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.2(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
         version: 5.1.2(vite@8.4.2(jiti@2.7.0)(yaml@2.9.1))
 
   packages/eslint-config:

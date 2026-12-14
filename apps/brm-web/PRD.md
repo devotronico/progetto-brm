@@ -1,0 +1,156 @@
+# PRD — `brm-web`
+
+> **Documentazione di progetto** — [BRD](../../BRD.md) (perché) · [MRD](../../MRD.md) (per chi) · [PRD](../../PRD.md) (cosa) · [SDD](../../SDD.md) (come) · [TSD](../../TSD.md) (con quali specifiche) · [PRD di `brm-game`](../brm-game/PRD.md) e **PRD di `brm-web`** (dettaglio delle app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](../../AGENTS.md).
+
+| Campo                | Valore                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
+| Oggetto              | Design system, sezioni, movimento, contenuti, screenshot e configurazione dell'app `brm-web`   |
+| Ultimo aggiornamento | 2026-12-14                                                                                     |
+| Stato                | Prima stesura, scritta insieme all'app                                                         |
+
+I percorsi sono relativi a `apps/brm-web/`. I requisiti della landing page sono nel [PRD](../../PRD.md); qui non si ripetono.
+
+## 1. Che cos'è
+
+`brm-web` è la landing page di «Miccia Corta»: una sola pagina statica, in italiano, che presenta il gioco, lo fa provare e porta a giocarlo nel browser. Non è un'altra versione del gioco: non usa three.js né Web Audio e non condivide codice con `brm-game`. È scritta in TypeScript senza framework, con Vite; il contenuto sta tutto in `index.html` e gli script aggiungono solo animazioni e interazioni, così la pagina si legge anche senza JavaScript.
+
+Le parti della pagina, dall'alto: apertura con il logo e il palco del gioco, «Come si gioca» con il campo di prova, «Chi gioca?», «Le arene», l'invito finale «Accendi la miccia» e il piè di pagina (§4).
+
+## 2. Come si usa
+
+I comandi si lanciano dalla root del monorepo.
+
+| Comando                         | Cosa fa                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `pnpm dev:brm-web`              | Pagina in sviluppo su `http://localhost:3041`                                |
+| `pnpm build:brm-web`            | Versione statica in `apps/brm-web/dist/`                                     |
+| `pnpm preview:brm-web`          | Build, poi `dist/` servita su `http://localhost:3041`                        |
+| `pnpm --filter brm-web screens` | Rigenera gli screenshot del gioco in `src/assets/screens/` (§6)              |
+| `pnpm --filter brm-web test`    | Test del campo di prova (`tests/board-sim.test.ts`, Vitest in ambiente Node) |
+
+I pulsanti «Gioca nel browser» aprono l'indirizzo in `VITE_GAME_URL` (`.env.example`); senza la variabile puntano al dev server del gioco, `http://localhost:3040/`. Per la pubblicazione l'indirizzo vero va messo in `.env.production` prima della build (§9).
+
+## 3. Design system
+
+La pagina è la stessa festa di paese del gioco: notte blu, fogli color carta con bordo d'inchiostro, pulsanti con ombra a gradino, brace e scintilla per ciò che è attivo, ghirlande di gagliardetti. Colori, font, curva elastica e ghirlanda sono quelli di `apps/brm-game/src/app/styles/base.css`, copiati in `src/styles/tokens.css`; scala tipografica, spaziature e larghezze sono della pagina. Valori dei token, classi e animazioni CSS sono nel [TSD](../../TSD.md) §13.4.
+
+### 3.1 Palette
+
+Gli stessi valori e ruoli del gioco ([PRD di `brm-game`](../brm-game/PRD.md) §3.1), compresi i colori dei quattro posti. La pagina aggiunge due trasparenze del crema per il fondo notte: `--cream-dim` (testo secondario, circa 10:1) e `--cream-faint` (bordi e divisori). Sui fogli l'anello di focus diventa `--ember-ink`, perché il brace chiaro non si distinguerebbe dalla carta.
+
+### 3.2 Tipografia
+
+Due famiglie, come nel gioco: Titan One (400) per logo e titoli, Fredoka per il resto (500 testo, 600 pulsanti e nomi, 700 valori e sigle). Il corpo è di 18 px con interlinea 1,55; i gradini salgono di circa un quarto: 14, 16, 18, 21, 24 e 30 px, poi i titoli di sezione (da 36 a 60 px) e il logo (da 64 a 150 px), che scalano con la larghezza della finestra. Le righe di testo restano sotto le 80 battute (`max-width` in `em`).
+
+### 3.3 Principi visivi
+
+- **Un solo elemento memorabile.** L'apertura: il logo del gioco con una miccia lunga che brucia fino a diventare quella corta del logo, e i fuochi della sagra sopra il palco vero del gioco. Tutto il resto è quieto.
+- **Il gioco vero, non illustrazioni.** Il palco dell'apertura e le arene sono screenshot del renderer del gioco (§6); icone dei potenziamenti, ritratti degli automi, casse e mini mappe sono gli SVG del gioco (§5).
+- **Fogli per ciò che si usa.** Il campo di prova e le regole stanno su un foglio color carta; il resto della pagina sta sulla notte.
+- **Il colore del posto identifica l'automa**, come nel gioco: posti della sala d'attesa, automi del campo di prova, nastro del vincitore, fuochi d'artificio.
+- **Niente decorazioni senza funzione.** I numeri compaiono solo dove c'è una sequenza (le quattro regole); i tasti sono disegnati come tasti; i bordi tratteggiati segnano ciò che manca o cambia (il posto libero, il riquadro «Finale»).
+
+### 3.4 Movimento
+
+| Momento               | Cosa succede                                                                                                                                                                                                                                                              | Dove                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Apertura della pagina | Dopo 0,45 s una scintilla percorre la miccia lunga del logo, perdendo faville, in 1,1–2,1 s secondo la larghezza della finestra; arrivata al logo parte una salva di 5 razzi (3 sotto i 640 px) nei colori dei posti, con un lampo caldo sul palco e un sobbalzo del logo | `src/hero/hero.ts`, `src/fx/particles.ts`     |
+| Campo di prova        | Risponde a ogni gesto: miccia che si accorcia e trema negli ultimi 0,8 s, scoppio lungo righe e colonne, casse in fiamme, schegge, scossone, potenziamenti che spuntano, automi KO, nastro del vincitore, rifiuto di una mossa non valida                                 | `src/board/view.ts`, `src/styles/play.css`    |
+| Regole                | La regola appena messa in scena dal campo si illumina per 1,6 s                                                                                                                                                                                                           | `src/main.ts`, `src/styles/play.css`          |
+| Arene                 | Lo screenshot dell'arena scelta entra in dissolvenza                                                                                                                                                                                                                      | `src/arenas/tabs.ts`, `src/styles/arenas.css` |
+| Tastiera              | Puntando uno schema, gli altri tre si attenuano                                                                                                                                                                                                                           | `src/players/keyboard.ts`                     |
+| Barra in alto         | Scende quando il pulsante dell'apertura esce dallo schermo                                                                                                                                                                                                                | `src/ui/bar.ts`, `src/styles/hero.css`        |
+
+L'apertura parte solo se la pagina si apre con l'apertura in vista; non si ripete. Con la preferenza per meno movimento la miccia resta corta, non ci sono fuochi, faville né scossoni, le animazioni CSS saltano alla fine e le transizioni sono istantanee; le fiamme del campo restano visibili, ferme, per tutto il tempo in cui bruciano.
+
+## 4. Sezioni e layout
+
+Il contenuto è largo al massimo 72rem (1152 px) con margini laterali che crescono con la finestra. Le sezioni sono separate da spazio, non da linee.
+
+| Sezione           | Disposizione                                                                                                                                                                                                                                                                                          | Stili e script                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Barra             | Fissa in alto, compare dopo l'apertura: nome del gioco (da 25rem in su), collegamenti alle sezioni (da 52rem in su) e pulsante «Gioca nel browser»                                                                                                                                                    | `hero.css`, `src/ui/bar.ts`                                    |
+| Apertura          | Ghirlanda, logo grande ruotato con la miccia, motto, testo, pulsante «Gioca nel browser» e collegamento «Come si gioca»; su schermi touch una nota spiega che il gioco vuole tastiera o controller. Sotto, il palco del gioco che sfuma nella notte (quadrato sotto i 40rem)                          | `hero.css`, `src/hero/hero.ts`                                 |
+| Come si gioca     | Titolo e introduzione; un foglio con il campo di prova a sinistra e le regole con il riquadro «Finale» a destra (uno sopra l'altro sotto i 62rem); sotto, la legenda dei sei potenziamenti                                                                                                            | `play.css`, `src/board/`                                       |
+| Chi gioca?        | Quattro posti d'esempio della sala d'attesa (due giocatori, un automa del computer, un posto libero); la tastiera disegnata (da 48rem in su; sotto restano gli schemi scritti) con i quattro schemi di tasti e la nota sui tasti premuti insieme; tre blocchi su controller, automi del paese e pausa | `players.css`, `src/players/keyboard.ts`, `src/ui/decorate.ts` |
+| Le arene          | Schede con mini mappa e nome a sinistra (striscia scorrevole sotto i 62rem), a destra lo screenshot dell'arena con nome, dimensioni e una frase. Un collegamento a apre la sua scheda. Senza JavaScript, e sulla carta, le sei arene sono una sotto l'altra                                           | `arenas.css`, `src/arenas/`                                    |
+| Accendi la miccia | Ghirlanda, titolo, pulsante «Gioca nel browser» e tre righe sui requisiti: browser con WebGL 2, niente dati inviati, niente gioco su telefoni e tablet                                                                                                                                                | `closing.css`                                                  |
+| Piè di pagina     | La frase sull'originalità del gioco                                                                                                                                                                                                                                                                   | `closing.css`                                                  |
+
+**Campo di prova.** Un'arena 11 × 11 con muri sul bordo e pilastri a scacchiera, quattro automi del computer fermi negli angoli e un mortaretto spento al centro, tra due casse, da accendere per primo. Si piazza un mortaretto con un clic o un tocco su una casella libera, o da tastiera spostandosi con le frecce e premendo Invio o Spazio; al massimo tre accesi insieme, mentre nel gioco si comincia con uno solo (lo dice il messaggio di rifiuto). Per il resto valgono le regole del gioco a inizio round: miccia di 2,4 s, scoppio a due caselle, reazioni a catena, casse che bruciano e lasciano potenziamenti, automi colpiti fuori. Casse e potenziamenti nascosti nascono come nel gioco: stessa pianta, stessa densità e stesso seme danno le stesse casse. Quando resta in piedi al massimo un automa il round finisce con «Round a …!» o «Pareggio!» e dopo 3,2 s il campo ricomincia con casse diverse; «Ricomincia», che compare dopo la prima mossa, lo rimette subito a posto, anche lui con le casse in altre posizioni. Sotto il campo una riga di stato racconta cosa è successo e viene letta dai lettori di schermo; sui telefoni «Ricomincia» va sotto la riga, che tiene spazio per qualche riga di testo. Sotto i 22,5rem i margini si stringono, così ogni casella resta larga almeno 24 px.
+
+## 5. Contenuti copiati dal gioco
+
+La pagina disegna e simula pezzi del gioco senza importarne il codice: le due app non condividono moduli. Questi dati sono copie e vanno aggiornati a mano quando il gioco li cambia. Un solo test lo verifica, e solo in parte: per Orto Stretto e un seme, casse e potenziamenti del campo devono essere quelli del gioco (`tests/board-sim.test.ts`).
+
+| Dato                                                                       | Fonte in `apps/brm-game/src`                      | Copia in `apps/brm-web`                                   |
+| -------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| Durate delle regole (miccia, fiamme, catena, gittata, fine round)          | `config.ts` (`SIM`)                               | `src/content/game.ts` (`RULES`)                           |
+| Quota di casse con un potenziamento e pesi dei tipi                        | `config.ts` (`LOOT`)                              | `src/content/game.ts` (`LOOT`)                            |
+| Nomi, effetti e colori dei potenziamenti                                   | `app/strings.ts` (`T.pickups`), `app/ui/icons.ts` | `src/content/game.ts`, `index.html`                       |
+| Colori dei posti                                                           | `contracts.ts` (`SLOT_LOOKS`)                     | `src/content/game.ts` (`SEATS`)                           |
+| Id, tema, dimensioni e piante delle arene                                  | `sim/arenas.ts` (`ARENAS`)                        | `src/content/game.ts` (`ARENAS`)                          |
+| Icone dei potenziamenti, ritratti degli automi                             | `app/ui/icons.ts`                                 | `src/ui/art.ts`                                           |
+| Mini mappe e loro colori per tema                                          | `app/ui/miniMap.ts`                               | `src/arenas/miniMap.ts`                                   |
+| Logo con miccia e scintilla, ghirlanda, token di colore e font             | `app/ui/widgets.ts`, `app/styles/base.css`        | `index.html`, `src/styles/tokens.css`, `src/hero/hero.ts` |
+| Regole del campo di prova (scoppio, casse, catena, KO, fine round)         | `sim/game.ts`                                     | `src/board/sim.ts`                                        |
+| Testi: regole, «Finale», comandi, etichette dei dispositivi, sala d'attesa | `app/strings.ts`, `input/labels.ts`, `README.md`  | `index.html`, `src/board/view.ts`                         |
+
+I nomi e le frasi delle arene sono scritti in `index.html`. Le immagini in `src/assets/screens/` sono anch'esse una copia: vanno rigenerate quando cambia la grafica del gioco (§6).
+
+## 6. Screenshot del gioco
+
+Otto immagini WebP in `src/assets/screens/`, disegnate dal renderer vero del gioco (`apps/brm-game/dev/render-sandbox.html`) durante un round giocato a caso da un seme fisso, una frazione di secondo dopo uno scoppio, a qualità alta, senza scossone e senza HUD, a dimensione doppia e poi ridotte.
+
+| File                   | Dimensioni  | Dove                                  |
+| ---------------------- | ----------- | ------------------------------------- |
+| `stage-wide.webp`      | 2400 × 1000 | Palco dell'apertura, da 40rem in su   |
+| `stage-square.webp`    | 1200 × 1200 | Palco dell'apertura sotto i 40rem     |
+| `arena-<id>.webp` (×6) | 1600 × 900  | Una per arena, con la camera di gioco |
+
+Lo script è `scripts/screens.mjs`; usa lo strumento di screenshot di `brm-game` (`apps/brm-game/scripts/shot.mjs`), che avvia da solo un server Vite su una porta libera e il Chrome (o Edge) installato. Con `pnpm --filter brm-web screens` si rigenerano tutte, in circa 40 secondi; per rifarne solo alcune si aggiunge `&only=` con i nomi all'indirizzo, come spiega l'intestazione dello script. Una copia PNG di ogni immagine finisce in `apps/brm-game/.shots/landing/`, esclusa da git. Stessi semi, stesse immagini; i testi alternativi in `index.html` descrivono la scena e vanno riletti se cambiano semi o momenti.
+
+## 7. Testi e lingua
+
+- **Lingua.** Tutto in italiano (`lang="it"`). Le parole straniere sono quelle del gioco: «Round», «KO», «CPU», «Controller», le sigle «G1»–«G4», i nomi dei tasti.
+- **Dove stanno.** I testi della pagina sono in `index.html`; i messaggi del campo di prova in `src/board/view.ts`; le etichette dei tasti disegnati in `src/players/keyboard.ts`.
+- **Lessico.** Quello del gioco: mortaretto, miccia, scoppio, casse, potenziamenti, automi del paese, sala d'attesa, round e partita. Nomi di arene, potenziamenti, posti e dispositivi sono scritti come nel gioco (§5).
+- **Tono.** Frasi brevi, seconda persona singolare, verbi semplici; i pulsanti dicono cosa succede («Gioca nel browser», «Ricomincia»). I limiti si dicono chiari: serve un computer con tastiera o controller, su telefoni e tablet non si gioca.
+
+## 8. Accessibilità
+
+- **Struttura.** Collegamento «Vai al contenuto», intestazione con il titolo del gioco come `h1` (il logo disegnato è nascosto ai lettori di schermo), `main` con una sezione per titolo, gerarchia dei titoli senza salti.
+- **Campo di prova.** È una griglia (`role="grid"`) con una sola casella raggiungibile con Tab e le frecce per muoversi; ogni casella ha un nome («cassa», «mortaretto acceso», «automa Rosso, fuori»…) e i disegni al suo interno sono nascosti ai lettori di schermo. La riga di stato sotto il campo è una regione `status`. Le animazioni del campo non portano informazioni che il testo non dica.
+- **Arene.** Schede ARIA con attivazione automatica: frecce, Home e Fine per scegliere l'arena; l'orientamento dichiarato segue la disposizione (verticale da 62rem in su).
+- **Focus.** Anello sempre visibile: scintilla sulla notte, brace scuro sui fogli; sui pulsanti pulsa. Sul campo l'anello del focus vince su quello del puntatore.
+- **Colori forzati.** Con il contrasto elevato di Windows il campo tiene i suoi colori, così muri, fiamme e focus restano visibili; la scheda dell'arena scelta prende il colore di evidenziazione del sistema.
+- **Testi.** I simboli dei tasti PlayStation si leggono «croce» e «quadrato»; quando si punta uno schema di tasti, gli altri schemi scritti si attenuano senza scendere sotto il contrasto 4,5:1.
+- **Movimento.** Rispetta `prefers-reduced-motion` (§3.4).
+- **Senza JavaScript.** Il testo è tutto leggibile; i posti della sala d'attesa tengono i loro colori, il campo di prova dice che serve JavaScript e le arene sono elencate una sotto l'altra.
+- **Stampa.** Niente barra, effetti, schede e riga di stato: si stampano i testi, il campo com'è e tutte le arene.
+
+## 9. Note di configurazione dell'app
+
+I valori completi sono nel [TSD](../../TSD.md) §13.7 (Vite e Vitest) e §8.2 (`tsconfig.json`).
+
+- **Vite.** `base: './'`, così la build funziona anche da una sottocartella; target `es2022`. Un piccolo plugin in `vite.config.ts` sostituisce `%GAME_URL%` in `index.html` con `VITE_GAME_URL` (default `http://localhost:3040/`).
+- **Porta.** `dev` e `preview` usano la porta 3041 con `--strictPort`: se è occupata il comando fallisce invece di cambiare porta (`package.json`). La 3040 resta al gioco.
+- **TypeScript.** `tsconfig.json` estende `@repo/typescript-config/vite.json` e include `src`, `tests` e `vite.config.ts`.
+- **ESLint.** Usa il preset `@repo/eslint-config/vite`; ignora `dist/`, `.shots/` e `coverage/`.
+- **Vitest.** Test in `tests/**/*.test.ts`, ambiente `node`: si prova solo la simulazione del campo, che non tocca il DOM.
+- **Font.** `@fontsource/fredoka` (500, 600, 700) e `@fontsource/titan-one` (400), dichiarati nel catalog di pnpm insieme al gioco e importati in `src/main.ts`.
+
+## 10. Decisioni
+
+Le decisioni prese il 2026-12-14 sull'app (TypeScript senza framework, porta, contenuti copiati, screenshot veri, campo di prova simulato) sono nel [SDD](../../SDD.md) §7.1; quelle di prodotto nel [PRD](../../PRD.md) §13.
+
+## 11. Limiti noti
+
+| Limite               | Effetto                                                                                                             | Cosa fare                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Contenuti copiati    | Se il gioco cambia regole, potenziamenti, colori, arene o testi, la pagina resta indietro finché non la si aggiorna | Controllare l'elenco del §5 a ogni modifica di quei file del gioco |
+| Screenshot           | Le immagini non seguono da sole la grafica del gioco                                                                | Rigenerarle (§6) quando cambiano scena, temi o automi              |
+| Indirizzo del gioco  | Senza `VITE_GAME_URL` al momento della build i pulsanti puntano a `http://localhost:3040/`                          | Impostarlo in `.env.production` prima di pubblicare                |
+| Anteprima nei social | Mancano `og:image` e `og:url`: non c'è ancora un dominio                                                            | Aggiungerli quando la pagina avrà un indirizzo pubblico            |
+| Schermi touch        | Il campo di prova funziona col dito, il gioco no ([PRD](../../PRD.md) §7)                                           | —                                                                  |

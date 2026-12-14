@@ -52,6 +52,16 @@
         "commands": [
           "pnpm run dev:brm-game"
         ]
+      },
+      {
+        "name": "Brm-web run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiCyan",
+        "message": "http://localhost:3041",
+        "commands": [
+          "pnpm run dev:brm-web"
+        ]
       }
     ],
     "root": [
@@ -302,6 +312,83 @@
         "color": "terminal.ansiYellow",
         "commands": [
           "cd apps/brm-game && pnpm outdated"
+        ]
+      }
+    ],
+    "BRM-WEB": [
+      {
+        "name": "Brm-web run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiCyan",
+        "message": "http://localhost:3041",
+        "commands": [
+          "pnpm run dev:brm-web"
+        ]
+      },
+      {
+        "name": "Brm-web build",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiCyan",
+        "commands": [
+          "pnpm run build:brm-web"
+        ]
+      },
+      {
+        "name": "Brm-web preview",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiCyan",
+        "message": "esegue la build e serve dist/ su http://localhost:3041",
+        "commands": [
+          "pnpm run preview:brm-web"
+        ]
+      },
+      {
+        "name": "Brm-web test",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiCyan",
+        "commands": [
+          "pnpm --filter brm-web test"
+        ]
+      },
+      {
+        "name": "Brm-web check-types",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiCyan",
+        "commands": [
+          "pnpm --filter brm-web check-types"
+        ]
+      },
+      {
+        "name": "Brm-web lint",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiCyan",
+        "commands": [
+          "pnpm --filter brm-web lint"
+        ]
+      },
+      {
+        "name": "Brm-web screens",
+        "autoExecuteCommands": false,
+        "icon": "device-camera",
+        "color": "terminal.ansiCyan",
+        "message": "rigenera gli screenshot del gioco in apps/brm-web/src/assets/screens con il renderer di brm-game",
+        "commands": [
+          "pnpm --filter brm-web screens"
+        ]
+      },
+      {
+        "name": "Brm-web go path",
+        "autoExecuteCommands": false,
+        "icon": "arrow-right",
+        "color": "terminal.ansiCyan",
+        "commands": [
+          "cd apps/brm-web"
         ]
       }
     ]

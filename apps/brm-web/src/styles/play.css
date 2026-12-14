@@ -1,0 +1,617 @@
+/* ───────────────────────────── come si gioca ───────────────────────────── */
+
+.play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.75rem, 3vw, 3rem);
+  margin-top: clamp(2rem, 4vw, 3rem);
+  padding: clamp(1.1rem, 0.6rem + 2.2vw, 2.5rem);
+}
+
+@media (min-width: 62rem) {
+  .play {
+    grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.play__field {
+  min-width: 0;
+}
+
+/* ───────────── the practice field ───────────── */
+
+.field__nojs {
+  padding: 1rem 1.2rem;
+  color: var(--ink-soft);
+  border: 0.16rem dashed var(--paper-edge);
+  border-radius: 1rem;
+}
+
+.field__frame {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #3b2f4d;
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.1rem;
+  box-shadow: 0 0.35rem 0 var(--ink);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.field__grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+}
+
+.field__row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+}
+
+/* Floor: warm cobbles in three tones, as in the piazza of the game. */
+.cell {
+  --floor: #ecd9b0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 28% 30%, rgba(255, 255, 255, 0.32) 0 16%, transparent 17%),
+    radial-gradient(circle at 72% 68%, rgba(42, 31, 61, 0.07) 0 18%, transparent 19%), var(--floor);
+  box-shadow: inset 0 0 0 0.5px rgba(42, 31, 61, 0.14);
+}
+
+.cell[data-tone='1'] {
+  --floor: #e5d0a3;
+}
+
+.cell[data-tone='2'] {
+  --floor: #f0dfbb;
+}
+
+.cell > * {
+  grid-area: 1 / 1;
+}
+
+.cell svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* A free cell under the pointer: here a charge would go. The focus ring wins over it. */
+@media (hover: hover) {
+  .cell:empty:not(.cell--wall):not(:focus-visible):hover {
+    box-shadow:
+      inset 0 0 0 0.5px rgba(42, 31, 61, 0.14),
+      inset 0 0 0 0.2rem rgba(255, 122, 47, 0.75);
+  }
+}
+
+/* The ring is drawn with shadows; the transparent outline is there for forced colours. */
+.cell:focus-visible {
+  z-index: 1;
+  outline: 0.2rem solid transparent;
+  outline-offset: -0.2rem;
+  box-shadow:
+    inset 0 0 0 0.16rem var(--ink),
+    inset 0 0 0 0.36rem var(--spark);
+}
+
+/* Slate walls and pillars: a light top and a dark front, for a hint of height. */
+.cell--wall {
+  cursor: default;
+  background: linear-gradient(180deg, #67578a 0 68%, #3a2e4f 68% 100%);
+  box-shadow:
+    inset 0 0.12rem 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 0.5px rgba(20, 14, 31, 0.6);
+}
+
+.cell--wall[data-edge] {
+  background: linear-gradient(180deg, #57487a 0 68%, #33284a 68% 100%);
+}
+
+.cell--crate {
+  cursor: default;
+}
+
+.cell__crate {
+  width: 94%;
+  height: 94%;
+}
+
+.cell.is-burning .cell__crate {
+  filter: brightness(0.78) saturate(1.35);
+}
+
+.cell.is-burning::after {
+  content: '';
+  position: absolute;
+  inset: 2% 12% 16%;
+  background: radial-gradient(58% 72% at 50% 100%, #fff 0 12%, var(--spark) 30%, var(--ember) 54%, transparent 74%);
+  mix-blend-mode: screen;
+  transform-origin: 50% 100%;
+  animation: flicker 150ms steps(2, jump-none) infinite alternate;
+}
+
+.cell__pickup {
+  width: 82%;
+  height: 82%;
+}
+
+.cell__charge {
+  position: relative;
+  width: 98%;
+  height: 98%;
+}
+
+.charge__body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: throb 0.5s ease-in-out infinite;
+}
+
+.cell__charge.is-hurry .charge__body {
+  animation-duration: 0.18s;
+}
+
+.charge__flare {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sizzle 0.3s steps(2, jump-none) infinite;
+}
+
+/* The charge in the middle at the start: unlit, and asking to be tapped. */
+.cell__charge.is-waiting .charge__spark {
+  display: none;
+}
+
+.cell__charge.is-waiting .charge__body {
+  animation: none;
+}
+
+.cell__charge.is-waiting::after {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border: 0.18rem solid var(--ember-ink);
+  border-radius: 50%;
+  animation: beckon 1.5s ease-out infinite;
+}
+
+.cell__automaton {
+  width: 90%;
+  height: 90%;
+}
+
+.cell__automaton.is-out svg {
+  opacity: 0.85;
+  filter: grayscale(1) brightness(0.9);
+  transform: rotate(-16deg) translateY(10%);
+  animation: knocked 0.45s var(--ease-pop) both;
+}
+
+.cell__automaton.is-winner svg {
+  animation: hop 0.55s var(--ease-pop) 3;
+}
+
+.cell__ko {
+  z-index: 1;
+  place-self: start end;
+  margin: 3% 2% 0 0;
+  padding: 0.12em 0.32em 0.16em;
+  font-size: max(0.6rem, 2.5cqi);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cream);
+  background: var(--ink);
+  border-radius: 0.4em;
+}
+
+.is-new {
+  animation: pop 0.38s var(--ease-pop) both;
+}
+
+.cell.is-refused {
+  animation: refuse 0.42s ease-out;
+}
+
+/* ───────────── flames, sparks and the result ───────────── */
+
+.field__blasts,
+.field__fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.blast__arm,
+.blast__core {
+  position: absolute;
+}
+
+.blast__arm::before,
+.blast__core::before {
+  content: '';
+  position: absolute;
+  border-radius: 999px;
+}
+
+.blast__arm--across::before {
+  inset: 13% 3%;
+  background: linear-gradient(180deg, var(--ember), var(--spark) 30%, #fff 50%, var(--spark) 70%, var(--ember));
+  box-shadow: 0 0 1.1em rgba(255, 122, 47, 0.8);
+  transform-origin: var(--origin) 50%;
+  animation: blast-across var(--ms) ease-out both;
+}
+
+.blast__arm--along::before {
+  inset: 3% 13%;
+  background: linear-gradient(90deg, var(--ember), var(--spark) 30%, #fff 50%, var(--spark) 70%, var(--ember));
+  box-shadow: 0 0 1.1em rgba(255, 122, 47, 0.8);
+  transform-origin: 50% var(--origin);
+  animation: blast-along var(--ms) ease-out both;
+}
+
+.blast__core::before {
+  inset: -14%;
+  background: radial-gradient(circle, #fff 0 24%, var(--spark) 44%, var(--ember) 62%, transparent 71%);
+  animation: blast-core var(--ms) ease-out both;
+}
+
+.field__ribbon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: 86%;
+  padding: 0.7em 1.3em 0.8em;
+  text-align: center;
+  color: var(--ink-deep);
+  background: var(--seat, var(--paper));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.1rem;
+  box-shadow:
+    0 0.35rem 0 var(--ink),
+    0 1rem 2rem rgba(5, 8, 25, 0.45);
+  transform: translate(-50%, -50%) rotate(-3deg);
+  animation: ribbon-in 0.5s var(--ease-pop) both;
+}
+
+.field__ribbon-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 7cqi, 2.3rem);
+  line-height: 1.05;
+}
+
+.field__ribbon-detail {
+  margin-top: 0.3rem;
+  font-size: clamp(0.9rem, 3.4cqi, 1.1rem);
+  font-weight: 600;
+}
+
+/* ───────────── under the field ───────────── */
+
+/* On narrow sheets «Ricomincia» drops under a full-width status line. */
+.field__under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.1rem;
+}
+
+.field__status {
+  flex: 1 1 16rem;
+  min-height: 3.1em;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.field__help {
+  margin-top: 0.6rem;
+  font-size: var(--text-s);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+html:not(.js) .field__under,
+html:not(.js) .field__help {
+  display: none;
+}
+
+/* ───────────── rules ───────────── */
+
+.rules {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rule;
+}
+
+.rules li {
+  position: relative;
+  padding: 0.65rem 0.9rem 0.7rem 3.4rem;
+  line-height: 1.45;
+  counter-increment: rule;
+  border: 0.13rem solid transparent;
+  border-radius: 1rem;
+  transition:
+    background-color 250ms ease-out,
+    border-color 250ms ease-out;
+}
+
+.rules li::before {
+  content: counter(rule);
+  position: absolute;
+  top: 0.55rem;
+  left: 0.7rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--cream);
+  background: var(--ink);
+  border-radius: 50%;
+  transition:
+    transform 300ms var(--ease-pop),
+    background-color 250ms ease-out,
+    color 250ms ease-out;
+}
+
+/* The rule the field has just acted out. */
+.rules li.is-lit {
+  background: rgba(255, 210, 63, 0.34);
+  border-color: var(--ink);
+}
+
+.rules li.is-lit::before {
+  color: var(--ink);
+  background: var(--spark);
+  box-shadow: 0 0 0 0.13rem var(--ink);
+  transform: scale(1.14) rotate(-8deg);
+}
+
+/* The arena's outer ring flashes and crumbles: a dashed edge says so. */
+.finale {
+  margin-top: 1.3rem;
+  padding: 1rem 1.2rem 1.1rem;
+  /* Light enough to keep the ember title at 4.5:1 or more. */
+  background: rgba(255, 122, 47, 0.06);
+  border: 0.16rem dashed var(--ember-ink);
+  border-radius: 1.1rem;
+}
+
+.finale__title {
+  margin-bottom: 0.3rem;
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: 400;
+  color: var(--ember-ink);
+}
+
+/* ───────────── pickups ───────────── */
+
+.pickups {
+  margin-top: clamp(3.5rem, 7vw, 5rem);
+}
+
+.pickups__intro {
+  max-width: 38em;
+  margin-top: 0.7rem;
+  color: var(--cream-dim);
+}
+
+.pickups__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1.5rem 2.5rem;
+  margin: 1.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickup {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: center;
+}
+
+.pickup__icon {
+  grid-row: span 2;
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+.pickup__name,
+.pickup__effect {
+  grid-column: 2;
+}
+
+.pickup__name {
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--cream);
+}
+
+.pickup__effect {
+  font-size: var(--text-s);
+  line-height: 1.45;
+  color: var(--cream-dim);
+}
+
+/* ───────────── motion ───────────── */
+
+@keyframes flicker {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(0.9, 1.14) translateY(-4%);
+  }
+}
+
+@keyframes throb {
+  50% {
+    transform: scale(1.06, 0.95);
+  }
+}
+
+@keyframes beckon {
+  from {
+    opacity: 0.95;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes knocked {
+  from {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@keyframes hop {
+  40% {
+    transform: translateY(-16%) rotate(-4deg);
+  }
+}
+
+@keyframes refuse {
+  20%,
+  60% {
+    box-shadow: inset 0 0 0 0.24rem var(--danger);
+    transform: translateX(-4%);
+  }
+  40%,
+  80% {
+    box-shadow: inset 0 0 0 0.24rem var(--danger);
+    transform: translateX(4%);
+  }
+}
+
+@keyframes blast-across {
+  0% {
+    transform: scaleX(0.12);
+  }
+  18% {
+    transform: scaleX(1);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1, 0.35);
+  }
+}
+
+@keyframes blast-along {
+  0% {
+    transform: scaleY(0.12);
+  }
+  18% {
+    transform: scaleY(1);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.35, 1);
+  }
+}
+
+@keyframes blast-core {
+  0% {
+    transform: scale(0.4);
+  }
+  25% {
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes ribbon-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-3deg) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Flames still show for as long as they burn, without growing or shrinking. */
+  .blast__arm::before,
+  .blast__core::before,
+  .cell__charge.is-waiting::after {
+    animation: none !important;
+  }
+
+  .cell.is-refused {
+    animation: none !important;
+    box-shadow: inset 0 0 0 0.24rem var(--danger);
+  }
+}
+
+/* The field is a picture: in forced colours it keeps its own palette, or walls, flames
+   and the focus ring (gradients and shadows) would all disappear. */
+@media (forced-colors: active) {
+  .field__frame {
+    forced-color-adjust: none;
+  }
+}
+
+/* On the narrowest phones the margins give way (the page gutter too, in tokens.css), so a
+   cell stays at least 24 px wide. */
+@media (max-width: 22.5rem) {
+  .play {
+    padding: 0.5rem;
+  }
+}
+
+/* On phones the status line keeps room for a few lines, so the text below it jumps less
+   as the messages change. */
+@media (max-width: 40rem) {
+  .field__status {
+    min-height: 5.8em;
+  }
+}
+
+/* On paper the field stays as a picture, without its live line and button. */
+@media print {
+  .field__under {
+    display: none !important;
+  }
+}

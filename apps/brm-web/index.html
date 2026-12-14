@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Miccia Corta: gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo</title>
+    <meta
+      name="description"
+      content="Alla sagra dei botti, automi di latta si sfidano a colpi di mortaretti. Gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo, nel browser."
+    />
+    <meta name="theme-color" content="#141b3a" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:site_name" content="Miccia Corta" />
+    <meta property="og:title" content="Miccia Corta" />
+    <meta
+      property="og:description"
+      content="Alla sagra dei botti, automi di latta si sfidano a colpi di mortaretti. Gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo, nel browser."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141b3a'/%3E%3Cg transform='rotate(32 30 38)'%3E%3Crect x='19' y='22' width='22' height='32' rx='5' fill='%23ff5a3c' stroke='%232a1f3d' stroke-width='3'/%3E%3Crect x='19' y='30' width='22' height='5' fill='%23fff4dc'/%3E%3Crect x='19' y='41' width='22' height='5' fill='%23fff4dc'/%3E%3Cpath d='M30 22v-6c0-4 3-6 7-5' fill='none' stroke='%23fff4dc' stroke-width='3.5' stroke-linecap='round'/%3E%3C/g%3E%3Cpath d='M49 5l2.6 6.4 6.4 2.6-6.4 2.6L49 23l-2.6-6.4L40 14l6.4-2.6z' fill='%23ffd23f'/%3E%3C/svg%3E"
+    />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#contenuto">Vai al contenuto</a>
+
+    <!-- Slim bar with the call to action: it shows up once the hero's one has scrolled away (src/ui/bar.ts). -->
+    <div class="bar" data-bar>
+      <a class="bar__brand" href="#inizio">Miccia Corta</a>
+      <nav class="bar__nav" aria-label="Sezioni">
+        <a href="#come-si-gioca">Come si gioca</a>
+        <a href="#chi-gioca">Chi gioca?</a>
+        <a href="#arene">Le arene</a>
+      </nav>
+      <a class="button button--primary button--small" href="%GAME_URL%">Gioca nel browser</a>
+    </div>
+
+    <header class="hero" id="inizio" data-hero>
+      <div class="garland hero__garland" aria-hidden="true"></div>
+      <canvas class="hero__fx" aria-hidden="true" data-hero-fx></canvas>
+
+      <div class="hero__body">
+        <h1 class="logo" data-logo>
+          <span class="visually-hidden">Miccia Corta</span>
+          <span class="logo__word logo__word--top" aria-hidden="true">MICCIA</span>
+          <span class="logo__word logo__word--bottom" aria-hidden="true"
+            >CORTA<svg class="logo__fuse" viewBox="0 0 120 80" data-fuse>
+              <g data-rope>
+                <path class="logo__rope-edge" d="M6 66C30 72 40 34 60 40s24 18 44-12" />
+                <path class="logo__rope" d="M6 66C30 72 40 34 60 40s24 18 44-12" />
+              </g>
+              <g transform="translate(104 27)" data-spark>
+                <circle r="15" class="logo__glow" />
+                <g class="logo__spark">
+                  <path d="M0-17l4 10 10-4-4 10 10 4-10 4 4 10-10-4-4 10-4-10-10 4 4-10-10-4 10-4-4-10 10 4z" />
+                  <circle r="4.5" class="logo__core" />
+                </g>
+              </g></svg
+          ></span>
+        </h1>
+        <p class="hero__motto">La sagra dei botti: l'ultimo automa in piedi vince!</p>
+        <p class="hero__text">
+          Gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo, con tastiera o controller. Si gioca nel browser:
+          niente da installare, nessun account.
+        </p>
+        <div class="hero__actions">
+          <a class="button button--primary" href="%GAME_URL%" data-hero-cta>Gioca nel browser</a>
+          <a class="link" href="#come-si-gioca">Come si gioca</a>
+        </div>
+        <p class="hero__touch">
+          Il gioco si comanda con tastiera o controller: aprilo da un computer. Il campo di prova qui sotto, invece,
+          funziona anche col dito.
+        </p>
+      </div>
+
+      <div class="hero__scene">
+        <picture class="hero__stage">
+          <source
+            media="(max-width: 40rem)"
+            srcset="./src/assets/screens/stage-square.webp"
+            width="1200"
+            height="1200"
+          />
+          <img
+            src="./src/assets/screens/stage-wide.webp"
+            width="2400"
+            height="1000"
+            alt="Un round a Piazza Grande, di sera: una fiammata corre lungo la prima fila e fa saltare le casse di fuochi d'artificio, mentre i quattro automi di latta si tengono alla larga, tra pali con fili di lampadine e gagliardetti."
+            fetchpriority="high"
+          />
+        </picture>
+        <div class="hero__flash" aria-hidden="true" data-hero-flash></div>
+      </div>
+    </header>
+
+    <main id="contenuto" tabindex="-1">
+      <section class="section" id="come-si-gioca" aria-labelledby="come-si-gioca-titolo">
+        <div class="wrap">
+          <h2 class="title" id="come-si-gioca-titolo">Come si gioca</h2>
+          <p class="lead">
+            Alla sagra dei botti gli automi di latta si sfidano in un'arena piena di casse da far saltare. Il campo qui
+            sotto segue le regole del gioco: provalo.
+          </p>
+
+          <div class="sheet play">
+            <div class="play__field">
+              <h3 class="subheading" id="campo-titolo">Campo di prova</h3>
+              <div class="field" data-field>
+                <p class="field__nojs">Per provare il campo serve JavaScript attivo nel browser.</p>
+              </div>
+              <div class="field__under">
+                <p class="field__status" role="status" data-field-status>
+                  Accendi la miccia: scegli il mortaretto al centro del campo.
+                </p>
+                <button class="button button--small field__restart" type="button" data-field-restart hidden>
+                  Ricomincia
+                </button>
+              </div>
+              <p class="field__help" id="campo-aiuto">
+                Clic o tocco su una casella libera per piazzare un mortaretto; da tastiera, frecce per spostarti e Invio
+                per piazzarlo. Come a inizio round, la miccia brucia in 2,4 secondi e lo scoppio arriva a due caselle in
+                ogni direzione.
+              </p>
+            </div>
+
+            <div class="play__rules">
+              <h3 class="subheading">Le regole</h3>
+              <ol class="rules" data-rules>
+                <li data-rule="place">
+                  Piazza un mortaretto e mettiti al riparo: lo scoppio corre lungo righe e colonne.
+                </li>
+                <li data-rule="crates">Fai saltare le casse: molte nascondono un potenziamento.</li>
+                <li data-rule="out">
+                  Chi viene preso da uno scoppio è fuori: l'ultimo automa in piedi vince il round.
+                </li>
+                <li data-rule="match">Conquista la partita vincendo per primo i round stabiliti.</li>
+              </ol>
+              <div class="finale">
+                <h4 class="finale__title">Finale</h4>
+                <p>
+                  Allo scadere del tempo l'anello esterno dell'arena lampeggia e poi crolla, un giro alla volta: corri
+                  verso il centro!
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="pickups">
+            <h3 class="heading-3">I potenziamenti</h3>
+            <p class="pickups__intro">
+              Escono dalle casse che fai saltare: passaci sopra per raccoglierli, prima che uno scoppio li distrugga.
+            </p>
+            <ul class="pickups__list">
+              <li class="pickup" data-pickup="bomb">
+                <span class="pickup__name">Mortaretto in più</span>
+                <span class="pickup__effect">Un mortaretto in più da piazzare.</span>
+              </li>
+              <li class="pickup" data-pickup="range">
+                <span class="pickup__name">Polvere extra</span>
+                <span class="pickup__effect">Lo scoppio arriva più lontano.</span>
+              </li>
+              <li class="pickup" data-pickup="speed">
+                <span class="pickup__name">Molla carica</span>
+                <span class="pickup__effect">Ti muovi più in fretta.</span>
+              </li>
+              <li class="pickup" data-pickup="kick">
+                <span class="pickup__name">Calcione</span>
+                <span class="pickup__effect">Cammina contro un mortaretto per farlo scivolare via.</span>
+              </li>
+              <li class="pickup" data-pickup="pierce">
+                <span class="pickup__name">Punta di ferro</span>
+                <span class="pickup__effect">Lo scoppio attraversa le casse.</span>
+              </li>
+              <li class="pickup" data-pickup="shield">
+                <span class="pickup__name">Scudo di latta</span>
+                <span class="pickup__effect">Assorbe uno scoppio.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="chi-gioca" aria-labelledby="chi-gioca-titolo">
+        <div class="wrap">
+          <h2 class="title" id="chi-gioca-titolo">Chi gioca?</h2>
+          <p class="lead">
+            Da 2 a 4 giocatori sullo stesso schermo, con tastiera o controller. In sala d'attesa ognuno prende posto con
+            il proprio tasto azione: Spazio, Invio, M o 0 del tastierino, oppure A (<span aria-hidden="true">✕</span
+            ><span class="visually-hidden">croce</span> su PlayStation) sul controller. I posti rimasti liberi li
+            possono prendere gli automi del paese.
+          </p>
+
+          <ul class="seats" aria-label="Esempio di sala d'attesa">
+            <li class="seat" data-seat="0">
+              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__who"><span class="tag">G1</span> Rosso</span>
+              <span class="seat__device">Tastiera · WASD</span>
+            </li>
+            <li class="seat" data-seat="1">
+              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__who"><span class="tag">G2</span> Blu</span>
+              <span class="seat__device">Controller 1</span>
+            </li>
+            <li class="seat" data-seat="2">
+              <span class="seat__portrait" data-portrait="cpu"></span>
+              <span class="seat__who"><span class="tag">CPU</span> Giallo</span>
+              <span class="seat__device">Automa del paese</span>
+            </li>
+            <li class="seat seat--free">
+              <span class="seat__portrait"></span>
+              <span class="seat__who">Posto libero</span>
+              <span class="seat__device">Premi il tuo tasto azione per entrare</span>
+            </li>
+          </ul>
+
+          <div class="keys">
+            <h3 class="heading-3">Una tastiera, quattro posti</h3>
+            <div class="keys__board" data-keyboard></div>
+            <ul class="keys__schemes" data-schemes>
+              <li data-scheme="wasd">
+                <span class="keys__name">WASD</span>
+                <span>Muovi con <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span>
+                <span>Mortaretto con <kbd>Spazio</kbd></span>
+              </li>
+              <li data-scheme="ijkl">
+                <span class="keys__name">IJKL</span>
+                <span>Muovi con <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></span>
+                <span>Mortaretto con <kbd>M</kbd> (anche <kbd>N</kbd>, solo in partita)</span>
+              </li>
+              <li data-scheme="arrows">
+                <span class="keys__name">Frecce</span>
+                <span>Muovi con le frecce</span>
+                <span>Mortaretto con <kbd>Invio</kbd> (anche <kbd>Maiusc</kbd> destro, solo in partita)</span>
+              </li>
+              <li data-scheme="numpad">
+                <span class="keys__name">Tastierino</span>
+                <span>Muovi con <kbd>8</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> del tastierino</span>
+                <span>Mortaretto con <kbd>0</kbd> o <kbd>Invio</kbd> del tastierino</span>
+              </li>
+            </ul>
+            <p class="note">
+              Molte tastiere non registrano più di qualche tasto premuto insieme: in tre o quattro conviene usare almeno
+              un controller. Lo schema Tastierino vuole il tastierino numerico: sui portatili che non ce l'hanno i posti
+              da tastiera sono tre.
+            </p>
+          </div>
+
+          <div class="more">
+            <div>
+              <h3 class="heading-3">Con il controller</h3>
+              <p>
+                Levetta sinistra o croce per muoverti; <kbd>A</kbd> conferma e piazza il mortaretto, <kbd>X</kbd> lo
+                piazza soltanto (<kbd><span aria-hidden="true">✕</span><span class="visually-hidden">croce</span></kbd>
+                e <kbd><span aria-hidden="true">▢</span><span class="visually-hidden">quadrato</span></kbd> su
+                PlayStation, <kbd>A</kbd> e <kbd>Y</kbd> su Nintendo). Fino a quattro controller insieme, anche
+                mescolati alle tastiere. Controller non rilevato? Premi un suo pulsante.
+              </p>
+            </div>
+            <div>
+              <h3 class="heading-3">Contro gli automi del paese</h3>
+              <p>
+                Da 0 a 3 avversari controllati dal computer, con un livello di difficoltà comune: Facile, Normale o
+                Difficile. Così si gioca anche da soli.
+              </p>
+            </div>
+            <div>
+              <h3 class="heading-3">Pausa</h3>
+              <p><kbd>Esc</kbd>, <kbd>P</kbd> oppure <kbd>Start</kbd> sul controller.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="arene" aria-labelledby="arene-titolo">
+        <div class="wrap">
+          <h2 class="title" id="arene-titolo">Le arene</h2>
+          <p class="lead">
+            Sei arene in quattro angoli del paese: la piazza, il giardino, il molo e i tetti. La pianta resta quella, le
+            casse cambiano a ogni round.
+          </p>
+
+          <div class="arenas" data-arenas>
+            <section class="arena" id="arena-piazza-grande" data-arena="piazza-grande">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-piazza-grande.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Piazza Grande dall'alto durante un round: due scoppi tra le casse, potenziamenti sul selciato, un mortaretto che sta per esplodere e i quattro automi sparsi per la piazza."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Piazza Grande</h3>
+                <p class="arena__size">15 × 13 caselle</p>
+                <p class="arena__blurb">La piazza del paese: larga, aperta, senza scuse.</p>
+              </div>
+            </section>
+            <section class="arena" id="arena-orto-stretto" data-arena="orto-stretto">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-orto-stretto.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Orto Stretto dall'alto durante un round: siepi, cespugli e cassette di fiori, due scoppi in colonna e i quattro automi, uno accanto al suo mortaretto."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Orto Stretto</h3>
+                <p class="arena__size">13 × 11 caselle</p>
+                <p class="arena__blurb">Un giardino minuscolo: qui non ci si nasconde a lungo.</p>
+              </div>
+            </section>
+            <section class="arena" id="arena-molo-lungo" data-arena="molo-lungo">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-molo-lungo.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Molo Lungo dall'alto durante un round: un pontile di legno con barili e bitte sull'acqua scura, una lunga fiammata nel mezzo e i quattro automi tra i potenziamenti."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Molo Lungo</h3>
+                <p class="arena__size">17 × 13 caselle</p>
+                <p class="arena__blurb">Corsie lunghe sul mare: un botto ben piazzato arriva lontano.</p>
+              </div>
+            </section>
+            <section class="arena" id="arena-fontana-vecchia" data-arena="fontana-vecchia">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-fontana-vecchia.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Fontana Vecchia dall'alto durante un round: uno scoppio lungo la fila in alto, un altro in basso a sinistra, i quattro automi tra potenziamenti e mortaretti accesi."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Fontana Vecchia</h3>
+                <p class="arena__size">15 × 13 caselle</p>
+                <p class="arena__blurb">Tutte le strade portano alla fontana. Anche le fiammate.</p>
+              </div>
+            </section>
+            <section class="arena" id="arena-tetti-e-comignoli" data-arena="tetti-e-comignoli">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-tetti-e-comignoli.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Tetti e Comignoli dall'alto durante un round: coppi di terracotta e comignoli in mattoni, due scoppi tra le casse e i quattro automi."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Tetti e Comignoli</h3>
+                <p class="arena__size">15 × 11 caselle</p>
+                <p class="arena__blurb">Vicoli stretti tra i comignoli: occhio ai vicoli ciechi.</p>
+              </div>
+            </section>
+            <section class="arena" id="arena-parco-delle-lucciole" data-arena="parco-delle-lucciole">
+              <div class="arena__shot">
+                <img
+                  src="./src/assets/screens/arena-parco-delle-lucciole.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Parco delle Lucciole dall'alto durante un round: siepi, cespugli tondi e cassette di fiori sul prato, due scoppi e i quattro automi tra potenziamenti di vari colori."
+                />
+              </div>
+              <div class="arena__info">
+                <h3 class="arena__name">Parco delle Lucciole</h3>
+                <p class="arena__size">17 × 13 caselle</p>
+                <p class="arena__blurb">
+                  Due giri di viali attorno al gazebo: chi corre in tondo prima o poi incontra qualcuno.
+                </p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
+        <div class="garland closing__garland" aria-hidden="true"></div>
+        <div class="wrap closing__body">
+          <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
+          <p class="lead closing__lead">
+            Si gioca nel browser, su un computer con la tastiera; i controller sono i benvenuti.
+          </p>
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+          <ul class="closing__needs">
+            <li>Serve un browser aggiornato con WebGL 2.</li>
+            <li>Il gioco non invia dati: in questo browser ricorda solo le tue impostazioni.</li>
+            <li>Su telefoni e tablet non si gioca: i comandi col tocco non ci sono.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Miccia Corta è un gioco originale: regole, arene, personaggi, grafica e musiche sono stati creati per questo
+        progetto.
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
