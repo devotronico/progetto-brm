@@ -1,0 +1,5 @@
+echo "EVENT_PRE-PUSH_START"
+pnpm exec validate-branch-name
+echo "EVENT_PRE-PUSH_END"
+echo "====================="
+

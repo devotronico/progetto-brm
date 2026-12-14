@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Miccia Corta - input sandbox</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        padding: 20px 28px;
+        background: #15122b;
+        color: #f3eedd;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+      }
+      p {
+        margin: 0 0 14px;
+        color: #b9b2d6;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 1100px;
+      }
+      th,
+      td {
+        padding: 6px 12px;
+        text-align: left;
+        border-bottom: 1px solid #2f2a55;
+        white-space: nowrap;
+      }
+      th {
+        color: #8f88b8;
+        font-weight: 600;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      tr.off td {
+        color: #5d5788;
+      }
+      td.arrow {
+        font-size: 22px;
+        width: 54px;
+      }
+      td.live {
+        color: #ffc531;
+        font-weight: 700;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin: 16px 0;
+      }
+      button,
+      input {
+        font: inherit;
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid #4b4582;
+        background: #231e45;
+        color: inherit;
+      }
+      #log {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        max-width: 1100px;
+      }
+      #log li {
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: #2b2557;
+        font:
+          13px ui-monospace,
+          monospace;
+      }
+      /* Taller than the window, so a key that slipped through to the browser would visibly scroll the page. */
+      #filler {
+        height: 2400px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Input sandbox</h1>
+    <p>createInputManager() with no arguments, polled and sampled once per frame. Press keys, plug in a controller.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Id</th>
+          <th>Label</th>
+          <th>Move</th>
+          <th>Charge</th>
+          <th>Plugged</th>
+          <th>move</th>
+          <th>alt</th>
+          <th>Charges</th>
+        </tr>
+      </thead>
+      <tbody id="devices"></tbody>
+    </table>
+    <div class="row">
+      <button id="decoy" type="button">Decoy button: 0 clicks</button>
+      <input id="field" type="text" placeholder="Typing here is not game input" size="34" />
+      <span id="status"></span>
+    </div>
+    <ol id="log"></ol>
+    <div id="filler"></div>
+
+    <script type="module">
+      import { GAMEPAD_DEVICES, KEYBOARD_DEVICES } from '../src/contracts.ts';
+      import { createInputManager } from '../src/input/index.ts';
+
+      const DEVICES = [...KEYBOARD_DEVICES, ...GAMEPAD_DEVICES];
+      const ARROWS = ['↑', '→', '↓', '←'];
+      const LOG_LENGTH = 40;
+
+      const input = createInputManager();
+      /** What the flows under dev/input-flows read back. */
+      const sandbox = {
+        input,
+        /** Per device: the latest sample and how many samples reported a charge. */
+        state: Object.fromEntries(DEVICES.map((id) => [id, { move: null, alt: null, bombs: 0 }])),
+        /** Every menu action so far: { action, device, at } with `at` in performance.now() time. */
+        menu: [],
+        deviceChanges: 0,
+        decoyClicks: 0,
+        frames: 0,
+      };
+      window.__inputSandbox = sandbox;
+
+      const rows = new Map();
+      const devicesBody = document.getElementById('devices');
+      for (const id of DEVICES) {
+        const row = devicesBody.insertRow();
+        const cells = Array.from({ length: 8 }, () => row.insertCell());
+        cells[5].className = cells[6].className = 'arrow';
+        rows.set(id, { row, cells });
+      }
+
+      function setText(cell, text) {
+        if (cell.textContent !== text) cell.textContent = text;
+      }
+
+      function renderDevices() {
+        for (const id of DEVICES) {
+          const info = input.getDevice(id);
+          const { row, cells } = rows.get(id);
+          row.className = info.connected ? '' : 'off';
+          [info.id, info.label, info.moveHint, info.bombHint, info.connected ? 'yes' : 'no'].forEach((text, i) =>
+            setText(cells[i], text),
+          );
+        }
+        setText(document.getElementById('status'), `devices changed: ${sandbox.deviceChanges}`);
+      }
+
+      function renderState() {
+        for (const id of DEVICES) {
+          const { move, alt, bombs } = sandbox.state[id];
+          const { cells } = rows.get(id);
+          setText(cells[5], move === null ? '·' : ARROWS[move]);
+          setText(cells[6], alt === null ? '·' : ARROWS[alt]);
+          setText(cells[7], String(bombs));
+          cells[5].classList.toggle('live', move !== null);
+          cells[7].classList.toggle('live', bombs > 0);
+        }
+      }
+
+      const log = document.getElementById('log');
+      input.onMenuAction((action, device) => {
+        sandbox.menu.push({ action, device, at: performance.now() });
+        const item = document.createElement('li');
+        item.textContent = `${action} @ ${device}`;
+        log.append(item);
+        while (log.childElementCount > LOG_LENGTH) log.firstElementChild.remove();
+      });
+      input.onDevicesChanged(() => {
+        sandbox.deviceChanges += 1;
+        renderDevices();
+      });
+
+      const decoy = document.getElementById('decoy');
+      decoy.addEventListener('click', () => {
+        sandbox.decoyClicks += 1;
+        decoy.textContent = `Decoy button: ${sandbox.decoyClicks} clicks`;
+      });
+
+      function frame() {
+        input.poll();
+        for (const id of DEVICES) {
+          const sample = input.sample(id);
+          const entry = sandbox.state[id];
+          entry.move = sample.move;
+          entry.alt = sample.alt ?? null;
+          if (sample.bomb) entry.bombs += 1;
+        }
+        sandbox.frames += 1;
+        renderState();
+        requestAnimationFrame(frame);
+      }
+
+      renderDevices();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

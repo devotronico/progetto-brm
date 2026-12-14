@@ -1,0 +1,13 @@
+.husky
+.shots
+.turbo
+.vscode
+coverage
+dist
+node_modules
+pnpm-lock.yaml
+
+# Skill vendored da repo upstream (provenienza e hash in skills-lock.json):
+# vanno mantenute identiche alla sorgente, non riformattate.
+.agents
+.claude

@@ -1,0 +1,4 @@
+echo "EVENT_COMMIT-MSG_START"
+pnpm run commitlint ${1}
+echo "EVENT_COMMIT-MSG_END"
+echo "===================="

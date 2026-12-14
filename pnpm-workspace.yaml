@@ -1,0 +1,31 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Unica fonte di verità per le versioni delle dipendenze esterne condivise,
+# cioè dichiarate in almeno due workspace (root compresa): ogni workspace le
+# dichiara con "<pacchetto>": "catalog:", mai con una versione. Per cambiare
+# versione si modifica la riga qui; `pnpm up -r --latest <pacchetto>` aggiorna
+# queste righe e non riscrive i package.json, purché gli si passino solo
+# pacchetti del catalog: con catalogMode strict (sotto) sposterebbe qui anche
+# le dipendenze di un solo workspace, che si aggiornano a mano nel loro
+# package.json (es. three, vite, vitest in apps/brm-game).
+catalog:
+  # TypeScript 7 e 6 affiancati: "@typescript/native" fornisce il binario `tsc`
+  # (TS 7), "typescript" l'API JS di TS 6 per typescript-eslint e per l'SDK di
+  # VS Code (vedi TSD.md, §8.4).
+  # Eccezione: "@typescript/native" oggi la dichiara solo brm-game, ma resta qui
+  # accanto a "typescript" per le prossime app. Non va dichiarata nella root:
+  # pnpm la userebbe per la peer facoltativa "@typescript/native" di
+  # typescript-eslint, che chiede TS >= 7.1, e segnalerebbe una peer non
+  # soddisfatta.
+  '@typescript/native': npm:typescript@^7.0.2
+  eslint: ^10.16.0
+  # API TS 6, vedi "@typescript/native".
+  typescript: npm:@typescript/typescript6@^6.0.2
+
+# `pnpm add` accetta solo le versioni del catalog: una versione fuori dal range
+# è un errore (ERR_PNPM_CATALOG_VERSION_MISMATCH), così nessun workspace può
+# divergere scrivendo una versione nel proprio package.json. Effetto
+# collaterale: una dipendenza nuova aggiunta con `pnpm add` entra nel catalog.
+catalogMode: strict

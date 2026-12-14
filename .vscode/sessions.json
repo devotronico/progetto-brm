@@ -1,0 +1,309 @@
+{
+  "$schema": "https://cdn.statically.io/gh/nguyenngoclongdev/cdn/main/schema/v12/terminal-keeper.json",
+  "theme": "tribe",
+  "active": "default",
+  "activateOnStartup": true,
+  "keepExistingTerminals": false,
+  "sessions": {
+    "default": [
+      {
+        "name": "Claude",
+        "autoExecuteCommands": false,
+        "icon": "chip",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "claude"
+        ]
+      },
+      {
+        "name": "Global install",
+        "autoExecuteCommands": true,
+        "icon": "root-folder",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm install"
+        ]
+      },
+      {
+        "name": "Global outdated",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm outdated -r"
+        ]
+      },
+      {
+        "name": "Global update packages ",
+        "autoExecuteCommands": false,
+        "icon": "sync",
+        "color": "terminal.ansiGreen",
+        "message": "solo pacchetti del catalog di pnpm-workspace.yaml: le regole sono in AGENTS.md, sezione «Dipendenze esterne condivise»",
+        "commands": [
+          "pnpm update -r --latest <nomeDelPacchetto>"
+        ]
+      },
+      {
+        "name": "Brm-game run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiYellow",
+        "message": "http://localhost:3040",
+        "commands": [
+          "pnpm run dev:brm-game"
+        ]
+      }
+    ],
+    "root": [
+      {
+        "name": "Global install",
+        "autoExecuteCommands": true,
+        "icon": "root-folder",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm install"
+        ]
+      },
+      {
+        "name": "Global outdated",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm outdated -r"
+        ]
+      },
+      {
+        "name": "Global update packages ",
+        "autoExecuteCommands": false,
+        "icon": "sync",
+        "color": "terminal.ansiGreen",
+        "message": "solo pacchetti del catalog di pnpm-workspace.yaml: le regole sono in AGENTS.md, sezione «Dipendenze esterne condivise»",
+        "commands": [
+          "pnpm update -r --latest <nomeDelPacchetto>"
+        ]
+      },
+      {
+        "name": "Root update pnpm",
+        "autoExecuteCommands": false,
+        "icon": "sync",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm self-update"
+        ]
+      },
+      {
+        "name": "Root update turbo ver.1",
+        "autoExecuteCommands": false,
+        "icon": "sync",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "npx @turbo/codemod@latest update"
+        ]
+      },
+      {
+        "name": "Root update turbo ver.2",
+        "autoExecuteCommands": false,
+        "icon": "sync",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "pnpm dlx @turbo/codemod migrate"
+        ]
+      }
+    ],
+    "clean": [
+      {
+        "name": "root clean",
+        "autoExecuteCommands": false,
+        "icon": "clear-all",
+        "color": "terminal.ansiRed",
+        "message": "rimuove node_modules, .husky/_, .turbo, dist, *.tsbuildinfo e pnpm-lock.yaml, poi svuota lo store globale di pnpm (condiviso con gli altri progetti). Dopo serve pnpm install",
+        "commands": [
+          "pnpm clean"
+        ]
+      },
+      {
+        "name": "root clean:dry",
+        "autoExecuteCommands": false,
+        "icon": "clear-all",
+        "color": "terminal.ansiRed",
+        "message": "simulazione: elenca cosa rimuoverebbe pnpm clean, senza cancellare nulla",
+        "commands": [
+          "pnpm clean:dry"
+        ]
+      },
+      {
+        "name": "root clean:soft",
+        "autoExecuteCommands": false,
+        "icon": "clear-all",
+        "color": "terminal.ansiRed",
+        "message": "come pnpm clean, ma conserva pnpm-lock.yaml e lo store globale di pnpm",
+        "commands": [
+          "pnpm clean:soft"
+        ]
+      },
+      {
+        "name": "root clean:build",
+        "autoExecuteCommands": false,
+        "icon": "clear-all",
+        "color": "terminal.ansiRed",
+        "message": "rimuove solo .turbo, dist e *.tsbuildinfo: non tocca node_modules, lockfile e screenshot in .shots",
+        "commands": [
+          "pnpm clean:build"
+        ]
+      }
+    ],
+    "git": [
+      {
+        "name": "Git read user",
+        "autoExecuteCommands": false,
+        "icon": "credit-card",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "git config --global user.email && git config --global user.name"
+        ]
+      },
+      {
+        "name": "Git set email",
+        "autoExecuteCommands": false,
+        "icon": "credit-card",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "git config --global user.email dmanzi83@gmail.com"
+        ]
+      },
+      {
+        "name": "Git set name",
+        "autoExecuteCommands": false,
+        "icon": "credit-card",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "git config --global user.name \"Daniele Manzi\""
+        ]
+      },
+      {
+        "name": "Git read origin",
+        "autoExecuteCommands": false,
+        "icon": "github-alt",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "git remote -v"
+        ]
+      },
+      {
+        "name": "Git add origin",
+        "autoExecuteCommands": false,
+        "icon": "github",
+        "color": "terminal.ansiGreen",
+        "message": "solo la prima volta, dopo aver creato il repository su GitHub; poi si usa Git set origin",
+        "commands": [
+          "git remote add origin https://DanieleManzi@github.com/devotronico/progetto-brm"
+        ]
+      },
+      {
+        "name": "Git set origin",
+        "autoExecuteCommands": false,
+        "icon": "github",
+        "color": "terminal.ansiGreen",
+        "commands": [
+          "git remote set-url origin https://DanieleManzi@github.com/devotronico/progetto-brm"
+        ]
+      }
+    ],
+    "BRM-GAME": [
+      {
+        "name": "Brm-game run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiYellow",
+        "message": "http://localhost:3040",
+        "commands": [
+          "pnpm run dev:brm-game"
+        ]
+      },
+      {
+        "name": "Brm-game build",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "pnpm run build:brm-game"
+        ]
+      },
+      {
+        "name": "Brm-game preview",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiYellow",
+        "message": "esegue la build e serve dist/ su http://localhost:3040",
+        "commands": [
+          "pnpm run preview:brm-game"
+        ]
+      },
+      {
+        "name": "Brm-game test",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "pnpm --filter brm-game test"
+        ]
+      },
+      {
+        "name": "Brm-game test watch",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "pnpm --filter brm-game test:watch"
+        ]
+      },
+      {
+        "name": "Brm-game check-types",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "pnpm --filter brm-game check-types"
+        ]
+      },
+      {
+        "name": "Brm-game lint",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "pnpm --filter brm-game lint"
+        ]
+      },
+      {
+        "name": "Brm-game shot",
+        "autoExecuteCommands": false,
+        "icon": "device-camera",
+        "color": "terminal.ansiYellow",
+        "message": "screenshot nel browser: opzioni in apps/brm-game/scripts/shot.mjs, immagini in apps/brm-game/.shots",
+        "commands": [
+          "pnpm --filter brm-game shot --url \"?debug=1\" --script dev/app-flows/real.mjs --out .shots/app/real"
+        ]
+      },
+      {
+        "name": "Brm-game go path",
+        "autoExecuteCommands": false,
+        "icon": "arrow-right",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "cd apps/brm-game"
+        ]
+      },
+      {
+        "name": "Brm-game check packages",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiYellow",
+        "commands": [
+          "cd apps/brm-game && pnpm outdated"
+        ]
+      }
+    ]
+  }
+}

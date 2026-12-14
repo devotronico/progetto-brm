@@ -1,0 +1,6 @@
+echo "EVENT_PRE-COMMIT_START"
+pnpm exec lint-staged
+pnpm run message
+echo "EVENT_PRE-COMMIT_END"
+echo "====================="
+

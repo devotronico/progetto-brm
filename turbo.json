@@ -1,0 +1,35 @@
+{
+  "$schema": "https://v2-11-14.turborepo.dev/schema.json",
+  "globalDependencies": ["**/.env.*local", ".env"],
+  "globalEnv": [],
+  "globalPassThroughEnv": [],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["VERCEL_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.production.local", ".env.local", ".env.production", ".env"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "env": ["VERCEL_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.development.local", ".env.local", ".env.development", ".env"]
+    },
+    "preview": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true
+    },
+    "test": {
+      "env": ["VERCEL_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.test.local", ".env.test", ".env"]
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "check-types": {
+      "dependsOn": ["^check-types"]
+    }
+  }
+}

@@ -1,0 +1,691 @@
+/* ───────────────────────────── title ───────────────────────────── */
+
+.mc-title {
+  justify-content: space-between;
+  padding: 6.4rem 2rem 3.2rem;
+  background: radial-gradient(
+    110% 85% at 50% 42%,
+    rgba(20, 27, 58, 0.18) 0%,
+    rgba(20, 27, 58, 0.7) 62%,
+    rgba(12, 17, 40, 0.94) 100%
+  );
+  cursor: pointer;
+}
+
+.mc-title__poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.2rem;
+  animation: mc-rise-in 520ms ease-out both;
+}
+
+.mc-title__tagline {
+  margin: 0;
+  padding: 0.45rem 1.6rem 0.55rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--cream);
+  background: rgba(12, 17, 40, 0.78);
+  border: 0.14rem solid rgba(255, 244, 220, 0.3);
+  border-radius: 999px;
+}
+
+.mc-title__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 2.6rem 1.1rem;
+  background: rgba(12, 17, 40, 0.8);
+  border: 0.14rem solid rgba(255, 244, 220, 0.3);
+  border-radius: 1.8rem;
+}
+
+.mc-title__prompt {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  line-height: 1;
+  color: var(--spark);
+  text-shadow:
+    0 0.16rem 0 var(--ink),
+    0 0.5rem 1.2rem rgba(5, 8, 25, 0.8);
+  animation: mc-breathe 1.7s ease-in-out infinite;
+}
+
+.mc-title__players {
+  margin: 0;
+  font-size: 1.1rem;
+  color: rgba(255, 244, 220, 0.8);
+}
+
+/* ───────────────────────────── menu ───────────────────────────── */
+
+.mc-menu {
+  align-items: flex-start;
+  padding-left: clamp(4rem, 9vw, 16rem);
+  background: linear-gradient(
+    90deg,
+    rgba(12, 17, 40, 0.95) 0%,
+    rgba(20, 27, 58, 0.86) 30%,
+    rgba(20, 27, 58, 0.3) 60%,
+    rgba(20, 27, 58, 0.12) 100%
+  );
+}
+
+.mc-menu__board {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.4rem;
+  width: 25rem;
+  padding-top: 4.6rem;
+}
+
+.mc-garland--board {
+  position: absolute;
+  top: 0;
+  right: -2rem;
+  left: -2rem;
+}
+
+.mc-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  margin-top: 0.6rem;
+}
+
+.mc-menu__list .mc-button {
+  width: 100%;
+  padding: 1rem 2rem 1.1rem;
+  font-size: 1.9rem;
+  border-radius: 1.4rem;
+}
+
+/* ───────────────────────────── lobby ───────────────────────────── */
+
+.mc-lobby {
+  justify-content: flex-start;
+  gap: 0.9rem;
+  padding: 3.5rem 3rem 1rem;
+  background: linear-gradient(180deg, rgba(12, 17, 40, 0.9), rgba(20, 27, 58, 0.78) 40%, rgba(12, 17, 40, 0.9));
+}
+
+.mc-lobby__title {
+  font-size: 2.7rem;
+}
+
+.mc-seats,
+.mc-lobby__body {
+  width: min(100%, 74rem);
+}
+
+.mc-seats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.mc-seat {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-content: start;
+  gap: 0.28rem 0.7rem;
+  min-height: 9.3rem;
+  padding: 0.6rem 0.9rem 0.65rem 1.5rem;
+  overflow: visible;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--cream), var(--paper));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.4rem;
+  box-shadow: 0 0.4rem 0 var(--night-deep);
+  outline: 0.26rem solid transparent;
+  outline-offset: 0.12rem;
+  transition: outline-color 110ms ease-out;
+}
+
+/* The seat's colour, as a band down the left edge. */
+.mc-seat::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.85rem;
+  background: var(--seat);
+  border-right: 0.16rem solid var(--ink);
+  border-radius: 1.15rem 0 0 1.15rem;
+}
+
+.mc-seat.is-focused {
+  outline-color: var(--ring);
+  animation: mc-ring 1.1s ease-in-out infinite;
+}
+
+.mc-seat.is-joining {
+  animation: mc-pop 380ms var(--ease-pop) both;
+}
+
+.mc-seat.is-cpu {
+  background: linear-gradient(180deg, #ece3d0, #d9cbae);
+}
+
+.mc-seat.is-free {
+  color: var(--cream);
+  background: rgba(255, 244, 220, 0.07);
+  border: 0.2rem dashed rgba(255, 244, 220, 0.42);
+  box-shadow: none;
+}
+
+.mc-seat.is-free::before {
+  border-right: 0;
+  opacity: 0.75;
+}
+
+.mc-seat__face {
+  width: 3.5rem;
+}
+
+.mc-seat__face--empty {
+  display: grid;
+  place-items: center;
+  height: 3.5rem;
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  color: rgba(255, 244, 220, 0.6);
+  border: 0.18rem dashed rgba(255, 244, 220, 0.42);
+  border-radius: 1.2rem;
+}
+
+.mc-seat__info {
+  display: contents;
+}
+
+.mc-seat__title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.mc-seat__name {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mc-seat.is-free .mc-seat__name {
+  font-size: 1.3rem;
+}
+
+.mc-seat__device,
+.mc-seat__keys,
+.mc-seat__invite {
+  grid-column: 1 / -1;
+}
+
+.mc-seat__device {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.mc-seat__keys {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.mc-seat__invite {
+  font-size: 0.98rem;
+  line-height: 1.3;
+  color: rgba(255, 244, 220, 0.82);
+}
+
+.mc-seat__leave {
+  position: absolute;
+  top: -0.75rem;
+  right: -0.75rem;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  color: #fff;
+  background: var(--danger);
+  border: 0.16rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.18rem 0 var(--ink);
+}
+
+.mc-seat__leave .mc-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.mc-lobby__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.mc-lobby__options {
+  padding: 0.6rem 0.8rem;
+}
+
+.mc-lobby__options .mc-rows {
+  gap: 0.2rem;
+}
+
+.mc-lobby__options .mc-row {
+  padding-top: 0.22rem;
+  padding-bottom: 0.22rem;
+  font-size: 1.2rem;
+}
+
+.mc-lobby__options .mc-row__arrow {
+  width: 1.95rem;
+  height: 1.95rem;
+}
+
+.mc-arena {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.9rem 1.2rem;
+}
+
+.mc-arena__map {
+  padding: 0.3rem;
+  background: var(--ink);
+  border-radius: 0.8rem;
+  box-shadow: 0 0.3rem 0 rgba(42, 31, 61, 0.35);
+}
+
+.mc-minimap {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 11.4rem;
+  border-radius: 0.5rem;
+}
+
+.mc-arena__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mc-arena__name {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.mc-arena__size {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ember-ink);
+}
+
+.mc-arena__blurb {
+  margin: 0.2rem 0 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.mc-lobby__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6rem;
+  width: min(100%, 74rem);
+  margin-top: 0.3rem;
+}
+
+.mc-lobby__start {
+  min-width: 15rem;
+  padding: 0.7rem 2.6rem 0.85rem;
+  font-family: var(--font-display);
+  font-size: 2.1rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  border-radius: 1.4rem;
+}
+
+.mc-lobby__status {
+  max-width: 30rem;
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--spark);
+}
+
+.mc-lobby__status.is-ready {
+  color: #b6f2cf;
+}
+
+.mc-lobby__hints {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: auto;
+}
+
+.mc-lobby__join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 1.3rem;
+  font-size: 0.98rem;
+  color: rgba(255, 244, 220, 0.92);
+}
+
+.mc-lobby__join-title {
+  font-weight: 700;
+  color: var(--spark);
+}
+
+.mc-lobby__join-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mc-lobby__hints .mc-hint {
+  font-size: 0.92rem;
+}
+
+/* ───────────────────────────── how to play ───────────────────────────── */
+
+.mc-howto,
+.mc-settings {
+  background: rgba(12, 17, 40, 0.8);
+}
+
+.mc-howto__sheet {
+  width: min(94%, 75rem);
+  padding: 1.5rem 2.4rem 1.4rem;
+}
+
+.mc-howto__columns {
+  display: grid;
+  /* The controls get the widest column: a row has to hold "Muovi Levetta / Croce Mortaretto Pulsanti 1–4". */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 2.2rem;
+  margin-top: 1.3rem;
+}
+
+.mc-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  list-style: none;
+  counter-reset: rule;
+}
+
+.mc-rules li {
+  position: relative;
+  padding-left: 2.3rem;
+  counter-increment: rule;
+}
+
+.mc-rules li::before {
+  content: counter(rule);
+  position: absolute;
+  top: 0.05rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--spark);
+  border: 0.14rem solid var(--ink);
+  border-radius: 50%;
+}
+
+.mc-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 1rem;
+  padding: 0.7rem 0.95rem 0.8rem;
+  font-size: 1rem;
+  line-height: 1.3;
+  background: rgba(255, 122, 47, 0.18);
+  border: 0.16rem dashed var(--ember-deep);
+  border-radius: 1rem;
+}
+
+.mc-callout__title {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 400;
+  color: var(--ember-ink);
+}
+
+/*
+ * Up to six rows (four keyboards and two kinds of controllers) and still room for Indietro at 16:9;
+ * a seventh, for a third kind of controller, packs them tighter (--dense).
+ */
+.mc-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Two lines a device: its name, then what moves and what lays a charge. */
+.mc-controls__row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+  padding: 0.3rem 0.75rem 0.4rem;
+  background: rgba(255, 255, 255, 0.6);
+  border: 0.13rem solid rgba(42, 31, 61, 0.25);
+  border-radius: 0.85rem;
+}
+
+.mc-controls--dense {
+  gap: 0.2rem;
+}
+
+.mc-controls--dense .mc-controls__row {
+  gap: 0.1rem;
+  padding: 0.15rem 0.75rem 0.25rem;
+}
+
+.mc-controls__device {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.mc-controls__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  font-size: 0.9rem;
+}
+
+.mc-controls__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mc-controls__what {
+  color: var(--ink-soft);
+}
+
+.mc-howto__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.45rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+
+.mc-howto__note .mc-icon {
+  margin-top: 0.02em;
+}
+
+.mc-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-legend__row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.mc-legend__text {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+.mc-legend__text strong {
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+/* A pickup token: its icon on a disc of its signature colour (--token). */
+.mc-token {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  color: var(--token);
+  background: #fff;
+  border: 0.18rem solid var(--ink);
+  border-radius: 0.9rem;
+  box-shadow: 0 0.22rem 0 var(--ink);
+  transform: rotate(-4deg);
+}
+
+.mc-legend__row:nth-child(even) .mc-token {
+  transform: rotate(4deg);
+}
+
+.mc-token .mc-icon {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+
+.mc-howto__sheet .mc-sheet__foot {
+  margin-top: 1.1rem;
+}
+
+/* ───────────────────────────── settings ───────────────────────────── */
+
+.mc-settings.is-over-match {
+  background: rgba(12, 17, 40, 0.9);
+}
+
+.mc-settings__sheet {
+  width: min(92%, 40rem);
+}
+
+.mc-settings__sheet .mc-rows {
+  margin-top: 1.4rem;
+}
+
+.mc-settings__notice {
+  margin: 0.8rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ember-ink);
+  text-align: center;
+}
+
+/* ───────────────────────────── fatal error ───────────────────────────── */
+
+.mc-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: radial-gradient(120% 100% at 50% 30%, var(--night-2), var(--night-deep));
+}
+
+.mc-error__sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: min(100%, 42rem);
+  text-align: center;
+}
+
+.mc-error__detail,
+.mc-error__advice {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.mc-error__advice {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.mc-error__message {
+  max-width: 100%;
+  max-height: 9rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  overflow: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  color: var(--cream);
+  background: var(--ink);
+  border-radius: 0.8rem;
+}

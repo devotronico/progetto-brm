@@ -1,0 +1,19 @@
+# Fine riga normalizzati a LF in tutto il repo, sia nell'index sia nel working
+# tree. Su questa macchina git ha `core.autocrlf=true` a livello di sistema:
+# senza questa riga estrarrebbe i file in CRLF, mentre .editorconfig e Prettier
+# chiedono LF e `prettier --check` segnalerebbe file in realtà corretti.
+* text=auto eol=lf
+
+# I binari non vanno mai toccati, a prescindere dall'euristica di git.
+*.png   -text
+*.jpg   -text
+*.jpeg  -text
+*.gif   -text
+*.webp  -text
+*.avif  -text
+*.ico   -text
+*.pdf   -text
+*.woff  -text
+*.woff2 -text
+*.ttf   -text
+*.otf   -text
