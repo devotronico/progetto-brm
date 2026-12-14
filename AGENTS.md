@@ -24,9 +24,10 @@ I marker non vanno mai scritti per intero altrove nel file, nemmeno citandoli: `
 
 Installate in `.agents/skills/` (formato agent-agnostic) e mirrorate in `.claude/skills/`. Provenienza e hash in `skills-lock.json`.
 
-| Skill       | Quando usarla                                                           |
-| ----------- | ----------------------------------------------------------------------- |
-| `turborepo` | `turbo.json`, pipeline, `dependsOn`, cache, `--filter`, package interni |
+| Skill             | Quando usarla                                                                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `turborepo`       | `turbo.json`, pipeline, `dependsOn`, cache, `--filter`, package interni                                                                                                                      |
+| `frontend-design` | Schermate, HUD e altra UI nuova o da ridisegnare: direzione estetica, palette, tipografia, layout, testi. Prevalgono design system e layout delle schermate di `apps/brm-game/PRD.md` (§3–4) |
 
 ## Build & Dev Commands
 
