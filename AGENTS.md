@@ -32,10 +32,11 @@ Installate in `.agents/skills/` (formato agent-agnostic) e mirrorate in `.claude
 ## Build & Dev Commands
 
 - `pnpm dev` — start all apps in dev mode (`brm-game` sulla 3040 e `brm-web` sulla 3041)
-- `pnpm dev:brm-game` — dev server di Vite su http://localhost:3040. La porta è fissa (`--strictPort`): se è occupata il comando fallisce invece di sceglierne un'altra
+- `pnpm dev:brm-game` — dev server di Vite su http://localhost:3040, con il relay del gioco online sulla stessa porta. La porta è fissa (`--strictPort`): se è occupata il comando fallisce invece di sceglierne un'altra. Per giocare online da altri computer della rete locale: `pnpm --filter brm-game dev --host`
 - `pnpm dev:brm-web` — dev server della landing page su http://localhost:3041, anche questa fissa (`--strictPort`). I pulsanti «Gioca nel browser» puntano a `VITE_GAME_URL`, di default http://localhost:3040/
 - `pnpm build` / `pnpm build:brm-game` / `pnpm build:brm-web` — type check e build di produzione via Turbo; l'output va in `apps/<app>/dist/`
 - `pnpm preview:brm-game` / `pnpm preview:brm-web` — esegue la build (o la riprende dalla cache di Turbo) e serve `dist/` sulla porta dell'app (3040 o 3041)
+- `pnpm serve:brm-game` — esegue la build e avvia il server Node del gioco (`apps/brm-game/server/`), che serve `dist/` e il relay delle partite online su http://localhost:3040; `PORT`, `HOST` e `RELAY_ONLY` in `TSD.md` §11
 - `pnpm test` — test di tutti i workspace via Turbo (Vitest in `brm-game` e `brm-web`). In watch: `pnpm --filter <app> test:watch`
 - `pnpm lint` — lint all packages via Turbo
 - `pnpm check-types` — TypeScript type checking (no emit)
@@ -58,10 +59,10 @@ Dopo un `clean` completo serve `pnpm install`.
 
 Ogni app ha il proprio `PRD.md`.
 
-| App          | Porta | Descrizione                                                                                                                       |
-| ------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **brm-game** | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori sullo stesso schermo. Vite + TypeScript + three.js + Web Audio, solo client |
-| **brm-web**  | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client    |
+| App          | Porta | Descrizione                                                                                                                                                             |
+| ------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **brm-game** | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Vite + TypeScript + three.js + Web Audio; per l'online un relay WebSocket in Node |
+| **brm-web**  | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client                                          |
 
 Struttura di `brm-game`:
 
@@ -69,7 +70,9 @@ Struttura di `brm-game`:
 - `src/render` — scena 3D (three.js)
 - `src/input` — tastiere e controller
 - `src/audio` — effetti e musiche sintetizzati con Web Audio, senza file audio
-- `src/app` — schermate, sala d'attesa, partita, HUD
+- `src/app` — schermate, sala d'attesa, stanza online, partita, HUD
+- `src/net` — gioco online: protocollo con il relay e connessione WebSocket
+- `server/` — relay delle partite online e server Node della build, eseguiti da Node senza passo di build
 - `tests/` — test Vitest in ambiente Node
 - `dev/` — pagine di prova dei singoli moduli e flussi per `scripts/shot.mjs`
 
@@ -126,6 +129,7 @@ Nell'hook il segmento `/ai` è **opzionale**, ma per i branch creati da un agent
 - **Build e dev server**: Vite 8.4 (Rolldown)
 - **Grafica 3D**: three.js 0.187
 - **Audio**: Web Audio API, suoni sintetizzati nel codice
+- **Gioco online**: relay WebSocket in Node con `ws` 8.23; Node esegue il TypeScript del server togliendo i tipi, senza build
 - **Test**: Vitest 5.1; screenshot e controlli nel browser con playwright-core 1.66 e il Chrome (o Edge) installato
 - **Font**: Fredoka e Titan One, da `@fontsource`
 - **Landing page** (`brm-web`): le stesse Vite, TypeScript e font, senza framework; particelle su Canvas 2D, screenshot WebP generati dal renderer del gioco

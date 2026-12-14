@@ -2,12 +2,12 @@
 
 > **Documentazione di progetto** — [BRD](./BRD.md) (perché) · [MRD](./MRD.md) (per chi) · [PRD](./PRD.md) (cosa) · [SDD](./SDD.md) (come) · **TSD** (con quali specifiche) · [PRD di `brm-game`](./apps/brm-game/PRD.md) e [PRD di `brm-web`](./apps/brm-web/PRD.md) (dettaglio delle app). Le regole su quando aggiornare ciascun file sono in [`AGENTS.md`](./AGENTS.md).
 
-| Campo                | Valore                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page)                                       |
-| Oggetto              | Versioni, configurazioni, comandi, specifiche di dettaglio, problemi noti                                                            |
-| Ultimo aggiornamento | 2026-12-14                                                                                                                           |
-| Stato                | Prima stesura, ricavata dal repository dopo la migrazione a monorepo del 2026-12-14; lo stesso giorno aggiunta l'app `brm-web` (§13) |
+| Campo                | Valore                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page)                                                                                |
+| Oggetto              | Versioni, configurazioni, comandi, specifiche di dettaglio, problemi noti                                                                                                     |
+| Ultimo aggiornamento | 2026-12-14                                                                                                                                                                    |
+| Stato                | Prima stesura, ricavata dal repository dopo la migrazione a monorepo del 2026-12-14; lo stesso giorno aggiunti l'app `brm-web` (§13) e il gioco online di `brm-game` (§12.12) |
 
 ## 1. Scopo
 
@@ -38,8 +38,9 @@ Le versioni dichiarate con un intervallo sono riportate come major.minor. La ver
 | Husky, lint-staged, commitlint, validate-branch-name                                  | 9.1, 17.7, 21.3, 1.3   | root                                                                 |
 | `@fontsource/fredoka`, `@fontsource/titan-one`                                        | 5.3, 5.3               | catalog; `apps/brm-game` e `apps/brm-web`                            |
 | playwright-core                                                                       | 1.66                   | `apps/brm-game`                                                      |
+| `ws`, `@types/ws`, `@types/node`                                                      | 8.23, 8.18, 24.19      | `apps/brm-game`                                                      |
 
-Web Audio, WebGL 2 e la Gamepad API sono API del browser: nessuna dipendenza. La landing page `brm-web` non usa three.js, Web Audio né un framework di interfaccia: oltre ai font ha solo dipendenze di sviluppo, e usa API del browser come Canvas 2D, Web Animations, `IntersectionObserver` e `ResizeObserver` (§13.5).
+Web Audio, WebGL 2, la Gamepad API e il WebSocket del gioco online sono API del browser: nessuna dipendenza. `ws` serve solo al relay, che gira in Node (§12.12). La landing page `brm-web` non usa three.js, Web Audio né un framework di interfaccia: oltre ai font ha solo dipendenze di sviluppo, e usa API del browser come Canvas 2D, Web Animations, `IntersectionObserver` e `ResizeObserver` (§13.5).
 
 ## 3. Ambiente e avvio
 
@@ -53,13 +54,14 @@ pnpm dev:brm-web          # http://localhost:3041
 pnpm build                # type check e build di produzione (apps/brm-game/dist, apps/brm-web/dist)
 pnpm preview:brm-game     # build, poi vite preview su http://localhost:3040
 pnpm preview:brm-web      # build, poi vite preview su http://localhost:3041
+pnpm serve:brm-game       # build, poi gioco e relay online da Node su http://localhost:3040
 pnpm check-types          # type check di tutti i workspace
 pnpm test                 # test Vitest
 pnpm lint                 # lint di tutti i workspace
 pnpm format               # Prettier su tutto il repository
 ```
 
-`dev` e `preview` usano la porta 3040 nel gioco e la 3041 nella landing page, sempre con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. I pulsanti «Gioca nel browser» della landing page puntano a `VITE_GAME_URL`, di default `http://localhost:3040/`, cioè il dev server del gioco (§11). Dopo un `pnpm clean` completo serve `pnpm install`. Le app non generano file di tipi: il type check non dipende da una build precedente.
+`dev` e `preview` usano la porta 3040 nel gioco e la 3041 nella landing page, sempre con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. Nel gioco il relay delle partite online è sulla stessa porta; per giocare da altri computer della rete locale si aggiunge `--host` (`pnpm --filter brm-game dev --host`). `serve:brm-game` usa la 3040 o la porta di `PORT` (§11). I pulsanti «Gioca nel browser» della landing page puntano a `VITE_GAME_URL`, di default `http://localhost:3040/`, cioè il dev server del gioco (§11). Dopo un `pnpm clean` completo serve `pnpm install`. Le app non generano file di tipi: il type check non dipende da una build precedente.
 
 ## 4. File di configurazione a root
 
@@ -87,12 +89,12 @@ Non esistono `eslint.config.js` di root né file `.env`.
 
 ## 5. Workspace e script
 
-| Workspace                 | Percorso                     | Versione | Tipo                                  | Script                                                                            |
-| ------------------------- | ---------------------------- | -------- | ------------------------------------- | --------------------------------------------------------------------------------- |
-| `brm-game`                | `apps/brm-game`              | 0.1.0    | App Vite, client-only                 | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `shot`    |
-| `brm-web`                 | `apps/brm-web`               | 0.1.0    | App Vite, client-only, pagina statica | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `screens` |
-| `@repo/eslint-config`     | `packages/eslint-config`     | 0.0.1    | Configurazione                        | —                                                                                 |
-| `@repo/typescript-config` | `packages/typescript-config` | 0.0.1    | Configurazione                        | —                                                                                 |
+| Workspace                 | Percorso                     | Versione | Tipo                                             | Script                                                                                  |
+| ------------------------- | ---------------------------- | -------- | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `brm-game`                | `apps/brm-game`              | 0.1.0    | App Vite, con un server Node per il gioco online | `dev`, `build`, `preview`, `serve`, `lint`, `check-types`, `test`, `test:watch`, `shot` |
+| `brm-web`                 | `apps/brm-web`               | 0.1.0    | App Vite, client-only, pagina statica            | `dev`, `build`, `preview`, `lint`, `check-types`, `test`, `test:watch`, `screens`       |
+| `@repo/eslint-config`     | `packages/eslint-config`     | 0.0.1    | Configurazione                                   | —                                                                                       |
+| `@repo/typescript-config` | `packages/typescript-config` | 0.0.1    | Configurazione                                   | —                                                                                       |
 
 Tutti i workspace sono privati. I pacchetti interni si dichiarano con `"workspace:*"`.
 
@@ -103,6 +105,7 @@ Script di `apps/brm-game/package.json`:
 | `dev`         | `vite --port 3040 --strictPort`         |
 | `build`       | `tsc --noEmit && vite build`            |
 | `preview`     | `vite preview --port 3040 --strictPort` |
+| `serve`       | `node server/start.mjs` (§12.12)        |
 | `lint`        | `eslint`                                |
 | `check-types` | `tsc --noEmit`                          |
 | `test`        | `vitest run`                            |
@@ -124,26 +127,27 @@ Script di `apps/brm-web/package.json`:
 
 Script di root:
 
-| Comando                 | Esegue                                | Note                                                       |
-| ----------------------- | ------------------------------------- | ---------------------------------------------------------- |
-| `pnpm dev`              | `turbo dev`                           | Tutte le app: `brm-game` sulla 3040 e `brm-web` sulla 3041 |
-| `pnpm dev:brm-game`     | `turbo run dev --filter=brm-game`     | Porta 3040                                                 |
-| `pnpm dev:brm-web`      | `turbo run dev --filter=brm-web`      | Porta 3041                                                 |
-| `pnpm build`            | `turbo run build`                     | Tutte le app                                               |
-| `pnpm build:brm-game`   | `turbo run build --filter=brm-game`   |                                                            |
-| `pnpm build:brm-web`    | `turbo run build --filter=brm-web`    |                                                            |
-| `pnpm preview:brm-game` | `turbo run preview --filter=brm-game` | Esegue prima `build` (§6)                                  |
-| `pnpm preview:brm-web`  | `turbo run preview --filter=brm-web`  | Esegue prima `build` (§6)                                  |
-| `pnpm graph`            | `turbo run build --graph`             | Grafo dei task                                             |
-| `pnpm test`             | `turbo run test`                      |                                                            |
-| `pnpm lint`             | `turbo lint`                          |                                                            |
-| `pnpm check-types`      | `turbo run check-types`               |                                                            |
-| `pnpm format`           | `prettier --write .`                  | Tutto il repository, salvo `.prettierignore`               |
-| `pnpm format:check`     | `prettier --check .`                  | Solo controllo                                             |
-| `pnpm clean` e varianti | `node scripts/clean.mjs`              | §15                                                        |
-| `pnpm prepare`          | `node .husky/install.mjs`             | Lanciato da `pnpm install`                                 |
-| `pnpm commitlint`       | `commitlint --edit`                   | Usato dall'hook `commit-msg`                               |
-| `pnpm message`          | `echo 'I love JavaScript'`            | Usato dall'hook `pre-commit`                               |
+| Comando                 | Esegue                                | Note                                                           |
+| ----------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| `pnpm dev`              | `turbo dev`                           | Tutte le app: `brm-game` sulla 3040 e `brm-web` sulla 3041     |
+| `pnpm dev:brm-game`     | `turbo run dev --filter=brm-game`     | Porta 3040                                                     |
+| `pnpm dev:brm-web`      | `turbo run dev --filter=brm-web`      | Porta 3041                                                     |
+| `pnpm build`            | `turbo run build`                     | Tutte le app                                                   |
+| `pnpm build:brm-game`   | `turbo run build --filter=brm-game`   |                                                                |
+| `pnpm build:brm-web`    | `turbo run build --filter=brm-web`    |                                                                |
+| `pnpm preview:brm-game` | `turbo run preview --filter=brm-game` | Esegue prima `build` (§6)                                      |
+| `pnpm preview:brm-web`  | `turbo run preview --filter=brm-web`  | Esegue prima `build` (§6)                                      |
+| `pnpm serve:brm-game`   | `turbo run serve --filter=brm-game`   | Esegue prima `build` (§6); gioco e relay su una porta (§12.12) |
+| `pnpm graph`            | `turbo run build --graph`             | Grafo dei task                                                 |
+| `pnpm test`             | `turbo run test`                      |                                                                |
+| `pnpm lint`             | `turbo lint`                          |                                                                |
+| `pnpm check-types`      | `turbo run check-types`               |                                                                |
+| `pnpm format`           | `prettier --write .`                  | Tutto il repository, salvo `.prettierignore`                   |
+| `pnpm format:check`     | `prettier --check .`                  | Solo controllo                                                 |
+| `pnpm clean` e varianti | `node scripts/clean.mjs`              | §15                                                            |
+| `pnpm prepare`          | `node .husky/install.mjs`             | Lanciato da `pnpm install`                                     |
+| `pnpm commitlint`       | `commitlint --edit`                   | Usato dall'hook `commit-msg`                                   |
+| `pnpm message`          | `echo 'I love JavaScript'`            | Usato dall'hook `pre-commit`                                   |
 
 Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`; `pnpm build`, `pnpm test`, `pnpm lint` e `pnpm check-types` coprono entrambe le app. `test:watch`, `shot` e `screens` non hanno uno script di root: si lanciano con `pnpm --filter <app> <script>`.
 
@@ -154,18 +158,19 @@ Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`; `pnpm bui
 - `globalDependencies`: `**/.env.*local`, `.env`
 - `globalEnv`, `globalPassThroughEnv`: vuoti
 
-| Task          | Dipende da     | Output in cache | Cache           | Variabili    | File d'ambiente tra gli input                                      |
-| ------------- | -------------- | --------------- | --------------- | ------------ | ------------------------------------------------------------------ |
-| `build`       | `^build`       | `dist/**`       | Sì              | `VERCEL_ENV` | `.env.production.local`, `.env.local`, `.env.production`, `.env`   |
-| `dev`         | —              | —               | No, persistente | `VERCEL_ENV` | `.env.development.local`, `.env.local`, `.env.development`, `.env` |
-| `preview`     | `build`        | —               | No, persistente | —            | —                                                                  |
-| `test`        | —              | —               | Sì              | `VERCEL_ENV` | `.env.test.local`, `.env.test`, `.env`                             |
-| `lint`        | `^lint`        | —               | Sì              | —            | —                                                                  |
-| `check-types` | `^check-types` | —               | Sì              | —            | —                                                                  |
+| Task          | Dipende da     | Output in cache | Cache           | Variabili                                         | File d'ambiente tra gli input                                      |
+| ------------- | -------------- | --------------- | --------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| `build`       | `^build`       | `dist/**`       | Sì              | `VERCEL_ENV`                                      | `.env.production.local`, `.env.local`, `.env.production`, `.env`   |
+| `dev`         | —              | —               | No, persistente | `VERCEL_ENV`                                      | `.env.development.local`, `.env.local`, `.env.development`, `.env` |
+| `preview`     | `build`        | —               | No, persistente | —                                                 | —                                                                  |
+| `serve`       | `build`        | —               | No, persistente | `PORT`, `HOST`, `RELAY_ONLY`, in `passThroughEnv` | —                                                                  |
+| `test`        | —              | —               | Sì              | `VERCEL_ENV`                                      | `.env.test.local`, `.env.test`, `.env`                             |
+| `lint`        | `^lint`        | —               | Sì              | —                                                 | —                                                                  |
+| `check-types` | `^check-types` | —               | Sì              | —                                                 | —                                                                  |
 
 I task `build`, `dev` e `test` aggiungono i file d'ambiente agli input predefiniti (`$TURBO_DEFAULT$`). Nel repository nessuno di quei file esiste (c'è solo `apps/brm-web/.env.example`, §11): quelle voci oggi non hanno effetto.
 
-L'aggiunta di `brm-web` non ha cambiato `turbo.json`: i task sono gli stessi per le due app. `VITE_GAME_URL` (§11) non è dichiarata in `env`, ma entra comunque nella chiave di cache dei task di `brm-web` per la Framework Inference di Turborepo, che per un pacchetto che usa Vite include le variabili `VITE_*` (doc in `node_modules/turbo/docs/crafting-your-repository/using-environment-variables.mdx`, «Framework Inference»). Anche un `apps/brm-web/.env.production` cambia la chiave di cache di `build`, perché è tra i suoi input. `turbo` gestisce in coda ad `AGENTS.md` il blocco `turborepo-agent-rules`; `agentGuidance` non è impostato in `turbo.json`.
+L'aggiunta di `brm-web` non ha cambiato `turbo.json`: i task sono gli stessi per le due app. `VITE_GAME_URL` (§11) non è dichiarata in `env`, ma entra comunque nella chiave di cache dei task di `brm-web` per la Framework Inference di Turborepo, che per un pacchetto che usa Vite include le variabili `VITE_*` (doc in `node_modules/turbo/docs/crafting-your-repository/using-environment-variables.mdx`, «Framework Inference»). Anche un `apps/brm-web/.env.production` cambia la chiave di cache di `build`, perché è tra i suoi input. Il task `serve` l'ha aggiunto il gioco online e lo ha solo `brm-game`: le sue tre variabili sono in `passThroughEnv`, quindi arrivano al server senza entrare nella chiave di cache (il task non va comunque in cache). `VITE_NET_URL` (§11) entra nella chiave di cache dei task di `brm-game` come `VITE_GAME_URL` in quelli di `brm-web`, per la Framework Inference. `turbo` gestisce in coda ad `AGENTS.md` il blocco `turborepo-agent-rules`; `agentGuidance` non è impostato in `turbo.json`.
 
 ## 7. Dipendenze
 
@@ -173,7 +178,8 @@ Le regole complete sono in [`AGENTS.md`](./AGENTS.md), sezione «Dipendenze este
 
 - ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione nel `catalog:` di `pnpm-workspace.yaml` e si dichiara con `"catalog:"`; oggi le voci sono `@fontsource/fredoka`, `@fontsource/titan-one`, `@typescript/native`, `eslint`, `typescript`, `vite`, `vitest`. I due font, Vite e Vitest sono entrati nel catalog il 2026-12-14, quando li ha dichiarati anche `brm-web`; `pnpm why -r vite` mostra una sola versione (8.4.2);
 - `catalogMode: strict`: `pnpm add` con una versione fuori dal range del catalog fallisce con `ERR_PNPM_CATALOG_VERSION_MISMATCH`;
-- le dipendenze di un solo workspace (`turbo` e gli altri strumenti di root; `three`, `@types/three`, `playwright-core` in `brm-game`; …) hanno la versione nel loro `package.json`;
+- le dipendenze di un solo workspace (`turbo` e gli altri strumenti di root; `three`, `@types/three`, `playwright-core`, `ws`, `@types/ws`, `@types/node` in `brm-game`; …) hanno la versione nel loro `package.json`;
+- `@types/node` segue la major di Node.js di `engines` (24);
 - `@typescript/native` la dichiarano le due app, mai la root (§8.4);
 - `@types/three` segue la minor di `three`;
 - le dipendenze non sono hoistate a root: i tipi di three.js stanno in `apps/brm-game/node_modules/`, quelli di Vite e Vitest nel `node_modules/` di ciascuna app.
@@ -189,9 +195,9 @@ Le regole complete sono in [`AGENTS.md`](./AGENTS.md), sezione «Dipendenze este
 
 ### 8.2 `tsconfig.json` dei workspace
 
-Hanno un `tsconfig.json` le due app, `apps/brm-game` e `apps/brm-web`. Entrambi estendono `@repo/typescript-config/vite.json` e aggiungono `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`. Cambia solo `include`: `src`, `tests`, `dev`, `vite.config.ts` in `brm-game`; `src`, `tests`, `vite.config.ts` in `brm-web`, che non ha una cartella `dev/`. `apps/brm-web/scripts/screens.mjs` è JavaScript e resta fuori dal type check.
+Hanno un `tsconfig.json` le due app, `apps/brm-game` e `apps/brm-web`. Entrambi estendono `@repo/typescript-config/vite.json` e aggiungono `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`. Cambiano `include` e, in `brm-game`, `types`: `brm-game` include `src`, `server`, `tests`, `dev`, `vite.config.ts` e aggiunge ai tipi `node`, per il server del gioco online e la configurazione di Vite; `brm-web` include `src`, `tests`, `vite.config.ts` e non ha una cartella `dev/`. `apps/brm-web/scripts/screens.mjs` è JavaScript e resta fuori dal type check.
 
-Opzioni effettive, da `pnpm exec tsc --showConfig` in `apps/brm-game`, identiche in `apps/brm-web`: `target` es2022, `lib` es2023/dom/dom.iterable, `module` esnext, `moduleResolution` bundler, `types` vite/client, `strict`, `isolatedModules`, `verbatimModuleSyntax`, `skipLibCheck`, `esModuleInterop`, `forceConsistentCasingInFileNames`, `noEmit`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, `preserveConstEnums`; `composite`, `declaration`, `declarationMap`, `inlineSources` false.
+Opzioni effettive, da `pnpm exec tsc --showConfig` in `apps/brm-game`, identiche in `apps/brm-web` salvo `types`: `target` es2022, `lib` es2023/dom/dom.iterable, `module` esnext, `moduleResolution` bundler, `types` vite/client e node (in `brm-web` solo vite/client), `strict`, `isolatedModules`, `verbatimModuleSyntax`, `skipLibCheck`, `esModuleInterop`, `forceConsistentCasingInFileNames`, `noEmit`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, `preserveConstEnums`; `composite`, `declaration`, `declarationMap`, `inlineSources` false.
 
 Rispetto al `tsconfig.json` del gioco prima della migrazione le opzioni sono le stesse, più alcune ereditate dai preset che non cambiano il risultato: `forceConsistentCasingInFileNames` ed `esModuleInterop`, che il codice già rispettava, e `composite`, `declaration`, `declarationMap`, `inlineSources` a false.
 
@@ -295,19 +301,21 @@ Branch esistenti: `main` e `chore/ai/create-monorepo`. Nessun remote configurato
 
 ## 11. Variabili d'ambiente
 
-| Variabile                                                                                 | Origine                                   | Uso                                                                                                                                                       |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VERCEL_ENV`                                                                              | Ambiente di Vercel                        | Entra nella chiave di cache dei task `build`, `dev`, `test`; letta da `.husky/install.mjs`                                                                |
-| `CI`                                                                                      | Ambiente di integrazione continua         | Letta da `.husky/install.mjs`                                                                                                                             |
-| `npm_execpath`                                                                            | Impostata da pnpm                         | Letta da `scripts/clean.mjs` per richiamare pnpm                                                                                                          |
-| `VITE_GAME_URL`                                                                           | Ambiente o file `.env*` di `apps/brm-web` | Indirizzo del gioco aperto dai pulsanti «Gioca nel browser» della landing page, letto da `apps/brm-web/vite.config.ts` (sotto e §13.7)                    |
-| `VITE_BOT_TOURNAMENT`                                                                     | Impostata a mano                          | Letta da `apps/brm-game/tests/bot/tournament.test.ts` tramite `import.meta.env`: se presente esegue il torneo tra CPU, altrimenti il test è saltato (§17) |
-| `VITE_BOT_ROUNDS`, `VITE_BOT_ROWS`, `VITE_BOT_DIAGNOSE`, `VITE_BOT_DUMP`, `VITE_BOT_TUNE` | Impostate a mano                          | Opzioni del torneo tra CPU, lette dallo stesso file (`apps/brm-game/tests/bot/tournament.test.ts:7-11`, `:20-33`)                                         |
-| `ARENA`                                                                                   | Impostata a mano                          | `apps/brm-game/dev/app-flows/real-match.mjs`                                                                                                              |
-| `ARENAS`                                                                                  | Impostata a mano                          | `apps/brm-game/dev/render-flows/real-arenas.mjs`                                                                                                          |
-| `PERF_SIZES`, `PERF_QUALITY`, `PERF_ARENA`, `PERF_REPEATS`                                | Impostate a mano                          | `apps/brm-game/dev/render-flows/perf.mjs`                                                                                                                 |
+| Variabile                                                                                 | Origine                                    | Uso                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERCEL_ENV`                                                                              | Ambiente di Vercel                         | Entra nella chiave di cache dei task `build`, `dev`, `test`; letta da `.husky/install.mjs`                                                                |
+| `CI`                                                                                      | Ambiente di integrazione continua          | Letta da `.husky/install.mjs`                                                                                                                             |
+| `npm_execpath`                                                                            | Impostata da pnpm                          | Letta da `scripts/clean.mjs` per richiamare pnpm                                                                                                          |
+| `VITE_GAME_URL`                                                                           | Ambiente o file `.env*` di `apps/brm-web`  | Indirizzo del gioco aperto dai pulsanti «Gioca nel browser» della landing page, letto da `apps/brm-web/vite.config.ts` (sotto e §13.7)                    |
+| `VITE_BOT_TOURNAMENT`                                                                     | Impostata a mano                           | Letta da `apps/brm-game/tests/bot/tournament.test.ts` tramite `import.meta.env`: se presente esegue il torneo tra CPU, altrimenti il test è saltato (§17) |
+| `VITE_BOT_ROUNDS`, `VITE_BOT_ROWS`, `VITE_BOT_DIAGNOSE`, `VITE_BOT_DUMP`, `VITE_BOT_TUNE` | Impostate a mano                           | Opzioni del torneo tra CPU, lette dallo stesso file (`apps/brm-game/tests/bot/tournament.test.ts:7-11`, `:20-33`)                                         |
+| `VITE_NET_URL`                                                                            | Ambiente o file `.env*` di `apps/brm-game` | Indirizzo del relay delle partite online, letto alla build tramite `import.meta.env` (`apps/brm-game/src/app/index.ts`, sotto)                            |
+| `PORT`, `HOST`, `RELAY_ONLY`                                                              | Ambiente del task `serve`                  | Porta, indirizzo e modalità «solo relay» del server del gioco, lette da `apps/brm-game/server/main.ts` (sotto)                                            |
+| `ARENA`                                                                                   | Impostata a mano                           | `apps/brm-game/dev/app-flows/real-match.mjs`                                                                                                              |
+| `ARENAS`                                                                                  | Impostata a mano                           | `apps/brm-game/dev/render-flows/real-arenas.mjs`                                                                                                          |
+| `PERF_SIZES`, `PERF_QUALITY`, `PERF_ARENA`, `PERF_REPEATS`                                | Impostate a mano                           | `apps/brm-game/dev/render-flows/perf.mjs`                                                                                                                 |
 
-Il gioco (`apps/brm-game/src/`) non legge variabili d'ambiente. Le variabili dei flussi in `apps/brm-game/dev/` valgono solo quando li si lancia a mano con `apps/brm-game/scripts/shot.mjs` e non sono dichiarate in `turbo.json` (§9.1).
+Il gioco (`apps/brm-game/src/`) legge solo `VITE_NET_URL`. Le variabili dei flussi in `apps/brm-game/dev/` valgono solo quando li si lancia a mano con `apps/brm-game/scripts/shot.mjs` e non sono dichiarate in `turbo.json` (§9.1).
 
 **`VITE_GAME_URL`** (`brm-web`):
 
@@ -317,6 +325,14 @@ Il gioco (`apps/brm-game/src/`) non legge variabili d'ambiente. Le variabili dei
 - `apps/brm-web/.env.example`, l'unico file d'ambiente del repository, la imposta al valore predefinito e spiega, in italiano, che per la pubblicazione va copiato in `.env.production` con l'indirizzo vero. `.env.production` resta fuori da git, come ogni `.env*` dell'app diverso da `.env.example`;
 - non è dichiarata in `turbo.json`, ma entra lo stesso nella chiave di cache dei task di `brm-web` (§6).
 
+**Gioco online** (`brm-game`):
+
+- `VITE_NET_URL`: assente o vuota, il gioco cerca il relay accanto alla pagina, `ws://` o `wss://` sullo stesso host, al percorso `net` (`relayUrl` in `src/net/protocol.ts`); con un valore, relativo alla pagina o assoluto (`wss://…`), usa quello. Serve quando il gioco è su un hosting statico e il relay altrove. È letta alla build: cambiarla richiede una nuova build. Il tipo è dichiarato in `src/env.d.ts`;
+- `PORT`: porta del server del gioco, 3040 se assente; `0` sceglie una porta libera; un valore non intero o fuori da 0–65535 ferma il server con un messaggio;
+- `HOST`: indirizzo su cui il server ascolta; assente, tutti gli indirizzi del computer, e il server stampa anche gli indirizzi della rete locale;
+- `RELAY_ONLY=1`: il server non serve `dist/` ma solo il relay; le altre richieste ricevono 404;
+- le ultime tre non le legge il gioco nel browser, e non contano per `dev` e `preview`, che usano la porta di Vite.
+
 Sono esclusi da git `.env`, `.env.local` e i file `.env.*.local`, `*.local`; dentro ogni app tutti i file `.env*` tranne `.env.example`. Nel repository non esiste alcun file `.env`: c'è solo `apps/brm-web/.env.example`.
 
 ## 12. Specifiche dell'app `brm-game`
@@ -325,12 +341,12 @@ I percorsi di questa sezione sono relativi a `apps/brm-game/`. Colori, ruoli tip
 
 ### 12.1 Pagine e parametri dell'indirizzo
 
-| Pagina                     | Dove                                     | Parametri                                                                                                                                                                                                     |
-| -------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                        | `index.html`, unico ingresso della build | `?debug=1` espone `window.__mc` (§12.11). Il codice non legge altri parametri: l'unico `URLSearchParams` è in `src/app/index.ts:78`                                                                           |
-| `/dev/app-sandbox.html`    | `dev/app-sandbox.ts`                     | —                                                                                                                                                                                                             |
-| `/dev/render-sandbox.html` | `dev/render-sandbox.ts`                  | `arena`, `theme`, `size`, `seed` (7), `players` (4), `slots`, `quality` (medium), `camera`, `round` (120 s), `insets`, `shake=0`, `paused=1`, `driver=0`, `hud=1`, `nowebgl=1` (`dev/render-sandbox.ts:7-21`) |
-| `/dev/input-sandbox.html`  | `dev/input-sandbox.html`                 | —                                                                                                                                                                                                             |
+| Pagina                     | Dove                                     | Parametri                                                                                                                                                                                                                                                                       |
+| -------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                        | `index.html`, unico ingresso della build | `?debug=1` espone `window.__mc` (§12.11), letto in `src/app/index.ts:83`. `?stanza=CODICE`, il link d'invito: il gioco toglie il parametro dall'indirizzo e, lasciato il titolo, entra in quella stanza (`takeInvite` in `src/app/app.ts`). Il codice non legge altri parametri |
+| `/dev/app-sandbox.html`    | `dev/app-sandbox.ts`                     | —                                                                                                                                                                                                                                                                               |
+| `/dev/render-sandbox.html` | `dev/render-sandbox.ts`                  | `arena`, `theme`, `size`, `seed` (7), `players` (4), `slots`, `quality` (medium), `camera`, `round` (120 s), `insets`, `shake=0`, `paused=1`, `driver=0`, `hud=1`, `nowebgl=1` (`dev/render-sandbox.ts:7-21`)                                                                   |
+| `/dev/input-sandbox.html`  | `dev/input-sandbox.html`                 | —                                                                                                                                                                                                                                                                               |
 
 Le tre pagine in `dev/` le serve solo il dev server (`pnpm dev:brm-game`, porta 3040); la build parte da `index.html`.
 
@@ -338,15 +354,15 @@ Le tre pagine in `dev/` le serve solo il dev server (`pnpm dev:brm-game`, porta 
 
 Da `index.html:2-28`:
 
-| Elemento                    | Valore                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------ |
-| `lang`                      | `it`                                                                                       |
-| `<title>`                   | Miccia Corta                                                                               |
-| `<meta name="description">` | «Miccia Corta: battaglia pirotecnica in 3D per 2-4 giocatori sullo stesso schermo.»        |
-| `theme-color`               | `#141b3a`                                                                                  |
-| Favicon                     | SVG inline: una carica rossa con fasce crema e miccia, più una stella gialla, su `#141b3a` |
-| Sfondo                      | `#141b3a` inline, prima che carichi il CSS                                                 |
-| Radice                      | `<div id="app">`; script `/src/main.ts`                                                    |
+| Elemento                    | Valore                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| `lang`                      | `it`                                                                                          |
+| `<title>`                   | Miccia Corta                                                                                  |
+| `<meta name="description">` | «Miccia Corta: battaglia pirotecnica in 3D per 2-4 giocatori, sullo stesso schermo o online.» |
+| `theme-color`               | `#141b3a`                                                                                     |
+| Favicon                     | SVG inline: una carica rossa con fasce crema e miccia, più una stella gialla, su `#141b3a`    |
+| Sfondo                      | `#141b3a` inline, prima che carichi il CSS                                                    |
+| Radice                      | `<div id="app">`; script `/src/main.ts`                                                       |
 
 ### 12.3 Font
 
@@ -356,7 +372,7 @@ Da `index.html:2-28`:
 | `@fontsource/titan-one` | 400                | `--font-display` | `'Titan One', 'Fredoka', 'Trebuchet MS', sans-serif` |
 
 - Gli import sono in `src/main.ts:1-5`; le variabili in `src/app/styles/base.css:23-24`. I file dei font arrivano dai pacchetti `@fontsource` e finiscono in `dist/` con la build: sono gli unici asset esterni.
-- Pesi in uso: testo 500 (`base.css:52`), titoli display 400 (`:129`, `:151`), pulsanti e righe 600 (`:273`, `:350`), keycap 600 (`:188`), valori e tag 700 (`:387`, `:203`). Il dettaglio dei messaggi di errore usa un font monospace (`screens.css:680`).
+- Pesi in uso: testo 500 (`base.css:52`), titoli display 400 (`:129`, `:151`), pulsanti e righe 600 (`:273`, `:350`), keycap 600 (`:188`), valori e tag 700 (`:387`, `:203`). Il dettaglio dei messaggi di errore usa un font monospace (`screens.css:888`).
 - Le etichette 3D con il nome sopra i personaggi disegnano su canvas con `'Fredoka', system-ui, sans-serif`, peso 700, e si ridisegnano quando il font arriva (`src/render/actors/tags.ts:34`, `:64`, `:113-114`).
 
 ### 12.4 Token, classi e animazioni CSS
@@ -378,7 +394,7 @@ I fogli sono `src/app/styles/index.css`, che importa `base.css`, `screens.css`, 
 Convenzione dei nomi delle classi:
 
 - prefisso `mc-`; elementi con `__` (`.mc-sheet__foot`), modificatori con `--` (`.mc-button--primary`);
-- stati con `is-`: `is-focused`, `is-disabled`, `is-off`, `is-on`, `is-joining`, `is-cpu`, `is-free`, `is-ready`, `is-won`, `is-bumping`, `is-out`, `is-urgent`, `is-popping`, `is-go`, `is-showing`, `is-draw`, `is-winner`, `is-new`, `is-over-match`;
+- stati con `is-`: `is-focused`, `is-disabled`, `is-off`, `is-on`, `is-joining`, `is-cpu`, `is-free`, `is-ready`, `is-won`, `is-bumping`, `is-out`, `is-urgent`, `is-popping`, `is-go`, `is-showing`, `is-draw`, `is-winner`, `is-new`, `is-over-match`; per il gioco online `is-remote` (posto di un altro computer), `is-readonly` (opzione che si può solo leggere), `is-error` (messaggio di errore), `is-busy` (collegamento in corso) e `is-host` (stanza vista da chi l'ha creata), questi ultimi due senza stili;
 - varianti del timer tramite `data-kind` (`clock`, `finale`, `unlimited`) (`match.css:212-227`);
 - il reset dei pulsanti usa `:where()`, a specificità zero (`base.css:79-89`).
 
@@ -387,7 +403,7 @@ Keyframe:
 | File        | Keyframe                                                                                        | Righe   |
 | ----------- | ----------------------------------------------------------------------------------------------- | ------- |
 | `base.css`  | `mc-fade-in`, `mc-rise-in`, `mc-pop`, `mc-ring`, `mc-breathe`, `mc-spark`, `mc-sway`, `mc-bump` | 586-640 |
-| `match.css` | `mc-urgent`, `mc-count`, `mc-go`, `mc-banner`, `mc-ribbon`, `mc-star`                           | 647-728 |
+| `match.css` | `mc-urgent`, `mc-count`, `mc-go`, `mc-banner`, `mc-ribbon`, `mc-star`                           | 655-736 |
 
 Media query:
 
@@ -396,22 +412,24 @@ Media query:
 
 ### 12.5 Inventario dei moduli
 
-Tutto il codice è in `src/`. Ingresso: `src/main.ts` importa i font e chiama `startApp(root, { createRenderer, createInputManager, createAudioManager, createBot })`; senza `#app` lancia un errore (`src/main.ts:14-17`). I contratti tra i moduli sono in `src/contracts.ts` (descrizione nel [SDD](./SDD.md) §4.3).
+Il codice del gioco è in `src/`, quello del server Node del gioco online in `server/`. Ingresso: `src/main.ts` importa i font e chiama `startApp(root, { createRenderer, createInputManager, createAudioManager, createBot })`; senza `#app` lancia un errore (`src/main.ts:14-17`). I contratti tra i moduli sono in `src/contracts.ts` (descrizione nel [SDD](./SDD.md) §4.3).
 
-| Cartella             | Moduli                                                                                                                                                                                                                                                                        | Scopo                                                                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/`               | `main.ts`, `config.ts`, `contracts.ts`                                                                                                                                                                                                                                        | Avvio; costanti delle regole (§12.6); tipi e costanti condivisi (posti, dispositivi, schermate, API di debug)                                                                                        |
-| `src/sim/`           | `types.ts`, `game.ts`, `arenas.ts`, `rng.ts`, `bot.ts`, `bot-forecast.ts`, `bot-search.ts`                                                                                                                                                                                    | Simulazione deterministica: tipi e regole, `stepGame`, arene, generatore mulberry32, avversari CPU (previsione delle esplosioni, ricerca di percorsi nel tempo)                                      |
-| `src/app/`           | `index.ts`, `app.ts`, `matchFlow.ts`, `match.ts`, `round.ts`, `attract.ts`, `lobby.ts`, `settings.ts`, `timing.ts`, `strings.ts`, `errors.ts`, `focus.ts`, `silentAudio.ts`                                                                                                   | Shell: avvio e pannello d'errore, schermate, flusso di partita e round, partita dimostrativa dietro i menu, sala d'attesa, impostazioni, tempi, testi, registro errori, focus, audio muto di riserva |
-| `src/app/ui/`        | `dom.ts`, `widgets.ts`, `focusGroup.ts`, `icons.ts`, `keyHints.ts`, `titleScreen.ts`, `menuScreen.ts`, `lobbyScreen.ts`, `miniMap.ts`, `howtoScreen.ts`, `settingsScreen.ts`, `hud.ts`, `stageOverlay.ts`, `pauseOverlay.ts`, `resultPanels.ts`, `toasts.ts`, `errorPanel.ts` | Componenti DOM delle schermate                                                                                                                                                                       |
-| `src/app/styles/`    | `index.css`, `base.css`, `screens.css`, `match.css`                                                                                                                                                                                                                           | Fogli di stile (§12.4)                                                                                                                                                                               |
-| `src/render/`        | `index.ts`, `renderer.ts`                                                                                                                                                                                                                                                     | `createRenderer`, `StageRenderer`: contesto WebGL 2, scena, ciclo `startRound` / `syncTick` / `render`                                                                                               |
-| `src/render/core/`   | `camera.ts`, `canvas.ts`, `glyphs.ts`, `math.ts`, `model.ts`, `post.ts`, `quality.ts`, `resources.ts`, `seats.ts`                                                                                                                                                             | Camera, texture da canvas 2D, glifi dei posti, utilità, geometrie fuse, bloom, livelli di qualità, rilascio delle risorse GPU, colori dei posti                                                      |
-| `src/render/world/`  | `arena.ts`, `festival.ts`, `lighting.ts`, `painters.ts`, `sky.ts`, `themeKit.ts`, `themes/` (`index.ts`, `piazza.ts`, `giardino.ts`, `molo.ts`, `tetti.ts`)                                                                                                                   | Palco, decorazioni della festa, luci, texture procedurali, cielo, temi                                                                                                                               |
-| `src/render/actors/` | `automaton.ts`, `players.ts`, `charges.ts`, `flames.ts`, `pickups.ts`, `tags.ts`                                                                                                                                                                                              | Personaggi, cariche, fiamme, potenziamenti, etichette con il nome                                                                                                                                    |
-| `src/render/fx/`     | `effects.ts`, `sprites.ts`, `debris.ts`, `lights.ts`, `blobs.ts`                                                                                                                                                                                                              | Particelle, detriti, luci lampo, ombre a disco                                                                                                                                                       |
-| `src/input/`         | `index.ts`, `schemes.ts`, `gamepad.ts`, `padModels.ts`, `labels.ts`, `directions.ts`, `environment.ts`                                                                                                                                                                        | Input manager, schemi da tastiera, gamepad, modelli riconosciuti, etichette, direzioni, accesso alle API del browser                                                                                 |
-| `src/audio/`         | `index.ts`, `music.ts`, `sfx.ts`, `synth.ts`                                                                                                                                                                                                                                  | Audio manager, musica, effetti, sintesi                                                                                                                                                              |
+| Cartella             | Moduli                                                                                                                                                                                                                                                                                                                            | Scopo                                                                                                                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`               | `main.ts`, `config.ts`, `contracts.ts`, `env.d.ts`                                                                                                                                                                                                                                                                                | Avvio; costanti delle regole (§12.6); tipi e costanti condivisi (posti, dispositivi, schermate, API di debug); tipo di `VITE_NET_URL` (§11)                                                                                           |
+| `src/sim/`           | `types.ts`, `game.ts`, `arenas.ts`, `rng.ts`, `bot.ts`, `bot-forecast.ts`, `bot-search.ts`                                                                                                                                                                                                                                        | Simulazione deterministica: tipi e regole, `stepGame`, arene, generatore mulberry32, avversari CPU (previsione delle esplosioni, ricerca di percorsi nel tempo)                                                                       |
+| `src/app/`           | `index.ts`, `app.ts`, `matchFlow.ts`, `match.ts`, `round.ts`, `attract.ts`, `lobby.ts`, `room.ts`, `settings.ts`, `timing.ts`, `strings.ts`, `errors.ts`, `focus.ts`, `silentAudio.ts`                                                                                                                                            | Shell: avvio e pannello d'errore, schermate, flusso di partita e round (locale e online), partita dimostrativa dietro i menu, sala d'attesa, stanza online, impostazioni, tempi, testi, registro errori, focus, audio muto di riserva |
+| `src/app/ui/`        | `dom.ts`, `widgets.ts`, `focusGroup.ts`, `icons.ts`, `keyHints.ts`, `titleScreen.ts`, `menuScreen.ts`, `lobbyScreen.ts`, `seatCards.ts`, `onlineScreen.ts`, `roomScreen.ts`, `miniMap.ts`, `howtoScreen.ts`, `settingsScreen.ts`, `hud.ts`, `stageOverlay.ts`, `pauseOverlay.ts`, `resultPanels.ts`, `toasts.ts`, `errorPanel.ts` | Componenti DOM delle schermate; `seatCards.ts` disegna i posti per sala d'attesa e stanza                                                                                                                                             |
+| `src/net/`           | `protocol.ts`, `session.ts`                                                                                                                                                                                                                                                                                                       | Gioco online: messaggi, codifica dei comandi, regole della stanza, indirizzi; connessione al relay (§12.12)                                                                                                                           |
+| `src/app/styles/`    | `index.css`, `base.css`, `screens.css`, `match.css`                                                                                                                                                                                                                                                                               | Fogli di stile (§12.4)                                                                                                                                                                                                                |
+| `src/render/`        | `index.ts`, `renderer.ts`                                                                                                                                                                                                                                                                                                         | `createRenderer`, `StageRenderer`: contesto WebGL 2, scena, ciclo `startRound` / `syncTick` / `render`                                                                                                                                |
+| `src/render/core/`   | `camera.ts`, `canvas.ts`, `glyphs.ts`, `math.ts`, `model.ts`, `post.ts`, `quality.ts`, `resources.ts`, `seats.ts`                                                                                                                                                                                                                 | Camera, texture da canvas 2D, glifi dei posti, utilità, geometrie fuse, bloom, livelli di qualità, rilascio delle risorse GPU, colori dei posti                                                                                       |
+| `src/render/world/`  | `arena.ts`, `festival.ts`, `lighting.ts`, `painters.ts`, `sky.ts`, `themeKit.ts`, `themes/` (`index.ts`, `piazza.ts`, `giardino.ts`, `molo.ts`, `tetti.ts`)                                                                                                                                                                       | Palco, decorazioni della festa, luci, texture procedurali, cielo, temi                                                                                                                                                                |
+| `src/render/actors/` | `automaton.ts`, `players.ts`, `charges.ts`, `flames.ts`, `pickups.ts`, `tags.ts`                                                                                                                                                                                                                                                  | Personaggi, cariche, fiamme, potenziamenti, etichette con il nome                                                                                                                                                                     |
+| `src/render/fx/`     | `effects.ts`, `sprites.ts`, `debris.ts`, `lights.ts`, `blobs.ts`                                                                                                                                                                                                                                                                  | Particelle, detriti, luci lampo, ombre a disco                                                                                                                                                                                        |
+| `src/input/`         | `index.ts`, `schemes.ts`, `gamepad.ts`, `padModels.ts`, `labels.ts`, `directions.ts`, `environment.ts`                                                                                                                                                                                                                            | Input manager, schemi da tastiera, gamepad, modelli riconosciuti, etichette, direzioni, accesso alle API del browser                                                                                                                  |
+| `src/audio/`         | `index.ts`, `music.ts`, `sfx.ts`, `synth.ts`                                                                                                                                                                                                                                                                                      | Audio manager, musica, effetti, sintesi                                                                                                                                                                                               |
+| `server/`            | `relay.ts`, `attach.ts`, `static.ts`, `main.ts`, `start.mjs`, `hooks.mjs`                                                                                                                                                                                                                                                         | Relay (stanze, orologio dei round, inoltro, controlli), endpoint WebSocket, file statici, server del gioco e suo avvio con Node (§12.12)                                                                                              |
 
 Il codice non contiene `TODO`, `FIXME`, `HACK` né `XXX`.
 
@@ -447,7 +465,7 @@ Formule (`src/sim/game.ts`):
 - numero di anelli = max(0, floor((min(colonne − 2, righe − 2) − `minSafeSize`) / 2)) (`:138-141`);
 - il finale inizia al tick `roundTicks`; l'anello k riceve l'avviso al tick `roundTicks + k × 480` e crolla 180 tick dopo (`:748-769`);
 - pareggio per stallo al tick `roundTicks + anelli × 480 + 1200` (`:779-786`);
-- generatore: mulberry32 su un uint32 in `state.rng`, `seedRng(seed) = (floor(seed) ^ 0x9e3779b9) >>> 0` (`src/sim/rng.ts:1-38`); il seme di ogni round è `freshSeed()`, da `Math.random`, salvo un seme passato dall'API di debug (`src/app/match.ts:130-132`).
+- generatore: mulberry32 su un uint32 in `state.rng`, `seedRng(seed) = (floor(seed) ^ 0x9e3779b9) >>> 0` (`src/sim/rng.ts:1-38`); il seme di ogni round è `freshSeed()`, da `Math.random`, salvo un seme passato dall'API di debug (`src/app/match.ts:168-170`).
 
 **Arene** (`src/sim/arenas.ts`; gli anelli sono calcolati con la formula sopra, non scritti nel codice):
 
@@ -466,19 +484,19 @@ Caratteri delle mappe: `#` muro, `.` cassa con probabilità `crateDensity`, `-` 
 
 | Costante                                   | Valore                                                                                      | Fonte                                                     |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `SLOT_COUNT`                               | 4 posti                                                                                     | `src/contracts.ts:16`                                     |
+| `SLOT_COUNT`                               | 4 posti                                                                                     | `src/contracts.ts:17`                                     |
 | `MAX_CPUS`                                 | 3                                                                                           | `src/app/lobby.ts:28`                                     |
 | `MAX_FRAME_SECONDS`, `MAX_STEPS_PER_FRAME` | 0,25 s, 5 passi per frame                                                                   | `src/app/timing.ts:10-40`                                 |
-| Conto alla rovescia                        | 0,7 s di attesa, poi 3, 2, 1 da 0,85 s ciascuno; «VIA!» resta 0,9 s; 3,25 s prima del gioco | `src/app/timing.ts:51-75`                                 |
-| Fine round                                 | 1,2 s sul palco, poi il risultato; conferma ignorata per 1 s; avanti da solo dopo 5 s       | `src/app/timing.ts:79-86`                                 |
-| Fine partita                               | Conferma ignorata per 1 s (`ROUND_END.confirmGuard`)                                        | `src/app/matchFlow.ts:398-400`, `src/app/timing.ts:83`    |
-| Banner del finale                          | 2,6 s                                                                                       | `src/app/timing.ts:89`                                    |
-| Timer urgente                              | 10 s o meno                                                                                 | `src/app/timing.ts:107-133`                               |
-| `SCREEN_GUARD_SECONDS`                     | 0,25 s: conferma, start e indietro ignorati dopo un cambio di schermata                     | `src/app/timing.ts:93-105`                                |
+| Conto alla rovescia                        | 0,7 s di attesa, poi 3, 2, 1 da 0,85 s ciascuno; «VIA!» resta 0,9 s; 3,25 s prima del gioco | `src/app/timing.ts:94-118`                                |
+| Fine round                                 | 1,2 s sul palco, poi il risultato; conferma ignorata per 1 s; avanti da solo dopo 5 s       | `src/app/timing.ts:122-129`                               |
+| Fine partita                               | Conferma ignorata per 1 s (`ROUND_END.confirmGuard`)                                        | `src/app/matchFlow.ts:707-709`, `src/app/timing.ts:126`   |
+| Banner del finale                          | 2,6 s                                                                                       | `src/app/timing.ts:132`                                   |
+| Timer urgente                              | 10 s o meno                                                                                 | `src/app/timing.ts:150-176`                               |
+| `SCREEN_GUARD_SECONDS`                     | 0,25 s: conferma, start e indietro ignorati dopo un cambio di schermata                     | `src/app/timing.ts:136-148`                               |
 | `MAX_STARS`                                | 6: oltre, l'HUD mostra un numero                                                            | `src/app/ui/hud.ts:28`                                    |
 | `TOAST_MS`, `MAX_TOASTS`                   | 3200 ms, 3 avvisi; nella sala d'attesa ne sono visibili 2                                   | `src/app/ui/toasts.ts:6-8`, `src/app/styles/base.css:553` |
-| Vibrazione al KO                           | Intensità 0,9 per 450 ms sul pad della vittima                                              | `src/app/matchFlow.ts:99`, `:223`                         |
-| `MAX_BROKEN_FRAMES`                        | 3 frame consecutivi con errore → pannello d'errore                                          | `src/app/app.ts:66-67`                                    |
+| Vibrazione al KO                           | Intensità 0,9 per 450 ms sul pad della vittima                                              | `src/app/matchFlow.ts:176`, `:327`                        |
+| `MAX_BROKEN_FRAMES`                        | 3 frame consecutivi con errore → pannello d'errore                                          | `src/app/app.ts:82-83`                                    |
 | `MAX_LOGGED_ERRORS`                        | 50 messaggi                                                                                 | `src/app/errors.ts`                                       |
 | Partita dimostrativa                       | 4 CPU (normal, hard, normal, easy), round da 75 s, riparte 3,5 s dopo la fine               | `src/app/attract.ts:14-19`, `:81-97`                      |
 
@@ -530,7 +548,7 @@ Fonte: `src/render/core/quality.ts:21-55`. Predefinito nelle impostazioni `high`
 
 ### 12.7 Input: dispositivi e mappature
 
-La tabella dei giocatori per chi gioca è in `apps/brm-game/README.md`. Dispositivi: tastiere `kb1`-`kb4` e gamepad `pad0`-`pad3` (`src/contracts.ts:108-112`).
+La tabella dei giocatori per chi gioca è in `apps/brm-game/README.md`. Dispositivi: tastiere `kb1`-`kb4` e gamepad `pad0`-`pad3` (`src/contracts.ts:109-113`).
 
 **Tastiera** (`src/input/schemes.ts:22-58`). I tasti sono letti da `KeyboardEvent.code`, cioè per posizione fisica, con qualunque layout.
 
@@ -586,11 +604,11 @@ Tracce (`src/audio/music.ts`):
 | `battle` | 6/8   | 0,19 s             | 6                | 0             | Dal «VIA!»                     |
 | `finale` | 6/8   | 0,158 s            | 6                | +2 semitoni   | Dall'inizio del finale         |
 
-Fonte: `music.ts:5-7`, `:103-105`; momenti in `src/app/app.ts:240`, `:474` e `src/app/matchFlow.ts:187`, `:200`, `:219`, `:249` (silenzio durante l'introduzione del round e a fine round). 16 battute in due passate (`:110-115`, `:245-254`). Sequencer: anticipo 0,3 s, ciclo ogni 60 ms, dissolvenza incrociata 0,6 s (`:262-264`, `:320-332`). Strumenti: reed (due seghe a ±7 cent, passa-basso 2300 Hz), pluck (triangolare), bell (sinusoide più ottava), basso (triangolare, passa-basso 900 Hz), drum (sweep 120→52 Hz), shaker (rumore passa-alto 6500 Hz) (`:157-199`).
+Fonte: `music.ts:5-7`, `:103-105`; momenti in `src/app/app.ts:315`, `:732` e `src/app/matchFlow.ts:281`, `:303`, `:322`, `:354` (silenzio durante l'introduzione del round e a fine round). 16 battute in due passate (`:110-115`, `:245-254`). Sequencer: anticipo 0,3 s, ciclo ogni 60 ms, dissolvenza incrociata 0,6 s (`:262-264`, `:320-332`). Strumenti: reed (due seghe a ±7 cent, passa-basso 2300 Hz), pluck (triangolare), bell (sinusoide più ottava), basso (triangolare, passa-basso 900 Hz), drum (sweep 120→52 Hz), shaker (rumore passa-alto 6500 Hz) (`:157-199`).
 
 Effetti (`src/audio/sfx.ts`): un suono per 13 dei 16 tipi di `GameEvent` (`:9-124`); `crateDestroyed`, `roundEnding` e `roundOver` non suonano (`src/audio/index.ts:131-134`) e i suoni d'interfaccia `uiMove`, `uiConfirm`, `uiBack`, `join`, `leave`, `ready`, `countdown`, `go`, `pause`, `roundWin`, `draw`, `matchWin` (`:136-194`). `src/audio/synth.ts` fornisce `tone`, `noise`, `arpeggio` e un buffer condiviso di 1 s di rumore xorshift deterministico; lo stesso codice gira su `OfflineAudioContext` (`:1-141`). L'elenco a parole è nel [PRD](./PRD.md) §5.
 
-Se la creazione dell'audio fallisce, `createSilentAudio()` prende il suo posto; se una chiamata fallisce dopo, `shieldAudio` registra un `console.warn` e da lì resta muto (`src/app/index.ts:43-56`, `src/app/silentAudio.ts:3-53`).
+Se la creazione dell'audio fallisce, `createSilentAudio()` prende il suo posto; se una chiamata fallisce dopo, `shieldAudio` registra un `console.warn` e da lì resta muto (`src/app/index.ts:47-60`, `src/app/silentAudio.ts:3-53`).
 
 ### 12.9 Impostazioni salvate
 
@@ -605,25 +623,26 @@ Se la creazione dell'audio fallisce, `createSilentAudio()` prende il suo posto; 
 | `screenShake`  | `true`                                                               |
 | Schermo intero | Non salvato                                                          |
 
-Validazione (`src/app/settings.ts:42-100`): un valore non oggetto, JSON non valido o una `version` diversa danno tutti i valori predefiniti; altrimenti ogni campo si corregge da solo (volumi arrotondati al passo e limitati, qualità sconosciuta o scuotimento non booleano → predefinito). Se `localStorage` manca o lancia errori, le impostazioni restano in memoria (`src/app/index.ts:36-42`). Le modifiche si applicano e si salvano subito (`src/app/app.ts:255-261`).
+Validazione (`src/app/settings.ts:42-100`): un valore non oggetto, JSON non valido o una `version` diversa danno tutti i valori predefiniti; altrimenti ogni campo si corregge da solo (volumi arrotondati al passo e limitati, qualità sconosciuta o scuotimento non booleano → predefinito). Se `localStorage` manca o lancia errori, le impostazioni restano in memoria (`src/app/index.ts:40-46`). Le modifiche si applicano e si salvano subito (`src/app/app.ts:345-351`).
 
 ### 12.10 Configurazione di Vite e Vitest
 
 Un solo file, `vite.config.ts`, con `defineConfig` di `vitest/config`:
 
-| Opzione                       | Valore               | Effetto                                                                              |
-| ----------------------------- | -------------------- | ------------------------------------------------------------------------------------ |
-| `base`                        | `'./'`               | Percorsi relativi: la build funziona anche da una sottocartella o da un host statico |
-| `build.target`                | `'es2022'`           |                                                                                      |
-| `build.chunkSizeWarningLimit` | 1500 (kB)            | Nasconde l'avviso sul pacchetto unico da circa 825 kB (PN-04)                        |
-| `test.include`                | `tests/**/*.test.ts` |                                                                                      |
-| `test.environment`            | `node`               | Test senza DOM né WebGL                                                              |
+| Opzione                       | Valore               | Effetto                                                                                                                                                                                                 |
+| ----------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`                        | `'./'`               | Percorsi relativi: la build funziona anche da una sottocartella o da un host statico                                                                                                                    |
+| `plugins`                     | `relayPlugin()`      | Aggancia il relay del gioco online al dev server e all'anteprima (§12.12); in Vitest, che non ha un server HTTP, non fa nulla. Se il relay non parte, Vite lo scrive nel log e il gioco locale funziona |
+| `build.target`                | `'es2022'`           |                                                                                                                                                                                                         |
+| `build.chunkSizeWarningLimit` | 1500 (kB)            | Nasconde l'avviso sul pacchetto unico da circa 851 kB (PN-04)                                                                                                                                           |
+| `test.include`                | `tests/**/*.test.ts` |                                                                                                                                                                                                         |
+| `test.environment`            | `node`               | Test senza DOM né WebGL                                                                                                                                                                                 |
 
 Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `dist/`, 23 file, con un solo chunk JavaScript (`index-*.js`) e un CSS (`index-*.css`) (§17).
 
 ### 12.11 Strumenti di sviluppo e verifica
 
-**API di debug** `window.__mc`, solo con `?debug=1` (`src/app/index.ts:78`, `:129`; tipi in `src/contracts.ts:248-264`):
+**API di debug** `window.__mc`, solo con `?debug=1` (`src/app/index.ts:83`, `:137`; tipi in `src/contracts.ts:276-294`):
 
 | Metodo                        | Restituisce o fa                                                                                                                                                                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -631,10 +650,11 @@ Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `d
 | `getState()`                  | Lo `GameState` del round, o `null`                                                                                                                                                                                                 |
 | `getScores()`                 | Round vinti per partecipante, o `null`                                                                                                                                                                                             |
 | `startMatch(settings, seed?)` | Salta i menu e avvia una partita; il seme fissa il primo round                                                                                                                                                                     |
-| `fastForward(seconds)`        | Simulazione sincrona con le CPU che pensano e gli umani fermi, senza i suoni degli eventi di gioco; salta il conto alla rovescia (suonando il «VIA!»); restituisce i tick eseguiti, 0 se in pausa (`src/app/matchFlow.ts:413-427`) |
+| `fastForward(seconds)`        | Simulazione sincrona con le CPU che pensano e gli umani fermi, senza i suoni degli eventi di gioco; salta il conto alla rovescia (suonando il «VIA!»); restituisce i tick eseguiti, 0 se in pausa (`src/app/matchFlow.ts:722-736`) |
 | `getErrors()`                 | Il registro degli errori (al più 50)                                                                                                                                                                                               |
+| `getOnline()`                 | Il collegamento online: `status` (`connecting`, `open`, `closed`), `peer` (l'id di questo computer nella stanza), `room` (lo stato della stanza), `ping` in ms; `null` fuori dal gioco online                                      |
 
-Se l'avvio fallisce resta una versione inerte: `'title'`, `null`, `null`; `startMatch` lancia «The game is not running», `fastForward` restituisce 0 (`src/app/index.ts:59-70`).
+Se l'avvio fallisce resta una versione inerte: `'title'`, `null`, `null`; `startMatch` lancia «The game is not running», `fastForward` restituisce 0, `getOnline` `null` (`src/app/index.ts:63-75`).
 
 **Pagine di prova** (`dev/`):
 
@@ -646,42 +666,99 @@ Se l'avvio fallisce resta una versione inerte: `'title'`, `null`, `null`; `start
 
 **`scripts/shot.mjs`**: avvia un proprio server Vite su una porta libera di 127.0.0.1 (HMR e watch spenti, cache in `node_modules/.vite-shot/<porta>`), apre la pagina nel Chrome installato o, in mancanza, in Edge tramite `playwright-core`, cattura screenshot ed errori (`:2-4`, `:52-89`). Si lancia con `pnpm --filter brm-game shot …` o da `apps/brm-game` (regola in `apps/brm-game/AGENTS.md`).
 
-| Opzione    | Predefinito   | Effetto                                                                                                    |
-| ---------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `--url`    | `/`           | Percorso da aprire. In Git Bash va scritto senza lo slash iniziale: MSYS lo riscriverebbe (`:148-152`)     |
-| `--out`    | `.shots/shot` | Prefisso dei PNG (`<out>-<nome>.png`)                                                                      |
-| `--at`     | `1500`        | Istanti di cattura in ms                                                                                   |
-| `--size`   | `1280x720`    | Viewport, `deviceScaleFactor` 1                                                                            |
-| `--script` | —             | Modulo con `async (ctx)`; `ctx` = `page`, `shot`, `wait`, `baseUrl`, `log`. Se presente, `--at` è ignorato |
-| `--eval`   | —             | Espressione valutata nella pagina, risultato in JSON                                                       |
-| `--dist`   | —             | Usa `vite preview` sulla build di produzione                                                               |
-| `--gpu`    | `auto`        | `hardware` (`--use-angle=d3d11`), `software` (SwiftShader), `auto` prova prima hardware                    |
-| `--quiet`  | —             | Stampa solo il riepilogo                                                                                   |
+| Opzione    | Predefinito   | Effetto                                                                                                                                                                                                      |
+| ---------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--url`    | `/`           | Percorso da aprire. In Git Bash va scritto senza lo slash iniziale: MSYS lo riscriverebbe (`:148-152`)                                                                                                       |
+| `--out`    | `.shots/shot` | Prefisso dei PNG (`<out>-<nome>.png`)                                                                                                                                                                        |
+| `--at`     | `1500`        | Istanti di cattura in ms                                                                                                                                                                                     |
+| `--size`   | `1280x720`    | Viewport, `deviceScaleFactor` 1                                                                                                                                                                              |
+| `--script` | —             | Modulo con `async (ctx)`; `ctx` = `page`, `shot`, `wait`, `baseUrl`, `log`. `shot(nome, pagina?)` cattura anche un'altra pagina dello stesso browser, con lo stesso prefisso. Se presente, `--at` è ignorato |
+| `--eval`   | —             | Espressione valutata nella pagina, risultato in JSON                                                                                                                                                         |
+| `--dist`   | —             | Usa `vite preview` sulla build di produzione                                                                                                                                                                 |
+| `--gpu`    | `auto`        | `hardware` (`--use-angle=d3d11`), `software` (SwiftShader), `auto` prova prima hardware                                                                                                                      |
+| `--quiet`  | —             | Stampa solo il riepilogo                                                                                                                                                                                     |
 
 Uscita: un JSON con `ok`, `url`, `gpu`, `files`, `consoleErrors`, `consoleWarnings`, `pageErrors`, `failedRequests`, `evalResult`. Exit code 1 con errori di pagina, richieste fallite (anche HTTP ≥ 400) o script fallito; gli errori di console da soli non cambiano l'exit code (`:141-146`, `:202-204`). Gli screenshot vanno in `.shots/`, esclusa da git e mai toccata da `pnpm clean`.
 
 **Flussi** (`dev/*-flows/`, da lanciare con `--script`):
 
-| Area           | Flussi                                                                                                                                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app-flows`    | `lib` (aiuti comuni), `devices`, `failures`, `full-match`, `joypads`, `menus`, `notices`, `pad-models`, `qa-journey`, `qa-multiplayer`, `qa-robustness`, `qa-rules`, `qa-screens`, `qa-settings`, `real`, `real-match`, `rounds`, `tour` |
-| `audio-flows`  | `levels` (picco e RMS di ogni suono e traccia, in render offline), `live` (numero di `AudioContext`, sblocco al primo tasto)                                                                                                             |
-| `input-flows`  | `smoke` (tasti reali e pad finto)                                                                                                                                                                                                        |
-| `render-flows` | `lib`, `actors`, `blasts`, `contract`, `events`, `finale`, `framing`, `live`, `m1-parts`, `memory`, `motion`, `no-webgl`, `perf`, `quality`, `readability`, `real-arenas`, `themes`, `truth`                                             |
+| Area           | Flussi                                                                                                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app-flows`    | `lib` (aiuti comuni), `devices`, `failures`, `full-match`, `joypads`, `menus`, `notices`, `online`, `pad-models`, `qa-journey`, `qa-multiplayer`, `qa-robustness`, `qa-rules`, `qa-screens`, `qa-settings`, `real`, `real-match`, `rounds`, `tour` |
+| `audio-flows`  | `levels` (picco e RMS di ogni suono e traccia, in render offline), `live` (numero di `AudioContext`, sblocco al primo tasto)                                                                                                                       |
+| `input-flows`  | `smoke` (tasti reali e pad finto)                                                                                                                                                                                                                  |
+| `render-flows` | `lib`, `actors`, `blasts`, `contract`, `events`, `finale`, `framing`, `live`, `m1-parts`, `memory`, `motion`, `no-webgl`, `perf`, `quality`, `readability`, `real-arenas`, `themes`, `truth`                                                       |
 
 Lo scopo di ciascun flusso è scritto nelle prime righe del file.
 
 **Test** (Vitest, ambiente `node`, `tests/**/*.test.ts`):
 
-| Area          | File                                                                                                                                                                | Strumenti di prova                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `tests/app`   | `attract`, `errors`, `focus`, `keyHints`, `lobby`, `match`, `round`, `settings`, `silentAudio`, `strings`, `timing`                                                 | Finti scritti nei test                                                                  |
-| `tests/audio` | `manager`, `music`                                                                                                                                                  | `tests/audio/fakeAudio.ts`: Web Audio finto che rifiuta ciò che un browser rifiuterebbe |
-| `tests/bot`   | `robustness`, `scenarios`, `smoke`, `tournament`                                                                                                                    | `tests/bot/harness.ts` gioca round interi; `tests/bot/diagnose.ts` analizza le morti    |
-| `tests/input` | `devices`, `directions`, `environment`, `gamepad`, `keyboard`, `lifecycle`, `menu`, `padModels`                                                                     | `tests/input/harness.ts`: tasti, pad e orologio finti                                   |
-| `tests/sim`   | `arenas`, `determinism`, `invariants`, `sanity`, `rules-*` (blasts, chains, charges, creation, damage, kick, movement, pickups, round-end, same-tick, sudden-death) | `tests/sim/helpers.ts`                                                                  |
+| Area          | File                                                                                                                                                                | Strumenti di prova                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `tests/app`   | `attract`, `errors`, `focus`, `keyHints`, `lobby`, `match`, `room`, `round`, `settings`, `silentAudio`, `strings`, `timing`                                         | Finti scritti nei test                                                                                                |
+| `tests/net`   | `lockstep`, `protocol`, `relay`, `session`                                                                                                                          | Socket e orologio finti; `lockstep` avvia il relay vero su un server HTTP locale e gioca una partita fra due sessioni |
+| `tests/audio` | `manager`, `music`                                                                                                                                                  | `tests/audio/fakeAudio.ts`: Web Audio finto che rifiuta ciò che un browser rifiuterebbe                               |
+| `tests/bot`   | `robustness`, `scenarios`, `smoke`, `tournament`                                                                                                                    | `tests/bot/harness.ts` gioca round interi; `tests/bot/diagnose.ts` analizza le morti                                  |
+| `tests/input` | `devices`, `directions`, `environment`, `gamepad`, `keyboard`, `lifecycle`, `menu`, `padModels`                                                                     | `tests/input/harness.ts`: tasti, pad e orologio finti                                                                 |
+| `tests/sim`   | `arenas`, `determinism`, `invariants`, `sanity`, `rules-*` (blasts, chains, charges, creation, damage, kick, movement, pickups, round-end, same-tick, sudden-death) | `tests/sim/helpers.ts`                                                                                                |
 
 Un solo blocco saltato: `describe.skipIf(!enabled)('bot tournament')` in `tests/bot/tournament.test.ts:108`, attivo con `VITE_BOT_TOURNAMENT=1 pnpm exec vitest run tests/bot/tournament.test.ts` lanciato in `apps/brm-game` (dura minuti). Nessun `.skip`, `.todo` od `.only` altrove.
+
+### 12.12 Gioco online
+
+Architettura e flusso nel [SDD](./SDD.md) §4.13; requisiti nel [PRD](./PRD.md) RF-28…RF-30 e RNF-14.
+
+**Protocollo** (`src/net/protocol.ts`):
+
+| Costante                                 | Valore                                                                                                                                            | Uso                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `PROTOCOL_VERSION`                       | 1                                                                                                                                                 | Il relay rifiuta un computer con un'altra versione (`refused`, `version`)                             |
+| `NET_PATH`                               | `net`                                                                                                                                             | Percorso del WebSocket accanto alla pagina; il relay risponde su ogni percorso che finisce con `/net` |
+| `INVITE_PARAM`                           | `stanza`                                                                                                                                          | Parametro del link d'invito (§12.1)                                                                   |
+| `ROOM_CODE_LENGTH`, `ROOM_CODE_ALPHABET` | 4 lettere su 24: A–Z senza I e O                                                                                                                  | Codice della stanza; `normalizeRoomCode` accetta minuscole, spazi e il link intero                    |
+| `MAX_MESSAGE_BYTES`                      | 2048                                                                                                                                              | Messaggio più grande che il relay accetta (`maxPayload` di `ws`)                                      |
+| `CHECK_TICKS`                            | 120 (2 s)                                                                                                                                         | Ogni quanti tick ogni computer manda l'impronta dello stato                                           |
+| Comando                                  | Un intero: direzione nei bit 0–2, direzione alternativa nei bit 3–5 (4 = nessuna), carica nel bit 6 (`INPUT_CHARGE`, 64); fermo 36 (`IDLE_INPUT`) | `encodeInput`, `decodeInput`                                                                          |
+
+Messaggi, oggetti JSON con un campo `type`, letti da `parseClientMessage` e `parseServerMessage`, che scartano quelli malformati:
+
+| Verso         | Messaggi                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gioco → relay | `create`, `join` (versione, codice), `seat` (dispositivo), `unseat` (posto), `options`, `start`, `input` (round, giocatore, comando), `check` (round, tick, impronta), `over` (round, tick, vincitore, impronta), `next` (round), `rematch`, `toRoom`, `ping` (id, ultimo ping misurato)                                                         |
+| Relay → gioco | `welcome` (id del computer, stanza), `refused` (`version`, `noRoom`, `full`, `playing`, `busy`), `room`, `match` (partecipanti, arena, round da vincere, durata, difficoltà), `round` (numero, seme, giocatori passati alla CPU), `frames` (round, primo tick, comandi per tick), `gone` (giocatori usciti), `ended` (`room` o `desync`), `pong` |
+
+**Tempi e riproduzione**:
+
+| Parametro                                                | Valore                                                   | Fonte                  |
+| -------------------------------------------------------- | -------------------------------------------------------- | ---------------------- |
+| Conto alla rovescia del relay (`COUNTDOWN_MS`)           | 3250 ms, come quello sullo schermo                       | `server/relay.ts`      |
+| Dalla fine di un round al successivo (`RESULT_MS`)       | 6200 ms: 1,2 s sul palco più 5 s di risultato            | `server/relay.ts`      |
+| «Avanti» accettato dopo (`NEXT_GUARD_MS`)                | 2200 ms dalla fine del round                             | `server/relay.ts`      |
+| Frame per messaggio, al massimo (`MAX_FRAMES_PER_SEND`)  | 30: dopo uno stallo il relay recupera in più invii       | `server/relay.ts`      |
+| Impronte ricordate (`CHECK_MEMORY_TICKS`)                | Quelle degli ultimi 960 tick                             | `server/relay.ts`      |
+| Cambio di ping comunicato alla stanza (`PING_NEWS_MS`)   | Da 8 ms in su                                            | `server/relay.ts`      |
+| Ping del gioco (`PING_EVERY_MS`)                         | Ogni 2000 ms                                             | `src/net/session.ts`   |
+| Riserva di frame (`PLAYOUT.target`)                      | 2 tick, circa 33 ms                                      | `src/app/timing.ts`    |
+| Velocità di riproduzione                                 | 1 + (frame in riserva − 2) × 0,05, fra 0,9 e 1,3         | `src/app/timing.ts`    |
+| Salto in avanti (`PLAYOUT.jump`, `PLAYOUT.maxSteps`)     | Oltre 30 frame in riserva; al massimo 60 passi per frame | `src/app/timing.ts`    |
+| Passi che si sentono (`AUDIBLE_STEPS`)                   | Gli ultimi 3 di un frame che recupera                    | `src/app/matchFlow.ts` |
+| Frame contati in coda, al massimo (`MAX_COUNTED_FRAMES`) | 1000                                                     | `src/app/matchFlow.ts` |
+
+**Relay e server**:
+
+| Parametro                                      | Valore                                                                                                                                                                                                                                                               | Fonte              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Computer per stanza                            | 4 (`SLOT_COUNT`); al quinto `full`                                                                                                                                                                                                                                   | `server/relay.ts`  |
+| Stanze aperte (`maxRooms`)                     | 1000; oltre, `busy`                                                                                                                                                                                                                                                  | `server/relay.ts`  |
+| Codici e semi                                  | `crypto.getRandomValues`                                                                                                                                                                                                                                             | `server/relay.ts`  |
+| Controllo dei frame dovuti (`PUMP_MS`)         | Ogni 4 ms, solo con connessioni aperte                                                                                                                                                                                                                               | `server/attach.ts` |
+| Heartbeat (`HEARTBEAT_MS`)                     | Ping WebSocket ogni 10 s; senza risposta la connessione si chiude                                                                                                                                                                                                    | `server/attach.ts` |
+| Messaggi per connessione                       | Raffica di 600, poi 300 al secondo (`MESSAGE_BURST`, `MESSAGES_PER_SECOND`); oltre, e per i messaggi binari, il messaggio è ignorato                                                                                                                                 | `server/attach.ts` |
+| Dati in attesa di invio (`MAX_BUFFERED_BYTES`) | 1 MiB; oltre, la connessione si chiude                                                                                                                                                                                                                               | `server/attach.ts` |
+| Compressione dei messaggi                      | Spenta (`perMessageDeflate: false`)                                                                                                                                                                                                                                  | `server/attach.ts` |
+| File statici                                   | Solo `GET` e `HEAD`; percorsi fuori da `dist/` rifiutati; `ETag` debole e `304`; `Cache-Control` `public, max-age=31536000, immutable` per `/assets/`, `no-cache` per il resto; gzip per HTML, JavaScript, CSS, JSON, SVG e testo; `X-Content-Type-Options: nosniff` | `server/static.ts` |
+| Avvio                                          | `node server/start.mjs`: registra l'hook di `server/hooks.mjs`, che completa con `.ts` gli import senza estensione dei moduli dell'app, e importa `server/main.ts`; Node 24 toglie i tipi da solo                                                                    | `server/start.mjs` |
+| Chiusura                                       | `SIGINT` e `SIGTERM` chiudono connessioni e server; porta occupata: messaggio e uscita con 1                                                                                                                                                                         | `server/main.ts`   |
 
 ## 13. Specifiche dell'app `brm-web`
 
@@ -988,6 +1065,21 @@ Dopo l'aggiunta di `brm-web`, sempre il 2026-12-14:
 | Nel browser   | Screenshot della pagina controllati a mano  | Nessun errore né avviso di console; larghezze, modalità e casi provati in §13.8                                                                                                                      |
 | Non eseguito  | —                                           | Nessun test automatico della pagina nel browser (solo la simulazione del campo di prova ha test), nessuna analisi con axe o Lighthouse, nessuna prova in Firefox o Safari (B-15 del [PRD](./PRD.md)) |
 
+Dopo il gioco online, sempre il 2026-12-14:
+
+| Verifica             | Comando                                                                                                                                                               | Esito                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type check           | `pnpm check-types`                                                                                                                                                    | Verde in `brm-game`, compreso `server/`, e in `brm-web`                                                                                                                                                                                                                                                                                                                                                   |
+| Test                 | `pnpm test`                                                                                                                                                           | `brm-game`: 44 file superati più 1 saltato (45); 950 test superati più 8 saltati (958). I nuovi sono in `tests/net/` (protocollo, relay, sessione, due computer in lockstep su WebSocket veri) e in `tests/app/room.test.ts`. `brm-web`: invariato, 38 test                                                                                                                                               |
+| Lint                 | `pnpm lint`                                                                                                                                                           | 0 errori, i 4 avvisi preesistenti (PN-01)                                                                                                                                                                                                                                                                                                                                                                 |
+| Build                | `pnpm build:brm-game`                                                                                                                                                 | Verde: 23 file in `dist`; `index-*.js` 851,29 kB (gzip 236,54 kB), `index-*.css` 69,08 kB (gzip 31,56 kB)                                                                                                                                                                                                                                                                                                 |
+| Server del gioco     | `node server/start.mjs` con `PORT=0`, poi anche con `RELAY_ONLY=1`                                                                                                    | Pagina 200 compressa e `no-cache`; asset `immutable` e 304 con l'`ETag`; 404 per un file mancante e per un percorso fuori da `dist/`; 405 per `POST`. Il relay crea una stanza, fa entrare un secondo computer anche da `/sub/folder/net`, rifiuta un'altra versione del protocollo e gli upgrade su altri percorsi. Con `RELAY_ONLY` la pagina dà 404 e il relay risponde. Chiusura pulita con `SIGTERM` |
+| Server via Turborepo | `pnpm serve:brm-game` con `PORT=3047`                                                                                                                                 | Turborepo esegue la build e poi `node server/start.mjs`, che stampa anche gli indirizzi della rete locale; pagina 200 e il relay su `/net` crea una stanza                                                                                                                                                                                                                                                |
+| Relay in Vite        | `vite` e `vite preview` su una porta libera                                                                                                                           | Pagina 200; il relay su `/net` crea una stanza                                                                                                                                                                                                                                                                                                                                                            |
+| Flussi nel browser   | `apps/brm-game/scripts/shot.mjs` con i 18 flussi di `dev/app-flows/`, compreso `online.mjs` (due pagine giocano la stessa partita attraverso il relay del dev server) | Tutti verdi. Dopo la formattazione del codice rieseguiti `online`, `full-match`, `rounds`, `dev/input-flows/smoke.mjs` e `dev/render-flows/contract.mjs`: verdi                                                                                                                                                                                                                                           |
+| Formattazione        | `pnpm format:check`                                                                                                                                                   | Verde                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Non eseguito         | —                                                                                                                                                                     | Nessuna partita fra computer diversi su una rete vera, né con ritardo o perdita di pacchetti simulati (i flussi aprono più pagine sullo stesso computer); nessuna prova in Firefox o Safari                                                                                                                                                                                                               |
+
 Il torneo tra CPU (`tests/bot/tournament.test.ts`) non è stato eseguito: parte solo con `VITE_BOT_TOURNAMENT` (§12.11). Non esiste un'integrazione continua (PN-05).
 
 ## 18. Rilascio
@@ -998,12 +1090,12 @@ Ciò che il codice permette di dire:
 
 - `pnpm build` produce due siti statici: `apps/brm-game/dist/` (`index.html`, un JavaScript, un CSS e i file dei font) e `apps/brm-web/dist/` (`index.html`, un JavaScript, un CSS, i file dei font e gli otto screenshot WebP, §13.8);
 - in entrambe le app i percorsi sono relativi (`base: './'`), quindi ogni sito funziona da qualunque cartella di un host statico, senza server applicativo;
-- il gioco non richiede variabili d'ambiente né servizi esterni;
+- il gioco locale non richiede variabili d'ambiente né servizi esterni; il gioco online richiede il relay, un processo Node che accetti WebSocket: `pnpm serve:brm-game` (o `node server/start.mjs` dopo la build) serve gioco e relay sulla stessa porta, oppure solo il relay con `RELAY_ONLY=1`, e allora il gioco va costruito con `VITE_NET_URL` (§11, §12.12). Un hosting solo statico o di funzioni serverless non basta per il relay; dietro HTTPS il gioco usa `wss://` da solo;
 - serve un browser con WebGL 2; senza, compare il pannello d'errore ([PRD di `brm-game`](./apps/brm-game/PRD.md) §4);
 - la landing page ha bisogno, al momento della build, dell'indirizzo pubblico del gioco in `VITE_GAME_URL` (§11): senza, i pulsanti «Gioca nel browser» puntano a `http://localhost:3040/`. L'indirizzo è scritto nell'HTML, quindi cambiarlo richiede una nuova build;
 - alla landing page mancano `og:image` e `og:url`, che dipendono dal suo indirizzo pubblico (§13.2).
 
-Mancano: la scelta dell'host e dei domini, un remote, un'integrazione continua che esegua type check, test e build prima del rilascio. La pubblicazione della landing page è la voce B-12 del [PRD](./PRD.md).
+Mancano: la scelta dell'host e dei domini, un remote, un'integrazione continua che esegua type check, test e build prima del rilascio. La pubblicazione della landing page è la voce B-12 del [PRD](./PRD.md), quella del gioco online la B-16.
 
 ## 19. Problemi noti e debito tecnico
 
@@ -1018,7 +1110,7 @@ Nessuno noto alla data del documento, né nel gioco né nella landing page. I li
 | ID    | Problema                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Dove                                                                                  |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | PN-02 | `.npmrc` contiene `auto-install-peers = true`, ma con pnpm 12 `pnpm config get auto-install-peers` restituisce `undefined`: molto probabilmente la riga è ignorata, perché le versioni recenti di pnpm leggono da `.npmrc` solo registry e autenticazione. Nessun effetto pratico: il valore predefinito di pnpm è già `true`. Correzione: togliere la riga, o spostarla in `pnpm-workspace.yaml` come `autoInstallPeers: true`                                                                                                                                                                                                                                                                                                              | `.npmrc:2`                                                                            |
-| PN-04 | La build del gioco (`brm-game`) produce un solo chunk JavaScript di circa 825 kB (228 kB gzip) con three.js dentro; `build.chunkSizeWarningLimit: 1500` impedisce a Vite di segnalarlo. Non riguarda `brm-web`, il cui JavaScript è di circa 39 kB (§13.8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `apps/brm-game/vite.config.ts:8`                                                      |
+| PN-04 | La build del gioco (`brm-game`) produce un solo chunk JavaScript di circa 851 kB (237 kB gzip) con three.js dentro; `build.chunkSizeWarningLimit: 1500` impedisce a Vite di segnalarlo. Non riguarda `brm-web`, il cui JavaScript è di circa 39 kB (§13.8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `apps/brm-game/vite.config.ts:40`                                                     |
 | PN-05 | Nessuna integrazione continua: controllano in automatico solo gli hook git, e il `pre-commit` non esegue i test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `.husky/`; nessuna cartella `.github/`                                                |
 | PN-06 | `js/ts.tsdk.path` punta a `node_modules\typescript\lib`, ma `node_modules/typescript` è `@typescript/typescript6`: il suo `lib/` contiene solo moduli che riesportano `@typescript/old` (`typescript@6.0.3`) e nessun `tsserver.js`. VS Code 1.150 (verificato nell'estensione `typescript-language-features`) cerca `tsserver.js` in quella cartella, non lo trova, considera non valida la versione del workspace e usa il TypeScript incluso, oggi 6.0.3: stessa versione, quindi per ora nessun effetto                                                                                                                                                                                                                                  | `.vscode/settings.json:2`                                                             |
 | PN-08 | I file nella cartella principale di `apps/brm-game` e di `apps/brm-web` che non sono `.ts` non attivano alcun task al commit: i pattern `*/**/…` del `lint-staged.config.mjs` di ciascuna app (le due configurazioni sono identiche) trovano solo file nelle sottocartelle, e la configurazione di root non si applica dentro le app. In `brm-game` `index.html`, `package.json`, `tsconfig.json`, `README.md`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs`; in `brm-web` `index.html`, `package.json`, `tsconfig.json`, `PRD.md`, `AGENTS.md`, `eslint.config.mjs`, `lint-staged.config.mjs`. Vanno formattati con `pnpm format`. In entrambe `vite.config.ts` attiva solo il type check, senza Prettier né ESLint | `apps/brm-game/lint-staged.config.mjs:3-4`, `apps/brm-web/lint-staged.config.mjs:3-4` |
@@ -1031,5 +1123,5 @@ Nessuno noto alla data del documento, né nel gioco né nella landing page. I li
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | PN-01 | `pnpm lint` dà 4 avvisi `@typescript-eslint/no-unused-vars` nei flussi di sviluppo: il parametro `log` non usato, `assert` importato e non usato, `GLYPH_TOP` e `TAG_TOP` dichiarate e non usate                                                                                                                                                                                                                                                                                                                                    | `apps/brm-game/dev/app-flows/qa-settings.mjs:41`, `dev/app-flows/tour.mjs:9`, `dev/render-flows/framing.mjs:37` e `:38` |
 | PN-03 | L'intestazione di `scripts/shot.mjs` porta come esempio `scripts/flows/my-flow.mjs`, ma i flussi stanno in `dev/*-flows/`                                                                                                                                                                                                                                                                                                                                                                                                           | `apps/brm-game/scripts/shot.mjs:7`                                                                                      |
-| PN-07 | `T.common.on` («Attivo») e `T.common.off` («Spento») non sono usati da nessun file: la schermata delle impostazioni usa Sì/No                                                                                                                                                                                                                                                                                                                                                                                                       | `apps/brm-game/src/app/strings.ts:29-30`                                                                                |
+| PN-07 | `T.common.on` («Attivo») e `T.common.off` («Spento») non sono usati da nessun file: la schermata delle impostazioni usa Sì/No                                                                                                                                                                                                                                                                                                                                                                                                       | `apps/brm-game/src/app/strings.ts:31-32`                                                                                |
 | PN-10 | `scripts/screens.mjs` di `brm-web` imposta la camera degli screenshot attraverso campi del renderer del gioco che TypeScript dichiara privati: `renderer.rig` e `rig.orbit` (`apps/brm-game/src/render/renderer.ts:121`, `src/render/core/camera.ts:80`), da cui passa anche `rig.camera.zoom`. Lo script è JavaScript e nessun type check lo segnala, ma se cambia il codice della camera del gioco lo script può smettere di funzionare o produrre inquadrature diverse. Correzione tracciata dalla voce B-14 del [PRD](./PRD.md) | `apps/brm-web/scripts/screens.mjs:124-127`                                                                              |
