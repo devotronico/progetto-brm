@@ -1,0 +1,11 @@
+# Build context of Dockerfile (the relay), sent from the root of the monorepo: only
+# what the image copies. BuildKit reads this file in place of a .dockerignore at the
+# root, so other images of the monorepo can have their own.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!apps/brm-game/package.json
+!apps/brm-game/server/
+!apps/brm-game/src/

@@ -6,6 +6,8 @@
  *   HOST       address to listen on (default: every address of the computer)
  *   RELAY_ONLY "1" to serve only the relay, when the game is published elsewhere
  *              (the game then finds it through VITE_NET_URL)
+ *
+ * GET /healthz answers 200 in both modes, for the health checks of a host (render.yaml).
  */
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -30,7 +32,23 @@ if (files !== null && !existsSync(`${dist}index.html`)) {
   console.warn('Manca la build del gioco (dist/): prima esegui `pnpm build:brm-game`.');
 }
 
+/** Answers the health checks of a host: the server is up and the relay with it. */
+const HEALTH_PATH = '/healthz';
+
+const isHealthCheck = (url: string | undefined): boolean => {
+  try {
+    return new URL(url ?? '/', 'http://relay.invalid').pathname === HEALTH_PATH;
+  } catch {
+    return false;
+  }
+};
+
 const server = createServer((request, response) => {
+  if ((request.method === 'GET' || request.method === 'HEAD') && isHealthCheck(request.url)) {
+    response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end(request.method === 'HEAD' ? undefined : 'ok');
+    return;
+  }
   if (files !== null) return files(request, response);
   response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   response.end('Miccia Corta: qui c’è solo il server delle partite online.');

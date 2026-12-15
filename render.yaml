@@ -1,0 +1,32 @@
+# Render Blueprint: the relay of Miccia Corta's online play (apps/brm-game/server), as a
+# Docker web service. The game itself stays on Vercel and finds the relay through
+# VITE_NET_URL (wss://<this service>.onrender.com/net). Steps and limits: TSD.md §18.
+services:
+  - type: web
+    name: miccia-corta-relay
+    runtime: docker
+    # Paths relative to the root of the repo, which is also the build context.
+    dockerfilePath: ./apps/brm-game/Dockerfile
+    dockerContext: .
+    branch: main
+    region: frankfurt
+    # Free: asleep after 15 minutes without traffic, about a minute to wake up, and it
+    # may be restarted at any time (the open rooms are lost). Always on: 0.5c-512mb.
+    plan: free
+    # The rooms live in the memory of one process: exactly one instance.
+    numInstances: 1
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    # Rebuilt only when something the image contains changes.
+    buildFilter:
+      paths:
+        - apps/brm-game/Dockerfile
+        - apps/brm-game/Dockerfile.dockerignore
+        - apps/brm-game/package.json
+        - apps/brm-game/server/**
+        - apps/brm-game/src/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .npmrc
+        - render.yaml
