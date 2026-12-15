@@ -10,8 +10,9 @@ import { createAudioManager } from './audio';
 import { createInputManager } from './input';
 import { createRenderer } from './render';
 import { createBot } from './sim/bot';
+import { createVoiceChat } from './voice';
 
 const root = document.getElementById('app');
 if (root === null) throw new Error('Missing #app element');
 
-startApp(root, { createRenderer, createInputManager, createAudioManager, createBot });
+startApp(root, { createRenderer, createInputManager, createAudioManager, createVoiceChat, createBot });

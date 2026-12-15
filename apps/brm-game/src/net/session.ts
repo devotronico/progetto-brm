@@ -2,10 +2,12 @@
  * This computer's connection to the relay of online play (server/relay.ts). It
  * keeps the latest state of the room and queues what a match is made of - its
  * start, the start of each round, the input frames, its end - for the match flow
- * to play in order, at its own pace.
+ * to play in order, at its own pace. Voices come and go through it too.
  */
+import { decodeVoice, encodeVoice } from './voice';
 import {
   PROTOCOL_VERSION,
+  parseRelayedVoice,
   parseServerMessage,
   type ClientMessage,
   type EndReason,
@@ -19,12 +21,15 @@ import {
 export interface SocketHandlers {
   open(): void;
   message(text: string): void;
+  /** A binary message: a voice packet. */
+  binary(bytes: Uint8Array): void;
   /** The connection closed, or could not be made. */
   close(): void;
 }
 
 export interface NetSocket {
   send(text: string): void;
+  sendBinary(bytes: Uint8Array<ArrayBuffer>): void;
   close(): void;
 }
 
@@ -38,17 +43,22 @@ export const webSocketFactory: SocketFactory = (url, handlers) => {
     socket = new WebSocket(url);
   } catch {
     queueMicrotask(() => handlers.close());
-    return { send: () => undefined, close: () => undefined };
+    return { send: () => undefined, sendBinary: () => undefined, close: () => undefined };
   }
+  socket.binaryType = 'arraybuffer';
   socket.onopen = () => handlers.open();
   socket.onmessage = (event: MessageEvent) => {
     if (typeof event.data === 'string') handlers.message(event.data);
+    else if (event.data instanceof ArrayBuffer) handlers.binary(new Uint8Array(event.data));
   };
   // An error is always followed by close.
   socket.onclose = () => handlers.close();
   return {
     send(text) {
       if (socket.readyState === WebSocket.OPEN) socket.send(text);
+    },
+    sendBinary(bytes) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(bytes);
     },
     close() {
       socket.onopen = null;
@@ -125,6 +135,8 @@ export interface SessionListener {
   gone?(players: number[]): void;
   /** The connection is gone (not after close()). */
   lost?(loss: SessionLoss): void;
+  /** A frame of the voice of another computer of the room (contracts.ts, VoiceChat). */
+  voice?(from: string, frame: Float32Array): void;
 }
 
 export interface SessionOptions {
@@ -149,6 +161,8 @@ export interface NetSession {
   readonly feed: Queue<FeedEntry>;
   isHost(): boolean;
   send(message: ClientMessage): void;
+  /** Sends a frame of this computer's voice to the others of the room (once in it). */
+  sendVoice(frame: Float32Array): void;
   /** Call on every frame: keeps the round trip measured. */
   update(): void;
   /** Leaves the room. */
@@ -243,6 +257,11 @@ export function openSession(options: SessionOptions): NetSession {
     message(text) {
       if (status === 'open') receive(text);
     },
+    binary(bytes) {
+      if (status !== 'open' || peer === null) return;
+      const voice = parseRelayedVoice(bytes);
+      if (voice !== null && voice.from !== peer) listener.voice?.(voice.from, decodeVoice(voice.samples));
+    },
     close() {
       if (status === 'closed') return;
       status = 'closed';
@@ -266,6 +285,10 @@ export function openSession(options: SessionOptions): NetSession {
     feed,
     isHost: () => peer !== null && room?.host === peer,
     send,
+
+    sendVoice(frame: Float32Array): void {
+      if (status === 'open' && peer !== null) socket.sendBinary(encodeVoice(frame));
+    },
 
     update(): void {
       const time = now();

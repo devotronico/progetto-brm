@@ -59,10 +59,10 @@ Dopo un `clean` completo serve `pnpm install`.
 
 Ogni app ha il proprio `PRD.md`.
 
-| App          | Porta | Descrizione                                                                                                                                                             |
-| ------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **brm-game** | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Vite + TypeScript + three.js + Web Audio; per l'online un relay WebSocket in Node |
-| **brm-web**  | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client                                          |
+| App          | Porta | Descrizione                                                                                                                                                                                                    |
+| ------------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **brm-game** | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Vite + TypeScript + three.js + Web Audio; per l'online un relay WebSocket in Node, che porta anche le voci dei giocatori |
+| **brm-web**  | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client                                                                                 |
 
 Struttura di `brm-game`:
 
@@ -71,7 +71,8 @@ Struttura di `brm-game`:
 - `src/input` — tastiere e controller
 - `src/audio` — effetti e musiche sintetizzati con Web Audio, senza file audio
 - `src/app` — schermate, sala d'attesa, stanza online, partita, HUD
-- `src/net` — gioco online: protocollo con il relay e connessione WebSocket
+- `src/net` — gioco online: protocollo con il relay, connessione WebSocket e codifica delle voci
+- `src/voice` — voci del gioco online: microfono e voci degli altri giocatori con Web Audio
 - `server/` — relay delle partite online e server Node della build, eseguiti da Node senza passo di build; in produzione il relay gira da solo su Render, nell'immagine di `Dockerfile` (Blueprint `render.yaml` alla root)
 - `tests/` — test Vitest in ambiente Node
 - `dev/` — pagine di prova dei singoli moduli e flussi per `scripts/shot.mjs`
@@ -129,7 +130,7 @@ Nell'hook il segmento `/ai` è **opzionale**, ma per i branch creati da un agent
 - **Build e dev server**: Vite 8.4 (Rolldown)
 - **Grafica 3D**: three.js 0.187
 - **Audio**: Web Audio API, suoni sintetizzati nel codice
-- **Gioco online**: relay WebSocket in Node con `ws` 8.23; Node esegue il TypeScript del server togliendo i tipi, senza build
+- **Gioco online**: relay WebSocket in Node con `ws` 8.23; Node esegue il TypeScript del server togliendo i tipi, senza build. Le voci viaggiano sullo stesso WebSocket: microfono con `getUserMedia` e AudioWorklet, codifica μ-law scritta nel codice, nessuna dipendenza
 - **Hosting**: gioco e landing page su Vercel, collegati al repository GitHub; relay del gioco online su Render, immagine Docker `node:24-alpine` (`apps/brm-game/Dockerfile`, `render.yaml`)
 - **Test**: Vitest 5.1; screenshot e controlli nel browser con playwright-core 1.66 e il Chrome (o Edge) installato
 - **Font**: Fredoka e Titan One, da `@fontsource`

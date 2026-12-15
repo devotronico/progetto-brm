@@ -103,16 +103,28 @@ export default async function menus({ page, shot, wait, log }) {
   await pressTimes(page, 'KeyD', 9);
   assertEqual(await rowValue(page, 1), '100', 'music volume stops at 100');
   await pressTimes(page, 'KeyS', 2);
+  assertEqual(await rowValue(page, 3), '100', 'the voices of online play, at full volume by default');
+  await pressTimes(page, 'KeyA', 5);
+  assertEqual(await rowValue(page, 3), '50', 'voices lowered');
+  await press(page, 'KeyS');
   await pressTimes(page, 'KeyA', 2);
-  assertEqual(await rowValue(page, 3), 'Bassa', 'quality');
+  assertEqual(await rowValue(page, 4), 'Bassa', 'quality');
   assertEqual((await renderLog(page)).quality, 'low', 'quality applied to the renderer at once');
   await press(page, 'KeyS');
   await press(page, 'Space');
-  assertEqual(await rowValue(page, 4), 'No', 'screen shake toggled with confirm');
+  assertEqual(await rowValue(page, 5), 'No', 'screen shake toggled with confirm');
   assertEqual((await renderLog(page)).screenShake, false, 'screen shake applied to the renderer at once');
   assertEqual(
     await stored(page),
-    { version: 1, masterVolume: 50, musicVolume: 100, sfxVolume: 90, quality: 'low', screenShake: false },
+    {
+      version: 1,
+      masterVolume: 50,
+      musicVolume: 100,
+      sfxVolume: 90,
+      voiceVolume: 50,
+      quality: 'low',
+      screenShake: false,
+    },
     'settings stored',
   );
   await wait(300);
@@ -128,7 +140,7 @@ export default async function menus({ page, shot, wait, log }) {
   );
 
   // ── fullscreen: either the browser grants it, or the refusal is explained ──
-  await pressTimes(page, 'KeyS', 5);
+  await pressTimes(page, 'KeyS', 6);
   assertEqual(
     await textOf(page, '.mc-settings .mc-row.is-focused .mc-row__label'),
     'Schermo intero',
@@ -139,11 +151,11 @@ export default async function menus({ page, shot, wait, log }) {
   const notice = await isShown(page, '.mc-settings__notice');
   assert(fullscreen || notice, 'fullscreen entered, or the refusal is explained');
   log(fullscreen ? 'fullscreen: entered by the browser' : 'fullscreen: refused by the browser, notice shown');
-  assertEqual(await rowValue(page, 5), fullscreen ? 'Sì' : 'No', 'fullscreen row reflects the real state');
+  assertEqual(await rowValue(page, 6), fullscreen ? 'Sì' : 'No', 'fullscreen row reflects the real state');
   if (fullscreen) {
     await press(page, 'Space', 500);
     assertEqual(await page.evaluate(() => document.fullscreenElement), null, 'fullscreen left');
-    assertEqual(await rowValue(page, 5), 'No', 'fullscreen row back to no');
+    assertEqual(await rowValue(page, 6), 'No', 'fullscreen row back to no');
   }
 
   // ── settings survive a reload ──

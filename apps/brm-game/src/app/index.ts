@@ -11,6 +11,7 @@ import type {
   GameRenderer,
   InputManager,
   RendererOptions,
+  VoiceChat,
 } from '../contracts';
 import { relayUrl } from '../net/protocol';
 import type { SocketFactory } from '../net/session';
@@ -18,6 +19,7 @@ import { createApp, type RunningApp } from './app';
 import { createErrorLog, describeError } from './errors';
 import { loadSettings, type SettingsStorage } from './settings';
 import { createSilentAudio, shieldAudio } from './silentAudio';
+import { createSilentVoice, shieldVoice } from './silentVoice';
 import { h } from './ui/dom';
 import { createErrorPanel, type FailureKind } from './ui/errorPanel';
 
@@ -26,6 +28,7 @@ export interface AppModules {
   createRenderer(container: HTMLElement, options?: RendererOptions): GameRenderer;
   createInputManager(): InputManager;
   createAudioManager(): AudioManager;
+  createVoiceChat(): VoiceChat;
   createBot(playerIndex: number, difficulty: BotDifficulty, seed: number): BotController;
   /** Connections to the relay of online play; the browser's WebSocket when left out. */
   socketFactory?: SocketFactory;
@@ -59,6 +62,20 @@ function createAudio(modules: AppModules): AudioManager {
   );
 }
 
+/** The voice chat, or none: voices failing - at creation or at any later call - never stop the game. */
+function createVoice(modules: AppModules): VoiceChat {
+  let voice: VoiceChat;
+  try {
+    voice = modules.createVoiceChat();
+  } catch (error) {
+    console.warn(`[miccia-corta] voice chat unavailable: ${describeError(error)}`);
+    return createSilentVoice();
+  }
+  return shieldVoice(voice, (error) =>
+    console.warn(`[miccia-corta] voice chat failed, playing on without it: ${describeError(error)}`),
+  );
+}
+
 /** The debug hook of an app that could not start: nothing to drive, but the reason is there to read. */
 function inertDebugApi(getErrors: () => string[]): DebugApi {
   return {
@@ -89,13 +106,16 @@ export function startApp(root: HTMLElement, modules: AppModules): AppHandle {
 
   let renderer: GameRenderer | null = null;
   let audio: AudioManager | null = null;
+  let voice: VoiceChat | null = null;
   let app: RunningApp | null = null;
 
   function release(): void {
     app?.dispose();
+    voice?.dispose();
     audio?.dispose();
     renderer?.dispose();
     app = null;
+    voice = null;
     audio = null;
     renderer = null;
   }
@@ -120,10 +140,12 @@ export function startApp(root: HTMLElement, modules: AppModules): AppHandle {
   if (renderer !== null) {
     try {
       audio = createAudio(modules);
+      voice = createVoice(modules);
       app = createApp({
         ui,
         renderer,
         audio,
+        voice,
         createInputManager: modules.createInputManager,
         createBot: modules.createBot,
         errors,

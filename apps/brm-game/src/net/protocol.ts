@@ -8,20 +8,21 @@
  * same simulation with it. The rounds stay identical without the game state ever
  * travelling; CPU opponents are worked out by each computer from that same state.
  * The relay only knows rooms, seats, the clock and the score; the rules stay in
- * src/sim.
+ * src/sim. Voices travel apart, in binary messages ("voices", at the end).
  *
  * Plain data and pure functions only: the relay runs this file under Node.
  */
 import { MATCH_DEFAULTS } from '../config';
-import { AWAITED_PAD, BOT_DIFFICULTIES, SLOT_COUNT, type BotDifficulty } from '../contracts';
+import { AWAITED_PAD, BOT_DIFFICULTIES, SLOT_COUNT, VOICE_FRAME_SAMPLES, type BotDifficulty } from '../contracts';
 import { ARENAS } from '../sim/arenas';
 import type { Dir, PlayerInput } from '../sim/types';
 
 /**
  * Raised whenever a message or the rules change in a way an older game cannot follow.
  * 2: the 'device' message (a player switches controls on a seat) and seats waiting for a controller.
+ * 3: voices - the 'mic' message, the microphone of every computer of the room, voice packets.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';
@@ -81,6 +82,8 @@ export interface RoomPeer {
   id: string;
   /** Round trip to the relay in milliseconds, as that computer last measured it. */
   ping: number | null;
+  /** The microphone of that computer is on: the others may hear it. */
+  mic: boolean;
 }
 
 export type RoomPhase = 'lobby' | 'match';
@@ -231,7 +234,9 @@ export type ClientMessage =
   | { type: 'next'; round: number }
   | { type: 'rematch' }
   | { type: 'toRoom' }
-  | { type: 'ping'; id: number; rtt: number | null };
+  | { type: 'ping'; id: number; rtt: number | null }
+  /** This computer's microphone went on or off. */
+  | { type: 'mic'; on: boolean };
 
 export type ServerMessage =
   | { type: 'welcome'; peer: string; room: RoomState }
@@ -332,6 +337,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return isInt(data.id, 0, BIG) && (data.rtt === null || isInt(data.rtt, 0, 600_000))
         ? { type: 'ping', id: data.id, rtt: data.rtt }
         : null;
+    case 'mic':
+      return typeof data.on === 'boolean' ? { type: 'mic', on: data.on } : null;
     default:
       return null;
   }
@@ -345,7 +352,8 @@ function asRoom(value: unknown): RoomState | null {
   const peerList: RoomPeer[] = [];
   for (const peer of peers) {
     if (!isFields(peer) || !isText(peer.id, 64) || !(peer.ping === null || isInt(peer.ping, 0, BIG))) return null;
-    peerList.push({ id: peer.id, ping: peer.ping });
+    if (typeof peer.mic !== 'boolean') return null;
+    peerList.push({ id: peer.id, ping: peer.ping, mic: peer.mic });
   }
   const seatList: (RoomSeat | null)[] = [];
   for (const seat of seats) {
@@ -435,4 +443,45 @@ export function parseServerMessage(text: string): ServerMessage | null {
     default:
       return null;
   }
+}
+
+// ───────────────────────────── voices ─────────────────────────────
+
+/**
+ * Voices travel apart from the JSON messages, in binary WebSocket messages. While its player
+ * speaks, a computer whose microphone is on sends a packet per frame of it (VOICE_FRAME_SAMPLES
+ * samples, 20 ms): a format byte, then the samples - VOICE_FORMAT_MULAW, one μ-law byte each
+ * (src/net/voice.ts). The relay passes it on to the other computers of the room with the sender
+ * in front: the length of its id in one byte, then the id, one byte per character.
+ */
+export const VOICE_FORMAT_MULAW = 1;
+/** Bytes of a voice packet as a computer sends it. */
+export const VOICE_PACKET_BYTES = 1 + VOICE_FRAME_SAMPLES;
+
+/** A voice packet the relay passes on: the one format there is, at its size. */
+export function isVoicePacket(bytes: Uint8Array): boolean {
+  return bytes.length === VOICE_PACKET_BYTES && bytes[0] === VOICE_FORMAT_MULAW;
+}
+
+/** Ids are short printable ASCII (the relay's are "p" and a number). */
+const isIdByte = (byte: number): boolean => byte > 0x20 && byte < 0x7f;
+
+/** A voice packet with the computer that sent it in front, as the relay passes it on. */
+export function relayedVoice(from: string, packet: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(1 + from.length + packet.length);
+  bytes[0] = from.length;
+  for (let i = 0; i < from.length; i++) bytes[1 + i] = from.charCodeAt(i);
+  bytes.set(packet, 1 + from.length);
+  return bytes;
+}
+
+/** A voice packet from the relay: who sent it, and its samples (μ-law); null for anything else. */
+export function parseRelayedVoice(bytes: Uint8Array): { from: string; samples: Uint8Array } | null {
+  const length = bytes[0] ?? 0;
+  if (length < 1 || length > 64 || bytes.length !== 1 + length + VOICE_PACKET_BYTES) return null;
+  const id = bytes.subarray(1, 1 + length);
+  if (!id.every(isIdByte)) return null;
+  const packet = bytes.subarray(1 + length);
+  if (!isVoicePacket(packet)) return null;
+  return { from: String.fromCharCode(...id), samples: packet.subarray(1) };
 }

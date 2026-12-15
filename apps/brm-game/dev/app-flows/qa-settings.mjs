@@ -10,11 +10,11 @@
 import { assertEqual, expectScreen, press, pressTimes, ready, waitForScreen, watchConsole } from './lib.mjs';
 
 const KEY = 'miccia-corta.settings.v1';
-const DEFAULTS = ['80', '60', '90', 'Alta', 'Sì'];
+const DEFAULTS = ['80', '60', '90', '100', 'Alta', 'Sì'];
 
 const values = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.mc-settings .mc-row .mc-row__value')].slice(0, 5).map((el) => el.textContent),
+    [...document.querySelectorAll('.mc-settings .mc-row .mc-row__value')].slice(0, 6).map((el) => el.textContent),
   );
 const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY);
 
@@ -51,13 +51,23 @@ export default async function settings({ page, shot, wait, baseUrl, log }) {
   await press(page, 'KeyS');
   await pressTimes(page, 'KeyD', 3);
   await press(page, 'KeyS');
+  await pressTimes(page, 'KeyA', 4);
+  await press(page, 'KeyS');
   await press(page, 'KeyA');
   await press(page, 'KeyS');
   await press(page, 'Space');
-  assertEqual(await values(page), ['60', '40', '100', 'Media', 'No'], 'new values shown');
+  assertEqual(await values(page), ['60', '40', '100', '60', 'Media', 'No'], 'new values shown');
   assertEqual(
     await stored(page),
-    { version: 1, masterVolume: 60, musicVolume: 40, sfxVolume: 100, quality: 'medium', screenShake: false },
+    {
+      version: 1,
+      masterVolume: 60,
+      musicVolume: 40,
+      sfxVolume: 100,
+      voiceVolume: 60,
+      quality: 'medium',
+      screenShake: false,
+    },
     'stored at once',
   );
   await wait(250);
@@ -68,7 +78,7 @@ export default async function settings({ page, shot, wait, baseUrl, log }) {
   // ── back after a reload ──
   await page.reload();
   await openSettings(page);
-  assertEqual(await values(page), ['60', '40', '100', 'Media', 'No'], 'the settings survive a reload');
+  assertEqual(await values(page), ['60', '40', '100', '60', 'Media', 'No'], 'the settings survive a reload');
 
   // ── broken data ──
   await reloadWith(page, '{"version":1,"masterVol');
@@ -80,9 +90,18 @@ export default async function settings({ page, shot, wait, baseUrl, log }) {
   assertEqual(await values(page), DEFAULTS, 'an older format: defaults');
   await reloadWith(
     page,
-    '{"version":1,"masterVolume":1000,"musicVolume":-5,"sfxVolume":"forte","quality":"ultra","screenShake":"si","extra":true}',
+    '{"version":1,"masterVolume":1000,"musicVolume":-5,"sfxVolume":"forte","voiceVolume":"alto","quality":"ultra","screenShake":"si","extra":true}',
   );
-  assertEqual(await values(page), ['100', '0', '90', 'Alta', 'Sì'], 'nonsense repaired field by field');
+  assertEqual(await values(page), ['100', '0', '90', '100', 'Alta', 'Sì'], 'nonsense repaired field by field');
+  await reloadWith(
+    page,
+    '{"version":1,"masterVolume":30,"musicVolume":20,"sfxVolume":10,"quality":"low","screenShake":false}',
+  );
+  assertEqual(
+    await values(page),
+    ['30', '20', '10', '100', 'Bassa', 'No'],
+    'settings stored before the voices keep their values, the voices at full volume',
+  );
   await reloadWith(page, '[1,2,3]');
   assertEqual(await values(page), DEFAULTS, 'not an object: defaults');
   await reloadWith(page, 'null');

@@ -254,7 +254,16 @@ export default async function online({ page, shot, wait, baseUrl, log }) {
     'the pause says the match goes on',
   );
   await shot('08-paused-online');
-  await pressTimes(page, 'KeyS', 2);
+  const entries = await page.evaluate(() =>
+    [...document.querySelectorAll('.mc-pause__list .mc-button:not([hidden])')].map((entry) => entry.textContent.trim()),
+  );
+  assertEqual(
+    entries.slice(0, 2),
+    ['Riprendi', 'Accendi il microfono'],
+    'online, the pause menu offers the microphone',
+  );
+  assertEqual(entries.length, 4, 'four entries');
+  await pressTimes(page, 'KeyS', 3);
   await press(page, 'Space');
   assertEqual(
     await textOf(page, '.mc-pause__sheet--confirm .mc-pause__detail'),

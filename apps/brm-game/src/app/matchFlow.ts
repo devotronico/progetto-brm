@@ -48,6 +48,7 @@ import {
   roundRenderInfo,
   type MatchState,
 } from './match';
+import type { VoiceView } from './room';
 import { createDrivers, createNetDrivers, stepNetRound, stepRound, type BotFactory, type PlayerDriver } from './round';
 import { T } from './strings';
 import {
@@ -99,6 +100,8 @@ export interface MatchFlowOptions {
   openSettings(onClose: () => void): void;
   /** A notice for the players (online: somebody left). */
   notify(text: string): void;
+  /** Online: the pause menu turns the microphone on or off. */
+  onMic(): void;
   /** The match was finished or abandoned and its interface is gone. */
   onExit(target: MatchExit, notice?: MatchNotice): void;
 }
@@ -136,6 +139,8 @@ export interface MatchFlow {
   syncDevices(): void;
   /** Online: the computer of these participants left the room. */
   playersLeft(players: readonly number[]): void;
+  /** Online: this computer's microphone and who is heard, for the HUD and the pause menu. */
+  setVoices(voices: VoiceView): void;
   dispose(): void;
 }
 
@@ -154,6 +159,8 @@ interface LocalPlayer {
 
 interface Online {
   readonly link: NetLink;
+  /** The computer of each participant, null for the CPUs: whose voice is whose. */
+  peers: (string | null)[];
   /** The round being played, as the relay counts them (from 0). */
   round: number;
   /** The participants played on this computer. */
@@ -222,6 +229,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   let resultShown = false;
   /** The players looked away while no round was running: the next round must wait for them. */
   let awayBetweenRounds = false;
+  let voices: VoiceView = { mic: 'off', transmitting: false, unavailable: false, speaking: new Set() };
 
   const hud = createHud();
   const stage = createStageOverlay();
@@ -241,6 +249,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   const pause = createPauseOverlay({
     feedback,
     onResume: () => resume(),
+    onMic: () => options.onMic(),
     onSettings: () => {
       settingsOpen = true;
       pause.setCovered(true);
@@ -404,15 +413,27 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     round = null;
     phase = 'countdown';
     net.round = -1;
+    net.peers = settings.participants.map((participant) => (participant.kind === 'human' ? participant.peer : null));
     net.local = localPlayers(next.settings.participants);
     net.difficulty = settings.difficulty;
     net.role = net.link.isHost() ? 'host' : 'guest';
     hud.setMatch(next);
     hud.setVisible(true);
+    paintVoices();
     applyInsets();
     results.hide();
     stage.clear();
     audio.play('ready');
+  }
+
+  /** Whose voice is heard on the HUD - this computer's players while its microphone hears them - and the pause menu's entry. */
+  function paintVoices(): void {
+    pause.setMic(net === null ? null : voices.mic);
+    if (net === null) return;
+    const me = net.link.peer;
+    hud.setSpeaking(
+      net.peers.map((peer) => peer !== null && (peer === me ? voices.transmitting : voices.speaking.has(peer))),
+    );
   }
 
   function beginNetRound(entry: Extract<FeedEntry, { type: 'round' }>): void {
@@ -617,6 +638,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     stop();
     net = {
       link,
+      peers: [],
       round: -1,
       local: [],
       sent: new Map(),
@@ -639,6 +661,8 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     settingsOpen = false;
     awayBetweenRounds = false;
     hud.setVisible(false);
+    hud.setSpeaking([]);
+    pause.setMic(null);
     stage.clear();
     results.hide();
     pause.close();
@@ -752,6 +776,11 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       }
     },
     syncDevices,
+
+    setVoices(next: VoiceView): void {
+      voices = next;
+      paintVoices();
+    },
 
     playersLeft(players: readonly number[]): void {
       if (match === null) return;

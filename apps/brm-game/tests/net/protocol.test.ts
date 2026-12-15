@@ -3,14 +3,19 @@ import { AWAITED_PAD, SLOT_COUNT } from '../../src/contracts';
 import {
   DEFAULT_ROOM_OPTIONS,
   IDLE_INPUT,
+  VOICE_FORMAT_MULAW,
+  VOICE_PACKET_BYTES,
   decodeInput,
   encodeInput,
   inviteUrl,
+  isVoicePacket,
   normalizeRoomCode,
   normalizeRoomOptions,
   parseClientMessage,
+  parseRelayedVoice,
   parseServerMessage,
   relayUrl,
+  relayedVoice,
   roomCpuLimit,
   roomParticipants,
   roomSeatViews,
@@ -166,6 +171,10 @@ describe('messages', () => {
     });
     expect(parseClientMessage('{"type":"device","slot":4,"device":"kb1"}')).toBeNull();
     expect(parseClientMessage('{"type":"device","slot":0}')).toBeNull();
+    expect(parseClientMessage('{"type":"mic","on":true}')).toEqual({ type: 'mic', on: true });
+    expect(parseClientMessage('{"type":"mic","on":false}')).toEqual({ type: 'mic', on: false });
+    expect(parseClientMessage('{"type":"mic","on":1}')).toBeNull();
+    expect(parseClientMessage('{"type":"mic"}')).toBeNull();
     expect(parseClientMessage('{"type":"start","extra":1}')).toEqual({ type: 'start' });
     expect(parseClientMessage('[1,2]')).toBeNull();
     expect(parseClientMessage('not json')).toBeNull();
@@ -176,7 +185,7 @@ describe('messages', () => {
     const room = {
       code: 'ABCD',
       host: 'p1',
-      peers: [{ id: 'p1', ping: 12 }],
+      peers: [{ id: 'p1', ping: 12, mic: true }],
       seats: [{ peer: 'p1', device: 'kb1' }, null, null, null],
       options: DEFAULT_ROOM_OPTIONS,
       phase: 'lobby',
@@ -187,6 +196,10 @@ describe('messages', () => {
       room,
     });
     expect(parseServerMessage(JSON.stringify({ type: 'room', room: { ...room, seats: [null] } }))).toBeNull();
+    // A computer without its microphone is from an older relay.
+    expect(
+      parseServerMessage(JSON.stringify({ type: 'room', room: { ...room, peers: [{ id: 'p1', ping: 12 }] } })),
+    ).toBeNull();
     expect(parseServerMessage('{"type":"frames","round":1,"tick":5,"inputs":[[36,100],[36,36]]}')).toEqual({
       type: 'frames',
       round: 1,
@@ -217,5 +230,39 @@ describe('messages', () => {
         }),
       ),
     ).not.toBeNull();
+  });
+});
+
+describe('voice packets', () => {
+  const packet = (): Uint8Array => {
+    const bytes = Uint8Array.from({ length: VOICE_PACKET_BYTES }, (_, i) => i % 256);
+    bytes[0] = VOICE_FORMAT_MULAW;
+    return bytes;
+  };
+
+  it('are a format byte and a frame of samples', () => {
+    expect(isVoicePacket(packet())).toBe(true);
+    expect(isVoicePacket(packet().subarray(1))).toBe(false);
+    expect(isVoicePacket(new Uint8Array(VOICE_PACKET_BYTES))).toBe(false);
+  });
+
+  it('carry who sent them once the relay passes them on', () => {
+    const relayed = relayedVoice('p12', packet());
+    expect(relayed).toHaveLength(1 + 3 + VOICE_PACKET_BYTES);
+    const read = parseRelayedVoice(relayed);
+    expect(read?.from).toBe('p12');
+    expect(read?.samples).toEqual(packet().subarray(1));
+  });
+
+  it('from the relay are read with care', () => {
+    const relayed = relayedVoice('p1', packet());
+    expect(parseRelayedVoice(relayed.subarray(0, relayed.length - 1))).toBeNull();
+    expect(parseRelayedVoice(new Uint8Array(0))).toBeNull();
+    expect(parseRelayedVoice(relayedVoice('', packet()))).toBeNull();
+    expect(parseRelayedVoice(relayedVoice('p 1', packet()))).toBeNull();
+    expect(parseRelayedVoice(relayedVoice('p'.repeat(65), packet()))).toBeNull();
+    const unknown = packet();
+    unknown[0] = VOICE_FORMAT_MULAW + 1;
+    expect(parseRelayedVoice(relayedVoice('p1', unknown))).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import {
   serializeSettings,
   stepQuality,
   stepVolume,
+  voiceVolume,
   type Settings,
   type SettingsStorage,
 } from '../../src/app/settings';
@@ -25,7 +26,14 @@ function memoryStorage(initial: Record<string, string> = {}): SettingsStorage & 
   };
 }
 
-const custom: Settings = { masterVolume: 30, musicVolume: 0, sfxVolume: 100, quality: 'low', screenShake: false };
+const custom: Settings = {
+  masterVolume: 30,
+  musicVolume: 0,
+  sfxVolume: 100,
+  voiceVolume: 50,
+  quality: 'low',
+  screenShake: false,
+};
 
 describe('defaults', () => {
   it('are valid settings', () => {
@@ -153,5 +161,21 @@ describe('stepping values', () => {
 describe('audioVolumes', () => {
   it('converts percentages to 0..1', () => {
     expect(audioVolumes(custom)).toEqual({ master: 0.3, music: 0, sfx: 1 });
+  });
+});
+
+describe('voiceVolume', () => {
+  it('puts the voices under the general volume', () => {
+    expect(voiceVolume(custom)).toBeCloseTo(0.15);
+    expect(voiceVolume({ ...custom, masterVolume: 100, voiceVolume: 100 })).toBe(1);
+    expect(voiceVolume({ ...custom, voiceVolume: 0 })).toBe(0);
+  });
+
+  it('is there for settings stored before the voices existed', () => {
+    const older = { version: 1, masterVolume: 30, musicVolume: 0, sfxVolume: 100, quality: 'low', screenShake: false };
+    expect(parseSettings(JSON.stringify(older))).toEqual({
+      ...custom,
+      voiceVolume: DEFAULT_SETTINGS.voiceVolume,
+    });
   });
 });

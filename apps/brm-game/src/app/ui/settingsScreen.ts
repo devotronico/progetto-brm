@@ -37,6 +37,7 @@ const VOLUME_ROWS: readonly { key: VolumeKey; label: string }[] = [
   { key: 'masterVolume', label: T.settings.master },
   { key: 'musicVolume', label: T.settings.music },
   { key: 'sfxVolume', label: T.settings.sfx },
+  { key: 'voiceVolume', label: T.settings.voices },
 ];
 
 const yesNo = (value: boolean): string => (value ? T.common.yes : T.common.no);

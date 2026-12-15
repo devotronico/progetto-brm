@@ -6,6 +6,7 @@
  *   src/render   three.js presentation          → createRenderer()
  *   src/input    keyboards + gamepads           → createInputManager()
  *   src/audio    Web Audio sound and music      → createAudioManager()
+ *   src/voice    microphone and voices online   → createVoiceChat()
  *   src/app      screens, match flow, main loop (the only place that wires modules together)
  */
 import type { RoomState } from './net/protocol';
@@ -210,6 +211,58 @@ export interface AudioManager {
   dispose(): void;
 }
 
+// ───────────────────────────── voice ─────────────────────────────
+
+/** Voices are mono frames of VOICE_FRAME_SAMPLES samples at VOICE_SAMPLE_RATE (20 ms), floats in [-1, 1]. */
+export const VOICE_SAMPLE_RATE = 16000;
+export const VOICE_FRAME_SAMPLES = 320;
+
+/** This computer's microphone: off, waiting for the browser (and the player's permission), or listening. */
+export type MicState = 'off' | 'starting' | 'on';
+
+/**
+ * Why the microphone did not start, or went off by itself: the player or the system refused it,
+ * there is none, the page may not use one (only a secure page may: HTTPS or localhost), the
+ * browser cannot capture, it was unplugged, or anything else (another program holds it).
+ */
+export type MicProblem = 'denied' | 'missing' | 'insecure' | 'unsupported' | 'lost' | 'failed';
+
+/**
+ * Voice chat of an online room: this computer's microphone and the voices of the other
+ * computers. Frames go out and come in as plain samples (VOICE_FRAME_SAMPLES at
+ * VOICE_SAMPLE_RATE); how they travel is the business of src/net.
+ *
+ * Usage by the app:
+ *   voice.setMic(true)                      // a press of the player: the browser may ask first
+ *   voice.onFrame(frame => send(frame))     // frames come only while the player speaks
+ *   voice.play(peer, frame)                 // a frame of another computer arrived
+ *   every animation frame: voice.speaking() // who is heard right now
+ */
+export interface VoiceChat {
+  /** Why the microphone can never start here ('insecure', 'unsupported'), or null when it can. */
+  readonly unavailable: MicProblem | null;
+  readonly mic: MicState;
+  /** The microphone is on and hears the player speak: frames are going out. */
+  readonly transmitting: boolean;
+  /** Creates or resumes the audio of the voices. Call from user gestures; safe to call repeatedly. */
+  unlock(): void;
+  /** Turns the microphone on - the browser may ask the player first - or off. Reported by onMicChange. */
+  setMic(on: boolean): void;
+  /** The microphone changed state; `problem` says why it did not start, or went off by itself. */
+  onMicChange(listener: (mic: MicState, problem: MicProblem | null) => void): () => void;
+  /** A frame of this computer's voice, while the player speaks. Returns an unsubscribe function. */
+  onFrame(listener: (frame: Float32Array) => void): () => void;
+  /** Plays a frame of another computer's voice, after the ones it sent before. */
+  play(from: string, frame: Float32Array): void;
+  /** The other computers whose voice is playing right now. */
+  speaking(): ReadonlySet<string>;
+  /** Volume of the voices, 0 … 1. */
+  setVolume(volume: number): void;
+  /** Stops and forgets every voice (the room was left). The microphone is not touched. */
+  clear(): void;
+  dispose(): void;
+}
+
 // ───────────────────────────── bots ─────────────────────────────
 
 export type BotDifficulty = 'easy' | 'normal' | 'hard';
@@ -276,6 +329,17 @@ export interface OnlineDebugInfo {
   room: RoomState | null;
   /** Latest round trip to the relay, in milliseconds. */
   ping: number | null;
+  /** The voice chat of the room. */
+  voice: {
+    mic: MicState;
+    /** This computer's microphone hears the player speak. */
+    transmitting: boolean;
+    /** The other computers heard right now. */
+    speaking: string[];
+    /** Voice packets sent to the relay and received from it since the room was entered. */
+    sent: number;
+    received: number;
+  };
 }
 
 /**

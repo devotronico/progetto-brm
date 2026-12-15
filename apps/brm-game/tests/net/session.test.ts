@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROOM_OPTIONS, PROTOCOL_VERSION, type RoomState, type ServerMessage } from '../../src/net/protocol';
+import { VOICE_FRAME_SAMPLES } from '../../src/contracts';
+import {
+  DEFAULT_ROOM_OPTIONS,
+  PROTOCOL_VERSION,
+  VOICE_FORMAT_MULAW,
+  VOICE_PACKET_BYTES,
+  relayedVoice,
+  type RoomState,
+  type ServerMessage,
+} from '../../src/net/protocol';
 import {
   PING_EVERY_MS,
   createQueue,
@@ -12,7 +21,7 @@ import {
 const room = (patch: Partial<RoomState> = {}): RoomState => ({
   code: 'KPQR',
   host: 'p1',
-  peers: [{ id: 'p1', ping: null }],
+  peers: [{ id: 'p1', ping: null, mic: false }],
   seats: [null, null, null, null],
   options: { ...DEFAULT_ROOM_OPTIONS },
   phase: 'lobby',
@@ -25,6 +34,7 @@ function fakeSession(listener: SessionListener = {}, intent: SessionOptions['int
   let closed = false;
   let time = 0;
   const sent: unknown[] = [];
+  const binary: Uint8Array[] = [];
   const session = openSession({
     url: 'ws://relay.test/net',
     intent,
@@ -32,13 +42,19 @@ function fakeSession(listener: SessionListener = {}, intent: SessionOptions['int
     now: () => time,
     socketFactory: (_, given) => {
       handlers = given;
-      return { send: (text) => sent.push(JSON.parse(text)), close: () => (closed = true) };
+      return {
+        send: (text) => sent.push(JSON.parse(text)),
+        sendBinary: (bytes) => binary.push(bytes),
+        close: () => (closed = true),
+      };
     },
   });
   return {
     session,
     sent,
+    binary,
     open: () => handlers!.open(),
+    receiveBinary: (bytes: Uint8Array) => handlers!.binary(bytes),
     receive: (message: ServerMessage | string) =>
       handlers!.message(typeof message === 'string' ? message : JSON.stringify(message)),
     drop: () => handlers!.close(),
@@ -146,6 +162,50 @@ describe('the session', () => {
     fake.advance(PING_EVERY_MS);
     fake.session.update();
     expect(fake.sent.at(-1)).toEqual({ type: 'ping', id: 2, rtt: 35 });
+  });
+});
+
+describe('voices', () => {
+  const tone = Float32Array.from({ length: VOICE_FRAME_SAMPLES }, (_, i) => 0.5 * Math.sin(i / 3));
+
+  it('go out once the session is in a room, a packet per frame', () => {
+    const fake = fakeSession();
+    fake.session.sendVoice(tone);
+    fake.open();
+    fake.session.sendVoice(tone);
+    expect(fake.binary).toHaveLength(0);
+    fake.receive({ type: 'welcome', peer: 'p1', room: room() });
+    fake.session.sendVoice(tone);
+    expect(fake.binary).toHaveLength(1);
+    expect(fake.binary[0]).toHaveLength(VOICE_PACKET_BYTES);
+    expect(fake.binary[0]![0]).toBe(VOICE_FORMAT_MULAW);
+    fake.session.close();
+    fake.session.sendVoice(tone);
+    expect(fake.binary).toHaveLength(1);
+  });
+
+  it('of the others come in as frames, with who sent them', () => {
+    const heard: [string, Float32Array][] = [];
+    const fake = fakeSession({ voice: (from, frame) => heard.push([from, frame]) });
+    const outgoing = fakeSession();
+    outgoing.open();
+    outgoing.receive({ type: 'welcome', peer: 'p2', room: room() });
+    outgoing.session.sendVoice(tone);
+    const packet = outgoing.binary[0]!;
+
+    fake.open();
+    // Not in a room yet: nobody to hear.
+    fake.receiveBinary(relayedVoice('p2', packet));
+    fake.receive({ type: 'welcome', peer: 'p1', room: room() });
+    fake.receiveBinary(relayedVoice('p2', packet));
+    // Its own voice, anything else: ignored.
+    fake.receiveBinary(relayedVoice('p1', packet));
+    fake.receiveBinary(packet);
+    fake.receiveBinary(new Uint8Array([2, 0x70, 0x32]));
+    expect(heard.map(([from]) => from)).toEqual(['p2']);
+    const frame = heard[0]![1];
+    expect(frame).toHaveLength(VOICE_FRAME_SAMPLES);
+    for (let i = 0; i < VOICE_FRAME_SAMPLES; i++) expect(Math.abs(frame[i]! - tone[i]!)).toBeLessThan(0.02);
   });
 });
 

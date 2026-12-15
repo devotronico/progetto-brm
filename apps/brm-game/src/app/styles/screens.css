@@ -682,6 +682,98 @@
   color: var(--ember-ink);
 }
 
+/* Its microphone is on: the badge takes the corner where a seat of this computer has its X. */
+.mc-seat__voice {
+  position: absolute;
+  top: -0.75rem;
+  right: -0.75rem;
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+/* This computer's microphone: paper while off, ember while on, the voice dancing while it hears the player. */
+.mc-room__mic {
+  flex: none;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.3rem 0.8rem 0.38rem 0.38rem;
+  font-size: 1rem;
+  border-radius: 999px;
+  box-shadow: 0 0.28rem 0 var(--ink);
+}
+
+.mc-room__mic:active {
+  box-shadow: 0 0.08rem 0 var(--ink);
+}
+
+.mc-room__mic-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  color: var(--ink-soft);
+  background: rgba(42, 31, 61, 0.09);
+  border-radius: 50%;
+}
+
+.mc-room__mic-icon .mc-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.mc-room__mic-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.mc-room__mic-label {
+  font-weight: 700;
+}
+
+.mc-room__mic-state {
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.mc-room__mic .mc-keycap {
+  font-size: 0.86rem;
+}
+
+.mc-room__mic.is-on,
+.mc-room__mic.is-starting {
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+}
+
+.mc-room__mic.is-on .mc-room__mic-icon,
+.mc-room__mic.is-starting .mc-room__mic-icon {
+  color: var(--ink);
+  background: rgba(255, 244, 220, 0.6);
+}
+
+.mc-room__mic.is-on .mc-room__mic-state,
+.mc-room__mic.is-starting .mc-room__mic-state {
+  color: var(--ink);
+}
+
+/* Waiting for the browser - and for the player's permission. */
+.mc-room__mic.is-starting .mc-room__mic-icon {
+  animation: mc-breathe 1.1s ease-in-out infinite;
+}
+
+.mc-room__mic.is-live {
+  box-shadow:
+    0 0.28rem 0 var(--ink),
+    0 0 0 0.32rem rgba(255, 210, 63, 0.5);
+}
+
+/* The page cannot use a microphone (not https): a press only explains why. */
+.mc-room__mic.is-unavailable {
+  color: rgba(42, 31, 61, 0.55);
+  background: #c9c3b6;
+}
+
 /* The options of a room are the host's: the others only read them. */
 .mc-room .mc-row.is-readonly .mc-row__arrow {
   visibility: hidden;

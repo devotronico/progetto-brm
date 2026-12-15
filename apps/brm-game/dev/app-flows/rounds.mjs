@@ -15,6 +15,7 @@ import {
   musicPlayed,
   playOutMatch,
   press,
+  pressTimes,
   ready,
   renderLog,
   scoresOf,
@@ -178,9 +179,8 @@ export default async function rounds({ page, shot, wait, log }) {
   await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await expectScreen(page, 'settings');
-  await press(page, 'ArrowDown');
-  await press(page, 'ArrowDown');
-  await press(page, 'ArrowDown');
+  // Master, music, effects and voices, then the quality.
+  await pressTimes(page, 'ArrowDown', 4);
   await press(page, 'ArrowLeft');
   assertEqual((await renderLog(page)).quality, 'medium', 'quality changed while a match is paused');
   await wait(300);

@@ -118,6 +118,20 @@ export function garland(extraClass = ''): HTMLElement {
   return h('div', { class: `mc-garland ${extraClass}`.trim(), 'aria-hidden': 'true' });
 }
 
+/**
+ * A round badge with the microphone of a player whose voice may be heard; while it is, the
+ * badge or one of its ancestors takes is-speaking and the microphone gives way to bars of
+ * sound that move (.mc-voice in base.css).
+ */
+export function voiceBadge(className: string, label: string): HTMLElement {
+  return h(
+    'span',
+    { class: `mc-voice ${className}`, role: 'img', 'aria-label': label, title: label },
+    icon('mic', 'mc-icon mc-voice__mic'),
+    icon('voice', 'mc-icon mc-voice__bars'),
+  );
+}
+
 /** A small rounded label for a key or a button name. */
 export function keycap(text: string): HTMLElement {
   return h('kbd', { class: 'mc-keycap' }, text);

@@ -10,7 +10,7 @@ import { h, setChildren, setText } from './dom';
 import { icon, portrait } from './icons';
 import { deviceKeys, joinControl } from './keyHints';
 import { miniMap } from './miniMap';
-import { keycap } from './widgets';
+import { keycap, voiceBadge } from './widgets';
 
 const title = (tag: string, look: SlotLook): HTMLElement =>
   h(
@@ -107,8 +107,12 @@ export function humanSeat(
 }
 
 /** A player on another computer of an online room, with its round trip to the relay. */
-export function remoteSeat(look: SlotLook, ping: number | null): HTMLElement[] {
-  return [
+/**
+ * A player of another computer. `mic`: that computer's microphone is on - a badge in the corner,
+ * which comes alive while the voice is heard (class is-speaking on the seat, roomScreen.ts).
+ */
+export function remoteSeat(look: SlotLook, ping: number | null, mic: boolean): HTMLElement[] {
+  const card: HTMLElement[] = [
     h('div', { class: 'mc-seat__face' }, portrait(look, 'human')),
     h(
       'div',
@@ -118,6 +122,8 @@ export function remoteSeat(look: SlotLook, ping: number | null): HTMLElement[] {
       h('div', { class: 'mc-seat__keys' }, h('span', {}, ping === null ? '…' : T.online.room.ping(ping))),
     ),
   ];
+  if (mic) card.push(voiceBadge('mc-seat__voice', T.voice.heard));
+  return card;
 }
 
 export function cpuSeat(look: SlotLook, difficulty: BotDifficulty): HTMLElement[] {

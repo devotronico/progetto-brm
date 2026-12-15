@@ -8,7 +8,7 @@
 import type { EventEmitter } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { MAX_MESSAGE_BYTES, NET_PATH, parseClientMessage } from '../src/net/protocol';
 import { createRelay, type Relay, type RelayOptions } from './relay';
 
@@ -21,6 +21,17 @@ const MESSAGE_BURST = 600;
 const MESSAGES_PER_SECOND = 300;
 /** A computer that leaves this much unread is too far behind to keep up: it is dropped. */
 const MAX_BUFFERED_BYTES = 1 << 20;
+/**
+ * Voice packets a computer may send, apart from its messages: a burst of this many, refilled at
+ * this rate per second. A microphone sends 50 a second; the margin covers a page that stalled.
+ */
+const VOICE_BURST = 100;
+const VOICE_PACKETS_PER_SECOND = 60;
+/**
+ * Voices are the first thing a computer falling behind goes without: past this much unread they
+ * are dropped for it, so that the frames of the match - and the computer - keep up.
+ */
+const VOICE_BACKLOG_BYTES = 16 << 10;
 
 export interface AttachOptions extends RelayOptions {
   /** Close upgrade requests for other paths (the game's own server has nothing else to upgrade). */
@@ -32,11 +43,29 @@ export interface RelayEndpoint {
   close(): void;
 }
 
-interface Connection {
-  alive: boolean;
+/** A bucket of tokens: `burst` at most, refilled at `rate` a second. */
+interface Bucket {
   tokens: number;
   refilledAt: number;
 }
+
+interface Connection {
+  alive: boolean;
+  messages: Bucket;
+  voices: Bucket;
+}
+
+/** Takes a token from the bucket, if there is one. */
+function spend(bucket: Bucket, burst: number, rate: number, now: number): boolean {
+  bucket.tokens = Math.min(burst, bucket.tokens + ((now - bucket.refilledAt) / 1000) * rate);
+  bucket.refilledAt = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+const asBytes = (data: RawData): Buffer =>
+  Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
 
 const isRelayPath = (url: string | undefined): boolean => {
   try {
@@ -64,7 +93,12 @@ export function attachRelay(server: UpgradeSource, options: AttachOptions = {}):
   };
 
   sockets.on('connection', (ws: WebSocket) => {
-    const connection: Connection = { alive: true, tokens: MESSAGE_BURST, refilledAt: performance.now() };
+    const start = performance.now();
+    const connection: Connection = {
+      alive: true,
+      messages: { tokens: MESSAGE_BURST, refilledAt: start },
+      voices: { tokens: VOICE_BURST, refilledAt: start },
+    };
     connections.set(ws, connection);
     pump ??= setInterval(() => relay.pump(), PUMP_MS);
 
@@ -77,17 +111,19 @@ export function attachRelay(server: UpgradeSource, options: AttachOptions = {}):
         }
         ws.send(JSON.stringify(message));
       },
+      sendVoice(packet) {
+        if (ws.readyState !== ws.OPEN || ws.bufferedAmount > VOICE_BACKLOG_BYTES) return;
+        ws.send(packet);
+      },
     });
 
     ws.on('message', (data, isBinary) => {
       const now = performance.now();
-      connection.tokens = Math.min(
-        MESSAGE_BURST,
-        connection.tokens + ((now - connection.refilledAt) / 1000) * MESSAGES_PER_SECOND,
-      );
-      connection.refilledAt = now;
-      if (connection.tokens < 1 || isBinary) return;
-      connection.tokens -= 1;
+      if (isBinary) {
+        if (spend(connection.voices, VOICE_BURST, VOICE_PACKETS_PER_SECOND, now)) peer.voice(asBytes(data));
+        return;
+      }
+      if (!spend(connection.messages, MESSAGE_BURST, MESSAGES_PER_SECOND, now)) return;
       const message = parseClientMessage(data.toString());
       if (message !== null) peer.receive(message);
     });

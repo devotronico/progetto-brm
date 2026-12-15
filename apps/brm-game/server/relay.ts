@@ -5,6 +5,8 @@
  * (src/net/protocol.ts); the computers step identical simulations and report how
  * the round ended, which also keeps the score here. A computer that falls behind
  * never holds the others up: the clock does not wait, the late one catches up.
+ * Voices go through too, from a computer whose microphone is on to the others of
+ * its room, and the relay never looks inside them.
  *
  * Pure logic: the connections arrive as PeerLinks and time from `now()`, so the
  * same code runs behind the WebSocket server (attach.ts) and in the tests.
@@ -20,8 +22,10 @@ import {
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  isVoicePacket,
   normalizeRoomCode,
   normalizeRoomOptions,
+  relayedVoice,
   roomParticipants,
   roomStartBlocker,
   type ClientMessage,
@@ -53,6 +57,8 @@ const GAMEPADS: readonly string[] = GAMEPAD_DEVICES;
 /** One computer's connection, as the relay sees it. */
 export interface PeerLink {
   send(message: ServerMessage): void;
+  /** A voice packet of another computer of the room (protocol.ts, relayedVoice); it may be dropped. */
+  sendVoice(packet: Uint8Array): void;
 }
 
 export interface RelayOptions {
@@ -68,6 +74,8 @@ export interface RelayOptions {
 export interface RelayPeer {
   readonly id: string;
   receive(message: ClientMessage): void;
+  /** A voice packet of this computer (protocol.ts, "voices"). */
+  voice(packet: Uint8Array): void;
   leave(): void;
 }
 
@@ -83,6 +91,7 @@ interface Peer {
   readonly link: PeerLink;
   room: Room | null;
   ping: number | null;
+  mic: boolean;
 }
 
 /**
@@ -141,7 +150,7 @@ export function createRelay(options: RelayOptions = {}): Relay {
     return {
       code: room.code,
       host: room.host.id,
-      peers: room.peers.map((peer) => ({ id: peer.id, ping: peer.ping })),
+      peers: room.peers.map((peer) => ({ id: peer.id, ping: peer.ping, mic: peer.mic })),
       seats: room.seats.map((seat) => (seat === null ? null : { ...seat })),
       options: { ...room.options },
       phase: room.match === null ? 'lobby' : 'match',
@@ -402,6 +411,22 @@ export function createRelay(options: RelayOptions = {}): Relay {
     }
   }
 
+  // ───────────────────────────── voices ─────────────────────────────
+
+  /** The microphone is everybody's business, during a match too: the room hears about it at once. */
+  function setMic(peer: Peer, on: boolean): void {
+    if (peer.mic === on) return;
+    peer.mic = on;
+    if (peer.room !== null) broadcastRoom(peer.room);
+  }
+
+  function voice(peer: Peer, packet: Uint8Array): void {
+    const room = peer.room;
+    if (room === null || !peer.mic || room.peers.length < 2 || !isVoicePacket(packet)) return;
+    const relayed = relayedVoice(peer.id, packet);
+    for (const other of room.peers) if (other !== peer) other.link.sendVoice(relayed);
+  }
+
   // ───────────────────────────── peers ─────────────────────────────
 
   function receive(peer: Peer, message: ClientMessage): void {
@@ -412,6 +437,7 @@ export function createRelay(options: RelayOptions = {}): Relay {
       if (news && peer.room !== null && peer.room.match === null) broadcastRoom(peer.room);
       return;
     }
+    if (message.type === 'mic') return setMic(peer, message.on);
     if (message.type === 'create') return create(peer, message.version);
     if (message.type === 'join') return join(peer, message.version, message.code);
     const room = peer.room;
@@ -455,12 +481,15 @@ export function createRelay(options: RelayOptions = {}): Relay {
     connect(link: PeerLink): RelayPeer {
       lastPeerId += 1;
       peerCount += 1;
-      const peer: Peer = { id: `p${lastPeerId}`, link, room: null, ping: null };
+      const peer: Peer = { id: `p${lastPeerId}`, link, room: null, ping: null, mic: false };
       let connected = true;
       return {
         id: peer.id,
         receive(message: ClientMessage): void {
           if (connected) receive(peer, message);
+        },
+        voice(packet: Uint8Array): void {
+          if (connected) voice(peer, packet);
         },
         leave(): void {
           if (!connected) return;

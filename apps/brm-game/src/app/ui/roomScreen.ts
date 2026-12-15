@@ -2,10 +2,18 @@ import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook 
 import { inviteUrl, roomSeatViews, roomStartBlocker, type RoomSeatView } from '../../net/protocol';
 import type { ArenaDef } from '../../sim/types';
 import { isSeatDevice, type LobbyRow, type OptionRow } from '../lobby';
-import { canAdjustRoom, isRoomHost, roomRowEnabled, type RoomAction, type RoomCursor, type RoomView } from '../room';
+import {
+  canAdjustRoom,
+  isRoomHost,
+  roomRowEnabled,
+  type RoomAction,
+  type RoomCursor,
+  type RoomView,
+  type VoiceView,
+} from '../room';
 import { T, roundTimeLabel } from '../strings';
 import { h, replayAnimation, setChildren, setText, setVisible } from './dom';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
 import {
   cpuSeat,
   createArenaCard,
@@ -16,7 +24,7 @@ import {
   seatLeaveButton,
   type SeatControls,
 } from './seatCards';
-import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
+import { applySeatLook, button, garland, keycap, valueRow, type ValueRow } from './widgets';
 
 export interface RoomScreenOptions {
   /** The arena catalogue, in the order the Arena row goes through it. */
@@ -25,6 +33,8 @@ export interface RoomScreenOptions {
   describeDevice(device: DeviceId): DeviceInfo;
   /** "Copia link" was clicked. */
   onCopyLink(): void;
+  /** The microphone button was clicked. */
+  onMic(): void;
 }
 
 export interface RoomScreen {
@@ -32,6 +42,8 @@ export interface RoomScreen {
   render(view: RoomView, cursor: RoomCursor): void;
   /** Rebuilds the "how to join" line from the devices that can be used right now. */
   setDevices(devices: readonly DeviceInfo[]): void;
+  /** This computer's microphone, and who is heard right now. */
+  setVoices(voices: VoiceView): void;
 }
 
 const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
@@ -48,6 +60,8 @@ interface SeatElements {
   shown: string;
   /** Who sat there at the last render, to animate a new arrival. */
   occupant: string;
+  /** The other computer whose player sits there, to show when its voice is heard. */
+  peer: string | null;
 }
 
 /**
@@ -72,13 +86,33 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
   const computers = h('span', { class: 'mc-room__computers' });
   const chooser = h('span', { class: 'mc-room__chooser' });
 
+  // The microphone: off until the player turns it on, with V or with a click.
+  const micIcon = h('span', { class: 'mc-room__mic-icon' });
+  const micState = h('span', { class: 'mc-room__mic-state' });
+  const mic = h(
+    'button',
+    {
+      class: 'mc-button mc-room__mic',
+      type: 'button',
+      tabindex: -1,
+      'aria-pressed': 'false',
+      title: T.voice.keyHint,
+    },
+    micIcon,
+    h('span', { class: 'mc-room__mic-text' }, h('span', { class: 'mc-room__mic-label' }, T.voice.mic), micState),
+    keycap(T.voice.key),
+  );
+  mic.addEventListener('click', () => options.onMic());
+  let voices: VoiceView = { mic: 'off', transmitting: false, unavailable: false, speaking: new Set() };
+  let shownMicIcon: IconName | null = null;
+
   // ───────────────────────────── seats ─────────────────────────────
 
   const seats: SeatElements[] = SLOT_LOOKS.map((look) => {
     const el = h('div', { class: 'mc-seat' });
     applySeatLook(el, look);
     hover(el, 'seats', look.slot);
-    return { el, shown: '', occupant: '' };
+    return { el, shown: '', occupant: '', peer: null };
   });
 
   function drawSeat(target: SeatElements, look: SlotLook, seatView: RoomSeatView, view: RoomView): void {
@@ -86,6 +120,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
     let shown: string;
     let occupant = '';
     let draw: () => HTMLElement[];
+    target.peer = null;
     if (seatView.kind === 'human') {
       const { peer, device } = seatView.seat;
       // A player switching controls has not just arrived; the controller a seat waited for has.
@@ -105,9 +140,12 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
             seatLeaveButton(() => dispatch({ type: 'freeSeat', seat: look.slot })),
           );
       } else {
-        const ping = room.peers.find((entry) => entry.id === peer)?.ping ?? null;
-        shown = `remote|${occupant}|${ping}`;
-        draw = () => remoteSeat(look, ping);
+        const entry = room.peers.find((other) => other.id === peer);
+        const ping = entry?.ping ?? null;
+        const heard = entry?.mic ?? false;
+        target.peer = peer;
+        shown = `remote|${occupant}|${ping}|${heard}`;
+        draw = () => remoteSeat(look, ping, heard);
       }
     } else if (seatView.kind === 'cpu') {
       shown = `cpu|${room.options.difficulty}`;
@@ -161,6 +199,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
         h('h2', { class: 'mc-heading mc-heading--light mc-room__title' }, T.online.room.title),
         code,
       ),
+      mic,
       h(
         'div',
         { class: 'mc-room__share' },
@@ -182,6 +221,24 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
     h('div', { class: 'mc-lobby__foot' }, start, status),
     h('div', { class: 'mc-lobby__hints' }, joinHints, navHint),
   );
+
+  function paintVoices(): void {
+    const { mic: state, transmitting, unavailable, speaking } = voices;
+    mic.classList.toggle('is-on', state === 'on');
+    mic.classList.toggle('is-starting', state === 'starting');
+    mic.classList.toggle('is-live', state === 'on' && transmitting);
+    mic.classList.toggle('is-unavailable', unavailable && state === 'off');
+    mic.setAttribute('aria-pressed', String(state !== 'off'));
+    const shownIcon: IconName = state === 'off' ? 'micOff' : transmitting ? 'voice' : 'mic';
+    if (shownIcon !== shownMicIcon) {
+      shownMicIcon = shownIcon;
+      setChildren(micIcon, icon(shownIcon));
+    }
+    setText(micState, state === 'on' ? T.common.on : state === 'starting' ? T.voice.starting : T.common.off);
+    for (const seat of seats) {
+      seat.el.classList.toggle('is-speaking', seat.peer !== null && speaking.has(seat.peer));
+    }
+  }
 
   function optionText(view: RoomView, row: OptionRow): string {
     const { options: values } = view.room;
@@ -219,6 +276,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
           .querySelector('.mc-seat__controls')
           ?.classList.toggle('is-focused', cursor.row === 'controls' && cursor.seatCursor === index);
       });
+      paintVoices();
 
       for (const { row } of OPTION_ROWS) {
         const widget = rows.get(row);
@@ -256,6 +314,11 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
 
     setDevices(devices: readonly DeviceInfo[]): void {
       setChildren(joinHints, ...joinHintItems(devices));
+    },
+
+    setVoices(next: VoiceView): void {
+      voices = next;
+      paintVoices();
     },
   };
 }

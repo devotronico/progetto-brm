@@ -1,11 +1,11 @@
 /**
  * The app shell on development fakes: a 2D canvas renderer and a silent audio
- * manager that logs its calls; real input and real bots (each one noted on
- * window.__botLog).
+ * manager that logs its calls; real input, real voice chat and real bots (each
+ * one noted on window.__botLog).
  *
- *   dev/app-sandbox.html?debug=1            the debug hook (window.__mc), as in the real page
- *   …?fail=renderer | fail=audio            the factory throws, to see how the app copes
- *   …?renderer=real | audio=real            swap a fake for the real module
+ *   dev/app-sandbox.html?debug=1                 the debug hook (window.__mc), as in the real page
+ *   …?fail=renderer | fail=audio | fail=voice    the factory throws, to see how the app copes
+ *   …?renderer=real | audio=real                 swap a fake for the real module
  */
 import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/500.css';
@@ -17,6 +17,7 @@ import '../src/app/styles/index.css';
 import { startApp, type AppModules } from '../src/app';
 import { createInputManager } from '../src/input';
 import { createBot } from '../src/sim/bot';
+import { createVoiceChat } from '../src/voice';
 import { createCanvasRenderer } from './fakes/canvasRenderer';
 import { createLogAudio } from './fakes/logAudio';
 
@@ -43,6 +44,8 @@ const createAudioManager: AppModules['createAudioManager'] =
       ? (await import('../src/audio')).createAudioManager
       : createLogAudio;
 
+const createVoice: AppModules['createVoiceChat'] = failing === 'voice' ? broken('Chat vocale') : createVoiceChat;
+
 declare global {
   interface Window {
     /** Every CPU controller the app asked for: which player, how strong. */
@@ -59,4 +62,10 @@ const loggedBot: AppModules['createBot'] = (index, difficulty, seed) => {
 const root = document.getElementById('app');
 if (root === null) throw new Error('Missing #app element');
 
-startApp(root, { createRenderer, createInputManager, createAudioManager, createBot: loggedBot });
+startApp(root, {
+  createRenderer,
+  createInputManager,
+  createAudioManager,
+  createVoiceChat: createVoice,
+  createBot: loggedBot,
+});

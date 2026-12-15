@@ -88,6 +88,12 @@ Fino a quattro computer giocano la stessa partita, ognuno con le sue tastiere e 
 3. Nella stanza ognuno si siede con i propri dispositivi e sceglie i suoi comandi, come in sala
    d'attesa. Chi ha creato la stanza sceglie avversari del computer, arena, round e durata, e dà il via.
 
+Per parlarsi c'è il microfono, spento all'ingresso nella stanza: si accende e si spegne con `V` o con
+il pulsante **Microfono** della stanza e, in partita, dal menu di pausa. La prima volta il browser chiede
+il permesso; la voce parte solo mentre si parla, e sui posti e sulle schede della partita si vede chi
+sta parlando. Meglio con le cuffie: senza, la voce degli altri esce dalle casse e il gioco vuole una
+voce più forte per trasmettere. Il volume delle voci è nelle impostazioni.
+
 Durante la partita la pausa non ferma gli altri: finché il menu è aperto il proprio automa resta fermo.
 Se un computer esce, dal round dopo i suoi automi li guida il computer. A fine partita chi ha creato la
 stanza sceglie fra Rivincita e Stanza. I comandi arrivano con il ritardo della connessione con il
@@ -97,7 +103,8 @@ Le partite online passano da un piccolo server, il relay, che in `pnpm dev:brm-g
 `pnpm preview:brm-game` è già attivo sulla porta del gioco. Per giocare da più computer della stessa
 rete avvia il gioco con `pnpm --filter brm-game dev --host` e apri da tutti l'indirizzo di rete che
 Vite stampa (per esempio `http://192.168.1.10:3040/`); su un indirizzo senza HTTPS il browser non lascia
-copiare il link, quindi detta il codice. Per pubblicare il gioco online serve un host che esegua Node:
+copiare il link, quindi detta il codice, e non dà il microfono: da lì si sentono gli altri ma non si
+parla. Per pubblicare il gioco online serve un host che esegua Node:
 `pnpm serve:brm-game` costruisce il gioco e lo serve insieme al relay (porta 3040, o quella di `PORT`).
 In produzione il gioco sta su Vercel e il relay da solo su Render: `Dockerfile` ne costruisce
 l'immagine, `render.yaml` alla root del monorepo la pubblica, e il gioco lo trova con `VITE_NET_URL`.
@@ -136,6 +143,7 @@ monorepo (branch, hook, documentazione) sono in `AGENTS.md` alla root; le specif
 - `src/input` — tastiere e controller.
 - `src/audio` — effetti e musiche sintetizzati.
 - `src/app` — schermate, sala d'attesa, stanza online, partita, HUD.
-- `src/net` — gioco online: protocollo e connessione con il relay.
+- `src/net` — gioco online: protocollo, connessione con il relay e codifica delle voci.
+- `src/voice` — voci del gioco online: microfono e ascolto con Web Audio.
 - `server/` — relay delle partite online e server Node della build.
 - `scripts/shot.mjs` e `dev/` — prove automatiche nel browser e ambienti di prova dei singoli moduli.

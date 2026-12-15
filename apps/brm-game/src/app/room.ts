@@ -11,6 +11,7 @@ import {
   BOT_DIFFICULTIES,
   type DeviceId,
   type MenuAction,
+  type MicState,
   type SeatDevice,
   type SoundName,
 } from '../contracts';
@@ -40,6 +41,17 @@ export interface RoomView {
   readonly room: RoomState;
   readonly me: string;
   readonly arenas: readonly ArenaDef[];
+}
+
+/** The voices of the room, as the room screen and the match show them (VoiceChat in contracts.ts). */
+export interface VoiceView {
+  readonly mic: MicState;
+  /** This computer's microphone hears its player: the voice goes out. */
+  readonly transmitting: boolean;
+  /** The microphone cannot work on this page. */
+  readonly unavailable: boolean;
+  /** The other computers heard right now. */
+  readonly speaking: ReadonlySet<string>;
 }
 
 export type RoomAction =

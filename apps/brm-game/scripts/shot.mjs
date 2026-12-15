@@ -23,6 +23,8 @@
  *   --gpu <mode>       "auto" (default), "hardware" or "software" (SwiftShader).
  *   --quiet            Only print the final JSON summary.
  *
+ * The browser has a fake microphone, granted without asking: it beeps a few times a second.
+ *
  * Exit code: 0 = ok, 1 = uncaught page error / failed request / script failure.
  */
 import { createServer, preview } from 'vite';
@@ -70,6 +72,9 @@ async function launchBrowser(gpu) {
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
+    // The voices of online play: a microphone that beeps, given to every page without a prompt.
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
   ];
   const hardware = ['--enable-gpu', '--use-angle=d3d11'];
   const software = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];

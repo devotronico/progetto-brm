@@ -11,11 +11,13 @@ export interface Settings {
   readonly masterVolume: number;
   readonly musicVolume: number;
   readonly sfxVolume: number;
+  /** The voices of the other computers in an online room. */
+  readonly voiceVolume: number;
   readonly quality: GraphicsQuality;
   readonly screenShake: boolean;
 }
 
-export type VolumeKey = 'masterVolume' | 'musicVolume' | 'sfxVolume';
+export type VolumeKey = 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'voiceVolume';
 
 export const VOLUME_STEP = 10;
 export const VOLUME_MAX = 100;
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 80,
   musicVolume: 60,
   sfxVolume: 90,
+  voiceVolume: 100,
   quality: 'high',
   screenShake: true,
 };
@@ -57,6 +60,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     masterVolume: sanitizeVolume(fields.masterVolume, DEFAULT_SETTINGS.masterVolume),
     musicVolume: sanitizeVolume(fields.musicVolume, DEFAULT_SETTINGS.musicVolume),
     sfxVolume: sanitizeVolume(fields.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+    voiceVolume: sanitizeVolume(fields.voiceVolume, DEFAULT_SETTINGS.voiceVolume),
     quality: sanitizeQuality(fields.quality, DEFAULT_SETTINGS.quality),
     screenShake: typeof fields.screenShake === 'boolean' ? fields.screenShake : DEFAULT_SETTINGS.screenShake,
   };
@@ -108,6 +112,11 @@ export function stepVolume(value: number, delta: -1 | 1): number {
 export function stepQuality(quality: GraphicsQuality, delta: -1 | 1): GraphicsQuality {
   const at = QUALITY_LEVELS.indexOf(quality);
   return QUALITY_LEVELS[Math.min(QUALITY_LEVELS.length - 1, Math.max(0, at + delta))] ?? quality;
+}
+
+/** The volume of the voices as the voice chat wants it (0 … 1): under the general volume, like the rest. */
+export function voiceVolume(settings: Settings): number {
+  return (settings.masterVolume / VOLUME_MAX) * (settings.voiceVolume / VOLUME_MAX);
 }
 
 /** The volumes as the audio manager wants them (0 … 1). */

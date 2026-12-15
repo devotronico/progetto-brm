@@ -3,7 +3,7 @@
  * contains user-facing copy, so wording and tone are edited in one place.
  */
 import type { PickupKind } from '../config';
-import type { BotDifficulty, GraphicsQuality } from '../contracts';
+import type { BotDifficulty, GraphicsQuality, MicProblem } from '../contracts';
 import type { Refusal } from '../net/protocol';
 
 export const T = {
@@ -179,6 +179,29 @@ export const T = {
     },
   },
 
+  voice: {
+    mic: 'Microfono',
+    /** The browser is starting the microphone, or asking the player whether it may. */
+    starting: 'Si accende…',
+    key: 'V',
+    keyHint: 'Accendi o spegni il microfono con V',
+    turnOn: 'Accendi il microfono',
+    turnOff: 'Spegni il microfono',
+    on: 'Microfono attivo: ti sente tutta la stanza (meglio con le cuffie).',
+    off: 'Microfono spento.',
+    /** On the seat of another computer whose microphone is on. */
+    heard: 'Microfono attivo',
+    speaking: 'Sta parlando',
+    problems: {
+      denied: 'Il browser non ti dà il microfono: consentilo dall’icona accanto all’indirizzo.',
+      missing: 'Nessun microfono collegato a questo computer.',
+      insecure: 'Il microfono funziona solo su una pagina https (o su localhost).',
+      unsupported: 'Questo browser non può usare il microfono.',
+      lost: 'Il microfono si è scollegato.',
+      failed: 'Il microfono non risponde: forse lo sta usando un altro programma.',
+    } satisfies Record<MicProblem, string>,
+  },
+
   howto: {
     title: 'Come si gioca',
     rulesTitle: 'Le regole',
@@ -221,6 +244,7 @@ export const T = {
     master: 'Volume generale',
     music: 'Musica',
     sfx: 'Effetti',
+    voices: 'Voci',
     quality: 'Qualità grafica',
     screenShake: 'Scuotimento schermo',
     fullscreen: 'Schermo intero',

@@ -25,8 +25,8 @@ function view(
     code: 'KPQR',
     host: 'host',
     peers: [
-      { id: 'host', ping: 10 },
-      { id: 'guest', ping: 20 },
+      { id: 'host', ping: 10, mic: false },
+      { id: 'guest', ping: 20, mic: false },
     ],
     seats,
     options: { ...DEFAULT_ROOM_OPTIONS, ...options },

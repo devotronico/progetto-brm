@@ -160,6 +160,15 @@
   filter: grayscale(1);
 }
 
+/* Online, a player whose voice is heard right now. */
+.mc-card__voice {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.6rem;
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
 .mc-card.is-out .mc-card__ko {
   display: block;
   animation: mc-pop 320ms var(--ease-pop) both;

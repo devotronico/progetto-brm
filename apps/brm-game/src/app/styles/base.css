@@ -581,6 +581,66 @@ body {
   color: rgba(255, 244, 220, 0.7);
 }
 
+/* ───────────────────────────── voices ───────────────────────────── */
+
+/* A microphone that is on (voiceBadge in widgets.ts): paper while it is quiet... */
+.mc-voice {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: linear-gradient(180deg, #fffdf6, var(--paper));
+  border: 0.16rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.18rem 0 var(--ink);
+}
+
+.mc-voice .mc-icon {
+  grid-area: 1 / 1;
+  width: 58%;
+  height: 58%;
+}
+
+.mc-voice__bars {
+  visibility: hidden;
+}
+
+/* ...a lit ember with dancing bars while its voice is heard. */
+.is-speaking > .mc-voice {
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+  box-shadow:
+    0 0.18rem 0 var(--ink),
+    0 0 0 0.3rem rgba(255, 210, 63, 0.5);
+}
+
+.is-speaking > .mc-voice .mc-voice__mic {
+  visibility: hidden;
+}
+
+.is-speaking > .mc-voice .mc-voice__bars {
+  visibility: visible;
+}
+
+/* The bars of a voice (icon 'voice') dance, each at its own pace, only while it is heard. */
+.mc-voice__bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.is-speaking > .mc-voice .mc-voice__bar,
+.mc-room__mic.is-live .mc-voice__bar {
+  animation: mc-voice 560ms ease-in-out infinite alternate;
+}
+
+.is-speaking > .mc-voice .mc-voice__bar:nth-child(2),
+.mc-room__mic.is-live .mc-voice__bar:nth-child(2) {
+  animation-delay: -190ms;
+}
+
+.is-speaking > .mc-voice .mc-voice__bar:nth-child(3),
+.mc-room__mic.is-live .mc-voice__bar:nth-child(3) {
+  animation-delay: -380ms;
+}
+
 /* ───────────────────────────── motion ───────────────────────────── */
 
 @keyframes mc-fade-in {
@@ -636,6 +696,12 @@ body {
 @keyframes mc-bump {
   30% {
     transform: scale(1.7);
+  }
+}
+
+@keyframes mc-voice {
+  from {
+    transform: scaleY(0.42);
   }
 }
 

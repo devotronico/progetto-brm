@@ -6,6 +6,9 @@ import {
   INPUT_CHARGE,
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
+  VOICE_FORMAT_MULAW,
+  VOICE_PACKET_BYTES,
+  relayedVoice,
   type ClientMessage,
   type RoomState,
   type ServerMessage,
@@ -18,6 +21,8 @@ const HASH = '0badc0de';
 interface FakePeer {
   readonly peer: RelayPeer;
   readonly inbox: ServerMessage[];
+  /** Voice packets of the others, as the relay passed them on. */
+  readonly voices: Uint8Array[];
   send(message: ClientMessage): void;
   /** Messages of a type received so far. */
   all<K extends ServerMessage['type']>(type: K): Extract<ServerMessage, { type: K }>[];
@@ -30,12 +35,14 @@ let relay: Relay;
 
 function connect(): FakePeer {
   const inbox: ServerMessage[] = [];
-  const peer = relay.connect({ send: (message) => inbox.push(message) });
+  const voices: Uint8Array[] = [];
+  const peer = relay.connect({ send: (message) => inbox.push(message), sendVoice: (packet) => voices.push(packet) });
   const all = <K extends ServerMessage['type']>(type: K) =>
     inbox.filter((message): message is Extract<ServerMessage, { type: K }> => message.type === type);
   return {
     peer,
     inbox,
+    voices,
     send: (message) => peer.receive(message),
     all,
     last: (type) => all(type).at(-1),
@@ -425,5 +432,86 @@ describe('matches', () => {
     host.peer.leave();
     expect(guest.last('gone')).toEqual({ type: 'gone', players: [0] });
     expect(guest.room().host).toBe(guest.peer.id);
+  });
+});
+
+/** A voice packet as a computer sends it, every sample the same byte. */
+function voicePacket(sample = 0x7f): Uint8Array {
+  const packet = new Uint8Array(VOICE_PACKET_BYTES).fill(sample);
+  packet[0] = VOICE_FORMAT_MULAW;
+  return packet;
+}
+
+describe('voices', () => {
+  it('tell the room whose microphone is on, during a match too', () => {
+    const { host, guest } = twoPlayers();
+    const micOf = (peer: FakePeer, of: FakePeer) => peer.room().peers.find((entry) => entry.id === of.peer.id)?.mic;
+    expect(micOf(host, guest)).toBe(false);
+    guest.send({ type: 'mic', on: true });
+    expect(micOf(host, guest)).toBe(true);
+    expect(micOf(guest, guest)).toBe(true);
+    const before = host.inbox.length;
+    guest.send({ type: 'mic', on: true });
+    expect(host.inbox.length).toBe(before);
+
+    host.send({ type: 'start' });
+    guest.send({ type: 'mic', on: false });
+    expect(host.room().phase).toBe('match');
+    expect(micOf(host, guest)).toBe(false);
+  });
+
+  it('remember a microphone turned on before entering a room', () => {
+    const host = connect();
+    host.send({ type: 'create', version: PROTOCOL_VERSION });
+    const guest = connect();
+    guest.send({ type: 'mic', on: true });
+    guest.send({ type: 'join', version: PROTOCOL_VERSION, code: host.room().code });
+    expect(host.room().peers.find((entry) => entry.id === guest.peer.id)?.mic).toBe(true);
+  });
+
+  it('go from a microphone that is on to the other computers of its room, and nowhere else', () => {
+    const { host, guest } = twoPlayers();
+    const third = connect();
+    third.send({ type: 'join', version: PROTOCOL_VERSION, code: host.room().code });
+    const stranger = connect();
+    stranger.send({ type: 'create', version: PROTOCOL_VERSION });
+    stranger.send({ type: 'mic', on: true });
+
+    // Microphone off: nothing goes out.
+    guest.peer.voice(voicePacket());
+    expect(host.voices).toHaveLength(0);
+
+    guest.send({ type: 'mic', on: true });
+    const packet = voicePacket(0x42);
+    guest.peer.voice(packet);
+    expect(host.voices).toEqual([relayedVoice(guest.peer.id, packet)]);
+    expect(third.voices).toEqual([relayedVoice(guest.peer.id, packet)]);
+    expect(guest.voices).toHaveLength(0);
+    expect(stranger.voices).toHaveLength(0);
+
+    // Another room's voice stays there.
+    stranger.peer.voice(voicePacket());
+    expect(host.voices).toHaveLength(1);
+
+    // During a match too.
+    host.send({ type: 'start' });
+    guest.peer.voice(packet);
+    expect(host.voices).toHaveLength(2);
+  });
+
+  it('pass on nothing but voice packets of the one format there is', () => {
+    const { host, guest } = twoPlayers();
+    guest.send({ type: 'mic', on: true });
+    guest.peer.voice(new Uint8Array(VOICE_PACKET_BYTES - 1).fill(VOICE_FORMAT_MULAW));
+    guest.peer.voice(new Uint8Array(VOICE_PACKET_BYTES + 1).fill(VOICE_FORMAT_MULAW));
+    const unknown = voicePacket();
+    unknown[0] = VOICE_FORMAT_MULAW + 1;
+    guest.peer.voice(unknown);
+    guest.peer.voice(new Uint8Array(0));
+    expect(host.voices).toHaveLength(0);
+
+    guest.peer.leave();
+    guest.peer.voice(voicePacket());
+    expect(host.voices).toHaveLength(0);
   });
 });

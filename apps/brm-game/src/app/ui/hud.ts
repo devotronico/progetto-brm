@@ -1,6 +1,7 @@
 /**
- * The in-match HUD: one card per participant (seat colour, tag, rounds won, kit)
- * and the round timer in the middle. Built once; a match only re-labels the cards.
+ * The in-match HUD: one card per participant (seat colour, tag, rounds won, kit,
+ * online the voice of whoever speaks) and the round timer in the middle. Built
+ * once; a match only re-labels the cards.
  */
 import { SLOT_COUNT, SLOT_LOOKS } from '../../contracts';
 import type { GameState, PlayerState } from '../../sim/types';
@@ -9,7 +10,7 @@ import { T } from '../strings';
 import { timerView } from '../timing';
 import { h, replayAnimation, setChildren, setText, setVisible } from './dom';
 import { PICKUP_COLORS, icon, portrait } from './icons';
-import { applySeatLook } from './widgets';
+import { applySeatLook, voiceBadge } from './widgets';
 
 export interface Hud {
   readonly el: HTMLElement;
@@ -19,6 +20,8 @@ export interface Hud {
   setScores(scores: readonly number[]): void;
   /** Kit, knock-outs and timer after a simulation step. */
   update(state: GameState): void;
+  /** Online: the participants whose player is heard right now, index-aligned with the participants. */
+  setSpeaking(speaking: readonly boolean[]): void;
   setVisible(visible: boolean): void;
   /** CSS pixels the HUD covers at the top of its container (0 while hidden). */
   coveredTop(): number;
@@ -49,6 +52,7 @@ interface Card {
   readonly range: HTMLElement;
   readonly speed: HTMLElement;
   readonly badges: Readonly<Record<Badge, HTMLElement>>;
+  readonly voice: HTMLElement;
   /** What the card shows now; null until the first update of a round. */
   kit: Kit | null;
 }
@@ -74,6 +78,8 @@ function createCard(): Card {
       return [kind, badge];
     }),
   ) as Record<Badge, HTMLElement>;
+  const voice = voiceBadge('mc-card__voice', T.voice.speaking);
+  voice.hidden = true;
   const el = h(
     'div',
     { class: 'mc-card', hidden: true },
@@ -85,8 +91,9 @@ function createCard(): Card {
       h('div', { class: 'mc-card__kit' }, bombs.el, range.el, speed.el, ...BADGES.map((kind) => badges[kind])),
     ),
     h('span', { class: 'mc-card__ko', 'aria-hidden': 'true' }, T.hud.knockedOut),
+    voice,
   );
-  return { el, face, tag, score, bombs: bombs.value, range: range.value, speed: speed.value, badges, kit: null };
+  return { el, face, tag, score, bombs: bombs.value, range: range.value, speed: speed.value, badges, voice, kit: null };
 }
 
 function kitOf(player: PlayerState): Kit {
@@ -174,7 +181,8 @@ export function createHud(): Hud {
         setChildren(card.face, portrait(look, participant.kind === 'bot' ? 'cpu' : 'human'));
         setText(card.tag, participantTag(participant));
         card.kit = null;
-        card.el.classList.remove('is-out');
+        card.el.classList.remove('is-out', 'is-speaking');
+        card.voice.hidden = true;
         (index < leftCount ? left : right).append(card.el);
         showScore(card, match.scores[index] ?? 0);
       });
@@ -202,6 +210,15 @@ export function createHud(): Hud {
         card.kit = kit;
       });
       showTimer(state);
+    },
+
+    setSpeaking(speaking: readonly boolean[]): void {
+      cards.forEach((card, index) => {
+        const heard = index < count && speaking[index] === true;
+        if (heard === !card.voice.hidden) return;
+        card.voice.hidden = !heard;
+        card.el.classList.toggle('is-speaking', heard);
+      });
     },
 
     setVisible: (visible) => setVisible(el, visible),

@@ -1,7 +1,7 @@
 /**
  * The running application: the screens around the 3D view, the routing of every
- * navigation action, and the main loop that drives input, simulation, renderer
- * and audio. This is the only place where the modules meet.
+ * navigation action, and the main loop that drives input, simulation, renderer,
+ * audio and the voices of online play. This is the only place where the modules meet.
  */
 import {
   AWAITED_PAD,
@@ -14,7 +14,10 @@ import {
   type InputManager,
   type MatchSettings,
   type MenuAction,
+  type MicProblem,
+  type MicState,
   type ScreenId,
+  type VoiceChat,
 } from '../contracts';
 import { INVITE_PARAM, inviteUrl, normalizeRoomCode, type Refusal, type RoomState } from '../net/protocol';
 import { openSession, type NetSession, type SessionIntent, type SessionLoss, type SocketFactory } from '../net/session';
@@ -39,9 +42,10 @@ import {
   type RoomAction,
   type RoomCursor,
   type RoomView,
+  type VoiceView,
 } from './room';
 import type { BotFactory } from './round';
-import { audioVolumes, saveSettings, type Settings, type SettingsStorage } from './settings';
+import { audioVolumes, saveSettings, voiceVolume, type Settings, type SettingsStorage } from './settings';
 import { T } from './strings';
 import { actionAllowed, frameSeconds } from './timing';
 import { h, setVisible } from './ui/dom';
@@ -61,6 +65,8 @@ export interface AppContext {
   readonly ui: HTMLElement;
   readonly renderer: GameRenderer;
   readonly audio: AudioManager;
+  /** The microphone and the voices of an online room. */
+  readonly voice: VoiceChat;
   readonly createInputManager: () => InputManager;
   readonly createBot: BotFactory;
   readonly errors: ErrorLog;
@@ -86,6 +92,13 @@ const MAX_BROKEN_FRAMES = 3;
 
 /** Keys that must not count as "any key" on the title: they belong to the browser, or mean "back". */
 const NOT_ANY_KEY = /^(Escape|Backspace|Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|ContextMenu|F\d+)$/;
+
+/** Turns the microphone on and off in a room and during its matches: V, by its position, like the game's keys. */
+const MIC_KEY = 'KeyV';
+
+/** A key typed into a text field is text, not a command. */
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
 
 /** Everything the app hooks into, undone in reverse order - at dispose time, or when start-up fails half-way. */
 interface Cleanup {
@@ -134,9 +147,10 @@ export function createApp(context: AppContext): RunningApp {
 }
 
 function build(context: AppContext, cleanup: Cleanup): DebugApi {
-  const { ui, renderer, audio, errors } = context;
+  const { ui, renderer, audio, voice, errors } = context;
   let settings = context.settings;
   audio.setVolumes(audioVolumes(settings));
+  voice.setVolume(voiceVolume(settings));
 
   // ───────────────────────────── first gesture ─────────────────────────────
 
@@ -145,6 +159,9 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   let domGestureSeen = false;
   let padGestureSeen = false;
   function onDomGesture(): void {
+    // The voices have their own audio, started on the way into a room: a gesture there wakes it
+    // up again if the browser put it to sleep.
+    if (session !== null) voice.unlock();
     if (domGestureSeen) return;
     domGestureSeen = true;
     audio.unlock();
@@ -178,6 +195,12 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   let lobby = createLobby();
   /** The connection to an online room, from "Crea una stanza" or "Entra" until the room is left. */
   let session: NetSession | null = null;
+  /** Voice packets sent to the relay and received from it, since the room was entered (debug). */
+  let voiceTraffic = { sent: 0, received: 0 };
+  /** The microphone as the relay last heard of it from this computer. */
+  let micSent = false;
+  /** What the screens show of the voices, to touch them only on a change. */
+  let shownVoices = '';
   let roomCursor: RoomCursor = createRoomCursor(false);
   /** The room of the invitation link the page was opened with, until the title is left. */
   let invite = takeInvite();
@@ -215,6 +238,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     dispatch: (action) => dispatchRoom(action),
     describeDevice: (device) => input.getDevice(device),
     onCopyLink: () => copyRoomLink(),
+    onMic: () => toggleMic(),
   });
   const howto = createHowtoScreen({ feedback, onBack: () => showScreen('menu') });
   const settingsScreen = createSettingsScreen({
@@ -263,6 +287,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     mount: matchLayer,
     openSettings,
     notify: (text) => toasts.show(text, 'online', 'quiet'),
+    onMic: () => toggleMic(),
     onExit: enterMenus,
   });
   cleanup.add(() => matchFlow.dispose());
@@ -345,6 +370,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   function applySettings(next: Settings): void {
     settings = next;
     audio.setVolumes(audioVolumes(next));
+    voice.setVolume(voiceVolume(next));
     renderer.setQuality(next.quality);
     renderer.setScreenShake(next.screenShake);
     saveSettings(context.storage, next);
@@ -454,11 +480,15 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     const current = session;
     session = null;
     current?.close();
+    endVoices();
   }
 
   /** Connects to the relay to create a room or to join one; the room screen comes with the relay's welcome. */
   function openRoom(intent: SessionIntent): void {
     closeSession();
+    // A press brought the player here: the voices of the room may start.
+    voice.unlock();
+    voiceTraffic = { sent: 0, received: 0 };
     onlineScreen.setBusy(true);
     onlineScreen.setMessage(T.online.connecting);
     const opened: NetSession = openSession({
@@ -477,6 +507,11 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
         },
         lost: (loss) => {
           if (session === opened) onLost(loss);
+        },
+        voice: (from, frame) => {
+          if (session !== opened) return;
+          voiceTraffic.received += 1;
+          voice.play(from, frame);
         },
       },
     });
@@ -510,6 +545,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   function onRefused(reason: Refusal): void {
     session = null;
+    endVoices();
     onlineScreen.setBusy(false);
     onlineScreen.setMessage(T.online.refused[reason], 'error');
     if (screen !== 'online' && !matchFlow.active) showScreen('online');
@@ -517,6 +553,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   function onLost(loss: SessionLoss): void {
     session = null;
+    endVoices();
     const message = loss === 'unreachable' ? T.online.unreachable : T.online.lost;
     if (matchFlow.online || screen === 'room') {
       if (matchFlow.active) {
@@ -589,6 +626,86 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       failed();
     }
   }
+
+  // ───────────────────────────── voices ─────────────────────────────
+
+  /** In a room, or in its match: where the microphone means something. */
+  const inRoom = (): boolean =>
+    session !== null && session.peer !== null && (matchFlow.active ? matchFlow.online : screen === 'room');
+
+  /** V, the button in the room or the pause menu: the microphone goes on, or off. */
+  function toggleMic(): void {
+    if (!inRoom()) return;
+    if (voice.mic !== 'off') {
+      voice.setMic(false);
+      return;
+    }
+    const problem = voice.unavailable;
+    if (problem !== null) {
+      toasts.show(T.voice.problems[problem], 'micOff', 'quiet');
+      return;
+    }
+    voice.setMic(true);
+  }
+
+  function onMicChange(mic: MicState, problem: MicProblem | null): void {
+    // Leaving the room turns the microphone off without a word.
+    if (session === null) return;
+    if (problem !== null) {
+      toasts.show(T.voice.problems[problem], 'micOff', 'quiet');
+    } else if (mic === 'on') {
+      audio.play('uiConfirm');
+      toasts.show(T.voice.on, 'mic');
+    } else if (mic === 'off') {
+      audio.play('uiBack');
+      toasts.show(T.voice.off, 'micOff', 'quiet');
+    }
+  }
+
+  function onVoiceFrame(frame: Float32Array): void {
+    if (session === null || session.status !== 'open' || session.peer === null) return;
+    session.sendVoice(frame);
+    voiceTraffic.sent += 1;
+  }
+
+  /** The room is left: the microphone goes off and the voices stop. */
+  function endVoices(): void {
+    micSent = false;
+    voice.setMic(false);
+    voice.clear();
+  }
+
+  function onMicKey(event: Event): void {
+    if (!(event instanceof KeyboardEvent) || event.code !== MIC_KEY || !inRoom()) return;
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) return;
+    event.preventDefault();
+    toggleMic();
+  }
+
+  /** On every frame: the relay hears of the microphone, the screens show who speaks. */
+  function syncVoices(): void {
+    const current = session;
+    const micOn = voice.mic === 'on';
+    if (current !== null && current.status === 'open' && current.peer !== null && micOn !== micSent) {
+      current.send({ type: 'mic', on: micOn });
+      micSent = micOn;
+    }
+    const view: VoiceView = {
+      mic: voice.mic,
+      transmitting: voice.transmitting,
+      unavailable: voice.unavailable !== null,
+      speaking: voice.speaking(),
+    };
+    const key = `${view.mic}|${view.transmitting}|${view.unavailable}|${[...view.speaking].sort().join(',')}`;
+    if (key === shownVoices) return;
+    shownVoices = key;
+    roomScreen.setVoices(view);
+    matchFlow.setVoices(view);
+  }
+
+  cleanup.add(voice.onMicChange(onMicChange));
+  cleanup.add(voice.onFrame(onVoiceFrame));
+  cleanup.listen(window, 'keydown', onMicKey);
 
   /** The host started: every computer of the room plays the match the relay announced. */
   function startOnlineMatch(current: NetSession): void {
@@ -724,6 +841,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       session.update();
       if (!matchFlow.active) startOnlineMatch(session);
     }
+    syncVoices();
     const alpha = matchFlow.active ? matchFlow.update(dt) : attract.update(dt);
     noteScreen();
     renderer.render(alpha, matchFlow.paused ? 0 : dt);
@@ -745,6 +863,19 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     fastForward: (seconds) => matchFlow.fastForward(seconds),
     getErrors: () => errors.list(),
     getOnline: () =>
-      session === null ? null : { status: session.status, peer: session.peer, room: session.room, ping: session.ping },
+      session === null
+        ? null
+        : {
+            status: session.status,
+            peer: session.peer,
+            room: session.room,
+            ping: session.ping,
+            voice: {
+              mic: voice.mic,
+              transmitting: voice.transmitting,
+              speaking: [...voice.speaking()].sort(),
+              ...voiceTraffic,
+            },
+          },
   };
 }

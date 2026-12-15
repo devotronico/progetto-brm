@@ -20,7 +20,10 @@ export type IconName =
   | 'gear'
   | 'infinity'
   | 'pause'
-  | 'online';
+  | 'online'
+  | 'mic'
+  | 'micOff'
+  | 'voice';
 
 /** Signature colour of each pickup, shared by the HUD and the how-to legend. */
 export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
@@ -85,6 +88,23 @@ const ICONS: Readonly<Record<IconName, string>> = {
   online: `
     <path d="M2.6 9.4a13.4 13.4 0 0 1 18.8 0M6 12.9a8.6 8.6 0 0 1 12 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
     <circle cx="12" cy="19.9" r="2" fill="currentColor"/>`,
+  // A microphone on its stand.
+  mic: `
+    <rect x="8.2" y="1.6" width="7.6" height="12.8" rx="3.8" fill="currentColor"/>
+    <path d="M10.6 4.6v4.4" fill="none" stroke="${CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>
+    <path d="M4.8 10.6a7.2 7.2 0 0 0 14.4 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M12 17.8v3.4M8.2 21.6h7.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
+  // The same, hollow and struck through: it reads on paper and on the night alike.
+  micOff: `
+    <rect x="9.1" y="2.7" width="5.8" height="10.6" rx="2.9" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <path d="M4.8 10.6a7.2 7.2 0 0 0 14.4 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M12 17.8v3.4M8.2 21.6h7.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M3.6 2.6l16.8 17.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
+  // A voice: three bars of sound, which dance while somebody speaks (.mc-voice in base.css).
+  voice: `
+    <rect class="mc-voice__bar" x="3" y="8" width="4.4" height="8" rx="2.2" fill="currentColor"/>
+    <rect class="mc-voice__bar" x="9.8" y="3" width="4.4" height="18" rx="2.2" fill="currentColor"/>
+    <rect class="mc-voice__bar" x="16.6" y="6" width="4.4" height="12" rx="2.2" fill="currentColor"/>`,
 };
 
 /** A fresh SVG element for an icon; it takes the text colour unless styled otherwise. */
