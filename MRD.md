@@ -6,7 +6,7 @@
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
 | Oggetto              | Destinatari, bisogni, posizionamento e alternative sul mercato                                 |
-| Ultimo aggiornamento | 2026-12-14                                                                                     |
+| Ultimo aggiornamento | 2026-12-15                                                                                     |
 | Stato                | Bozza: i punti marcati _(da confermare)_ attendono la conferma del titolare                    |
 
 I fatti di questo documento vengono dal repository e citano il file da cui sono presi. Il repository non contiene ricerche né dati di mercato, e questo documento non ne introduce: mercato, segmenti e alternative sono descritti in modo qualitativo. Le affermazioni marcate _(da confermare)_ sono ipotesi da sottoporre al titolare, e sono raccolte come domande nei [punti aperti](#10-punti-aperti).
@@ -80,7 +80,7 @@ Quanto questi elementi contino per il pubblico rispetto alle alternative è _(da
 | Contenuti     | 6 arene, 4 temi, 6 potenziamenti, 3 musiche, effetti sonori                                                             | [PRD](./PRD.md) §5                                            |
 | Giocatori     | Da 2 a 4, almeno un umano; fino a 3 avversari del computer; sullo stesso schermo o online, fino a 4 computer per stanza | [PRD](./PRD.md) RF-06, RF-07, RF-28                           |
 | Presentazione | Landing page con il gioco negli screenshot, campo di prova, regole, comandi, arene e requisiti, in italiano             | [PRD](./PRD.md) §4.2                                          |
-| Accesso       | Nessuno: né il gioco né la landing page sono pubblicati                                                                 | [TSD](./TSD.md) §18                                           |
+| Accesso       | Gioco e landing page su Vercel, senza dominio proprio; per l'online serve anche il relay, su Render                     | [TSD](./TSD.md) §18                                           |
 | Prezzo        | Nessuno nel codice; modello di distribuzione non deciso _(da confermare)_                                               | [PRD](./PRD.md) §7                                            |
 | Supporto      | Nessun canale di contatto o segnalazione, né nel gioco né nella landing page                                            | `apps/brm-game/src/app/strings.ts`, `apps/brm-web/index.html` |
 
@@ -98,14 +98,14 @@ Il confronto è qualitativo e ogni valutazione è _(da confermare)_. «Miccia Co
 
 ## 8. Canali di acquisizione
 
-Nessun canale è attivo: il gioco non è pubblicato. L'unico materiale promozionale del repository è la landing page (`apps/brm-web`), pronta ma non pubblicata, che sarebbe la destinazione dei canali qui sotto. Canali possibili, tutti _(da confermare)_:
+Nessun canale è attivo, anche se gioco e landing page sono pubblicati ([TSD](./TSD.md) §18). L'unico materiale promozionale del repository è la landing page (`apps/brm-web`), destinazione dei canali qui sotto. Canali possibili, tutti _(da confermare)_:
 
 | Canale                              | Segmenti | Note                                                                                                                                                                                                                                     |
 | ----------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Passaparola fra amici e famiglie    | S1       | _(da confermare)_                                                                                                                                                                                                                        |
 | Portali di giochi per browser       | S3       | Richiede una versione pubblicata _(da confermare)_                                                                                                                                                                                       |
 | Piattaforme per giochi indipendenti | S2, S3   | _(da confermare)_                                                                                                                                                                                                                        |
-| Repository pubblico su GitHub       | —        | Repository previsto, non creato ([BRD](./BRD.md) §4) _(da confermare)_                                                                                                                                                                   |
+| Repository pubblico su GitHub       | —        | Il repository è pubblico, `devotronico/progetto-brm` ([BRD](./BRD.md) §4); usarlo come canale _(da confermare)_                                                                                                                          |
 | Motori di ricerca e social          | Tutti    | La landing page ha titolo, descrizione e metadati Open Graph, ma senza immagine né indirizzo, che aspettano un dominio (`apps/brm-web/index.html`); il gioco ha solo titolo e descrizione (`apps/brm-game/index.html`) _(da confermare)_ |
 
 ## 9. Scostamenti dal prodotto attuale

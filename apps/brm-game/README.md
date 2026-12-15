@@ -92,7 +92,9 @@ rete avvia il gioco con `pnpm --filter brm-game dev --host` e apri da tutti l'in
 Vite stampa (per esempio `http://192.168.1.10:3040/`); su un indirizzo senza HTTPS il browser non lascia
 copiare il link, quindi detta il codice. Per pubblicare il gioco online serve un host che esegua Node:
 `pnpm serve:brm-game` costruisce il gioco e lo serve insieme al relay (porta 3040, o quella di `PORT`).
-Variabili e parametri sono nel `TSD.md` alla root del monorepo (§11 e §12.12).
+In produzione il gioco sta su Vercel e il relay da solo su Render: `Dockerfile` ne costruisce
+l'immagine, `render.yaml` alla root del monorepo la pubblica, e il gioco lo trova con `VITE_NET_URL`.
+Variabili, parametri e passaggi sono nel `TSD.md` alla root del monorepo (§11, §12.12 e §18).
 
 ## Regole in breve
 

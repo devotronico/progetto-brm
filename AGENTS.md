@@ -72,7 +72,7 @@ Struttura di `brm-game`:
 - `src/audio` — effetti e musiche sintetizzati con Web Audio, senza file audio
 - `src/app` — schermate, sala d'attesa, stanza online, partita, HUD
 - `src/net` — gioco online: protocollo con il relay e connessione WebSocket
-- `server/` — relay delle partite online e server Node della build, eseguiti da Node senza passo di build
+- `server/` — relay delle partite online e server Node della build, eseguiti da Node senza passo di build; in produzione il relay gira da solo su Render, nell'immagine di `Dockerfile` (Blueprint `render.yaml` alla root)
 - `tests/` — test Vitest in ambiente Node
 - `dev/` — pagine di prova dei singoli moduli e flussi per `scripts/shot.mjs`
 
@@ -130,6 +130,7 @@ Nell'hook il segmento `/ai` è **opzionale**, ma per i branch creati da un agent
 - **Grafica 3D**: three.js 0.187
 - **Audio**: Web Audio API, suoni sintetizzati nel codice
 - **Gioco online**: relay WebSocket in Node con `ws` 8.23; Node esegue il TypeScript del server togliendo i tipi, senza build
+- **Hosting**: gioco e landing page su Vercel, collegati al repository GitHub; relay del gioco online su Render, immagine Docker `node:24-alpine` (`apps/brm-game/Dockerfile`, `render.yaml`)
 - **Test**: Vitest 5.1; screenshot e controlli nel browser con playwright-core 1.66 e il Chrome (o Edge) installato
 - **Font**: Fredoka e Titan One, da `@fontsource`
 - **Landing page** (`brm-web`): le stesse Vite, TypeScript e font, senza framework; particelle su Canvas 2D, screenshot WebP generati dal renderer del gioco

@@ -6,7 +6,7 @@
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
 | Oggetto              | Cosa deve fare il prodotto, e a quali condizioni                                               |
-| Ultimo aggiornamento | 2026-12-14                                                                                     |
+| Ultimo aggiornamento | 2026-12-15                                                                                     |
 | Stato                | Prima stesura, ricavata dal repository; decisioni di prodotto al §13                           |
 
 ## 1. Scopo e perimetro
@@ -227,11 +227,11 @@ Voci ricavate dai problemi noti del [TSD](./TSD.md) §19 e dalle lacune rilevate
 | B-09 | Rimuovere le stringhe inutilizzate `T.common.on` («Attivo») e `T.common.off` («Spento») in `apps/brm-game/src/app/strings.ts`                                                                                         | Da assegnare | PN-07                                        |
 | B-10 | Stabilire quando eseguire il torneo degli avversari, oggi saltato in `pnpm test` e lanciato solo a mano con `VITE_BOT_TOURNAMENT=1`                                                                                   | Da assegnare | `tests/bot/tournament.test.ts`               |
 | B-11 | Far formattare al commit anche i file nella cartella principale di `apps/brm-game` e di `apps/brm-web` (`index.html`, `package.json`, Markdown, file di configurazione), che oggi nessun pattern di lint-staged trova | Da assegnare | PN-08                                        |
-| B-12 | Pubblicare la landing page: scegliere hosting e dominio, mettere in `VITE_GAME_URL` l'indirizzo pubblico del gioco, aggiungere `og:image` e `og:url`                                                                  | Da assegnare | §12, punto 4                                 |
+| B-12 | Completare la pubblicazione della landing page, oggi su Vercel ([TSD](./TSD.md) §18): mettere in `VITE_GAME_URL` l'indirizzo pubblico del gioco, scegliere un dominio, aggiungere `og:image` e `og:url`               | Da assegnare | §12, punto 4                                 |
 | B-13 | Controllare in automatico che i dati copiati dal gioco nella landing page (regole, potenziamenti, posti, arene) restino uguali a quelli del gioco                                                                     | Da assegnare | [PRD di `brm-web`](./apps/brm-web/PRD.md) §5 |
 | B-14 | Rendere lo script degli screenshot della landing page indipendente dai campi privati del renderer del gioco                                                                                                           | Da assegnare | PN-10                                        |
 | B-15 | Provare la landing page in automatico nel browser (accessibilità, movimento ridotto, senza JavaScript) e anche in Firefox e Safari                                                                                    | Da assegnare | [TSD](./TSD.md) §13.8                        |
-| B-16 | Pubblicare il gioco online: scegliere un host che esegua Node e accetti WebSocket, con HTTPS, e decidere se il relay sta con il gioco o da solo (`RELAY_ONLY`, `VITE_NET_URL`)                                        | Da assegnare | §12, punto 4                                 |
+| B-16 | Pubblicare il gioco online: creare il relay su Render dal Blueprint `render.yaml` e mettere il suo indirizzo in `VITE_NET_URL` nel progetto Vercel del gioco ([TSD](./TSD.md) §18)                                    | Da assegnare | §12, punto 4                                 |
 | B-17 | Far rientrare nella partita in corso chi ha perso la connessione, invece di lasciare il suo posto a una CPU                                                                                                           | Da assegnare | [SDD](./SDD.md) §12                          |
 | B-18 | Ridurre il ritardo dei comandi online, per esempio anticipando il proprio automa e correggendo quando arrivano i comandi degli altri                                                                                  | Da assegnare | [SDD](./SDD.md) §12                          |
 | B-19 | Presentare il gioco online nella landing page (`brm-web`), che oggi parla solo di gioco sullo stesso schermo                                                                                                          | Da assegnare | [MRD](./MRD.md) MR-14                        |
@@ -297,7 +297,7 @@ Resta aperto ciò che il codice non dice e che spetta al titolare:
 1. Quali obiettivi di prestazione valgono (frame al secondo, hardware minimo, risoluzioni) (RNF-01)?
 2. Quali browser e sistemi operativi sono supportati ufficialmente (RNF-02)?
 3. Quale livello di accessibilità è l'obiettivo, per esempio un livello WCAG (RNF-06)?
-4. Il gioco e la landing page verranno pubblicati? Con quali indirizzi e quale hosting ([TSD](./TSD.md) §18)? Dall'indirizzo del gioco dipendono i pulsanti della landing page (RF-22), da quello della pagina l'anteprima nei social (B-12); il gioco online chiede in più un host che esegua Node e accetti WebSocket (RF-30, B-16).
+4. Il gioco e la landing page, pubblicati su Vercel, avranno un dominio proprio o restano sugli indirizzi `vercel.app` ([TSD](./TSD.md) §18)? Dall'indirizzo del gioco dipendono i pulsanti della landing page (RF-22), da quello della pagina l'anteprima nei social (B-12). L'host del gioco online è deciso ([BRD](./BRD.md) §11).
 5. Quali priorità hanno le voci del backlog (§8)?
 6. Il README deve riportare anche le regole che oggi omette (§9, punto 5), o restare un riassunto?
 7. C'è un limite di peso per il bundle del gioco (B-04) o per la landing page (RNF-10)?
