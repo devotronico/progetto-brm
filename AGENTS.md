@@ -33,7 +33,7 @@ Installate in `.agents/skills/` (formato agent-agnostic) e mirrorate in `.claude
 
 - `pnpm dev` — start all apps in dev mode (`brm-game` sulla 3040 e `brm-web` sulla 3041)
 - `pnpm dev:brm-game` — dev server di Vite su http://localhost:3040, con il relay del gioco online sulla stessa porta. La porta è fissa (`--strictPort`): se è occupata il comando fallisce invece di sceglierne un'altra. Per giocare online da altri computer della rete locale: `pnpm --filter brm-game dev --host`
-- `pnpm dev:brm-web` — dev server della landing page su http://localhost:3041, anche questa fissa (`--strictPort`). I pulsanti «Gioca nel browser» puntano a `VITE_GAME_URL`, di default http://localhost:3040/
+- `pnpm dev:brm-web` — dev server della landing page su http://localhost:3041, anche questa fissa (`--strictPort`). I pulsanti «Gioca nel browser» puntano a `VITE_GAME_URL`: in dev http://localhost:3040/, nella build https://brm-game.vercel.app/ (`apps/brm-web/.env.production`)
 - `pnpm build` / `pnpm build:brm-game` / `pnpm build:brm-web` — type check e build di produzione via Turbo; l'output va in `apps/<app>/dist/`
 - `pnpm preview:brm-game` / `pnpm preview:brm-web` — esegue la build (o la riprende dalla cache di Turbo) e serve `dist/` sulla porta dell'app (3040 o 3041)
 - `pnpm serve:brm-game` — esegue la build e avvia il server Node del gioco (`apps/brm-game/server/`), che serve `dist/` e il relay delle partite online su http://localhost:3040; `PORT`, `HOST` e `RELAY_ONLY` in `TSD.md` §11

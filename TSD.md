@@ -61,7 +61,7 @@ pnpm lint                 # lint di tutti i workspace
 pnpm format               # Prettier su tutto il repository
 ```
 
-`dev` e `preview` usano la porta 3040 nel gioco e la 3041 nella landing page, sempre con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. Nel gioco il relay delle partite online è sulla stessa porta; per giocare da altri computer della rete locale si aggiunge `--host` (`pnpm --filter brm-game dev --host`). `serve:brm-game` usa la 3040 o la porta di `PORT` (§11). I pulsanti «Gioca nel browser» della landing page puntano a `VITE_GAME_URL`, di default `http://localhost:3040/`, cioè il dev server del gioco (§11). Dopo un `pnpm clean` completo serve `pnpm install`. Le app non generano file di tipi: il type check non dipende da una build precedente.
+`dev` e `preview` usano la porta 3040 nel gioco e la 3041 nella landing page, sempre con `--strictPort`: se la porta è occupata Vite esce con errore invece di sceglierne un'altra. Nel gioco il relay delle partite online è sulla stessa porta; per giocare da altri computer della rete locale si aggiunge `--host` (`pnpm --filter brm-game dev --host`). `serve:brm-game` usa la 3040 o la porta di `PORT` (§11). I pulsanti «Gioca nel browser» della landing page puntano a `VITE_GAME_URL`: in `dev` il dev server del gioco, `http://localhost:3040/`; nella build, e quindi in `preview`, il gioco pubblicato, `https://brm-game.vercel.app/` (§11). Dopo un `pnpm clean` completo serve `pnpm install`. Le app non generano file di tipi: il type check non dipende da una build precedente.
 
 ## 4. File di configurazione a root
 
@@ -86,7 +86,7 @@ La struttura delle cartelle è nel [SDD](./SDD.md) §3.
 | `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`, `.agents/`, `.claude/` | Regole e strumenti per agenti AI (§16)                                                                              |
 | `.vscode/settings.json`, `.vscode/sessions.json`                     | Impostazioni dell'editor e sessioni di terminale (§16)                                                              |
 
-Non esistono `eslint.config.js` di root né file `.env`.
+Non esistono `eslint.config.js` di root né file `.env` alla root.
 
 ## 5. Workspace e script
 
@@ -169,7 +169,7 @@ Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`; `pnpm bui
 | `lint`        | `^lint`        | —               | Sì              | —                                                 | —                                                                  |
 | `check-types` | `^check-types` | —               | Sì              | —                                                 | —                                                                  |
 
-I task `build`, `dev` e `test` aggiungono i file d'ambiente agli input predefiniti (`$TURBO_DEFAULT$`). Nel repository nessuno di quei file esiste (c'è solo `apps/brm-web/.env.example`, §11): quelle voci oggi non hanno effetto.
+I task `build`, `dev` e `test` aggiungono i file d'ambiente agli input predefiniti (`$TURBO_DEFAULT$`). Nel repository c'è uno solo di quei file, `apps/brm-web/.env.production` (§11), che entra negli input di `build` di `brm-web`; le altre voci oggi non hanno effetto.
 
 L'aggiunta di `brm-web` non ha cambiato `turbo.json`: i task sono gli stessi per le due app. `VITE_GAME_URL` (§11) non è dichiarata in `env`, ma entra comunque nella chiave di cache dei task di `brm-web` per la Framework Inference di Turborepo, che per un pacchetto che usa Vite include le variabili `VITE_*` (doc in `node_modules/turbo/docs/crafting-your-repository/using-environment-variables.mdx`, «Framework Inference»). Anche un `apps/brm-web/.env.production` cambia la chiave di cache di `build`, perché è tra i suoi input. Il task `serve` l'ha aggiunto il gioco online e lo ha solo `brm-game`: le sue tre variabili sono in `passThroughEnv`, quindi arrivano al server senza entrare nella chiave di cache (il task non va comunque in cache). `VITE_NET_URL` (§11) entra nella chiave di cache dei task di `brm-game` come `VITE_GAME_URL` in quelli di `brm-web`, per la Framework Inference. `turbo` gestisce in coda ad `AGENTS.md` il blocco `turborepo-agent-rules`; `agentGuidance` non è impostato in `turbo.json`.
 
@@ -321,9 +321,10 @@ Il gioco (`apps/brm-game/src/`) legge solo `VITE_NET_URL`. Le variabili dei flus
 **`VITE_GAME_URL`** (`brm-web`):
 
 - la legge solo `vite.config.ts`, nel plugin `gameUrl()`, da `config.env`: variabile d'ambiente o file `.env*` dell'app. Il JavaScript della pagina non la legge: il valore è scritto in `index.html` al posto di `%GAME_URL%`, nel dev server e nella build, così i collegamenti funzionano anche senza JavaScript;
-- vuota o assente vale `http://localhost:3040/`, il dev server del gioco;
+- vuota o assente vale `http://localhost:3040/`, il dev server del gioco: è il caso del dev server, perché nessun file letto in modalità `development` la imposta;
+- nella build di produzione (`vite build`, anche quella di Vercel) vale `https://brm-game.vercel.app/`, da `apps/brm-web/.env.production`; una `VITE_GAME_URL` nell'ambiente ha la precedenza sul file;
 - deve essere un URL assoluto (`new URL()`), altrimenti dev server e build si fermano con un errore; il valore è normalizzato e `&` e `"` sono sostituiti dalle loro entità prima di finire negli `href` (dettaglio al §13.7);
-- `apps/brm-web/.env.example`, l'unico file d'ambiente del repository, la imposta al valore predefinito e spiega, in italiano, che per la pubblicazione va copiato in `.env.production` con l'indirizzo vero. `.env.production` resta fuori da git, come ogni `.env*` dell'app diverso da `.env.example`;
+- `apps/brm-web/.env.example` la imposta al valore predefinito e rimanda, in italiano, a `.env.production`. Sono gli unici file d'ambiente del repository, e gli unici `.env*` dell'app che git non esclude;
 - non è dichiarata in `turbo.json`, ma entra lo stesso nella chiave di cache dei task di `brm-web` (§6).
 
 **Gioco online** (`brm-game`):
@@ -335,7 +336,7 @@ Il gioco (`apps/brm-game/src/`) legge solo `VITE_NET_URL`. Le variabili dei flus
 - le ultime tre non le legge il gioco nel browser, e non contano per `dev` e `preview`, che usano la porta di Vite;
 - l'immagine Docker del relay (`apps/brm-game/Dockerfile`, §18) fissa `RELAY_ONLY=1`, `HOST=0.0.0.0` e `PORT=10000`, la porta che Render si aspetta, più `NODE_ENV=production`, che il server non legge.
 
-Sono esclusi da git `.env`, `.env.local` e i file `.env.*.local`, `*.local`; dentro ogni app tutti i file `.env*` tranne `.env.example`. Nel repository non esiste alcun file `.env`: c'è solo `apps/brm-web/.env.example`.
+Sono esclusi da git `.env`, `.env.local` e i file `.env.*.local`, `*.local`; dentro ogni app tutti i file `.env*` tranne `.env.example` e, solo in `brm-web`, `.env.production`. Nel repository non esiste alcun file `.env`: ci sono solo `apps/brm-web/.env.example` e `apps/brm-web/.env.production`.
 
 ## 12. Specifiche dell'app `brm-game`
 
@@ -955,7 +956,7 @@ Un solo file, `vite.config.ts`, con `defineConfig` di `vitest/config`:
 | `test.include`     | `tests/**/*.test.ts` |                                                                                 |
 | `test.environment` | `node`               | Si prova solo la simulazione del campo, che non tocca il DOM                    |
 
-Il plugin `gameUrl()` (nome `brm-web:game-url`) legge `VITE_GAME_URL` da `config.env` in `configResolved`: variabile d'ambiente o file `.env*` dell'app. Vuota o assente, vale `http://localhost:3040/`; altrimenti deve essere un URL assoluto (`new URL()`), o dev server e build si fermano con l'errore `VITE_GAME_URL is not an absolute URL`. In `transformIndexHtml` scrive il valore normalizzato (`href`) con `&` e `"` sostituiti da `&amp;` e `&quot;`, passando una funzione a `replaceAll`, così sequenze come `$&` nell'indirizzo non diventano modelli di sostituzione. Vale nel dev server e nella build; il JavaScript della pagina non legge la variabile.
+Il plugin `gameUrl()` (nome `brm-web:game-url`) legge `VITE_GAME_URL` da `config.env` in `configResolved`: variabile d'ambiente o file `.env*` dell'app. Vuota o assente, vale `http://localhost:3040/` (in produzione la imposta `.env.production`, §11); altrimenti deve essere un URL assoluto (`new URL()`), o dev server e build si fermano con l'errore `VITE_GAME_URL is not an absolute URL`. In `transformIndexHtml` scrive il valore normalizzato (`href`) con `&` e `"` sostituiti da `&amp;` e `&quot;`, passando una funzione a `replaceAll`, così sequenze come `$&` nell'indirizzo non diventano modelli di sostituzione. Vale nel dev server e nella build; il JavaScript della pagina non legge la variabile.
 
 Porte: `dev` e `preview` usano la 3041 con `--strictPort` (§5). Non c'è `chunkSizeWarningLimit`: il JavaScript è di circa 39 kB. Le cache di Vite e Vitest stanno in `node_modules/.vite`. Output della build: `dist/`, 27 file: `index.html`, un JavaScript (`index-*.js`), un CSS (`index-*.css`), 16 file di font e gli 8 screenshot; tutti tranne `index.html` hanno l'hash nel nome.
 
@@ -1109,8 +1110,8 @@ Gioco e landing page sono pubblicati su Vercel. Per il relay del gioco online il
 
 | Parte                                            | Dove                                                                         | Configurazione                                                                                                                                                                                                    |
 | ------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gioco (`apps/brm-game`)                          | Progetto Vercel `progetto-brm-game`: https://progetto-brm.vercel.app         | Cartella `apps/brm-game`, preset Vite, che esegue lo script `build` dell'app (`tsc --noEmit && vite build`), Node 26.x; produzione da `main`, anteprime dagli altri branch. Manca `VITE_NET_URL` (passaggi sotto) |
-| Landing page (`apps/brm-web`)                    | Progetto Vercel `brm-web`: https://brm-web.vercel.app                        | Come il gioco, con la cartella `apps/brm-web`. Manca `VITE_GAME_URL`: i pulsanti «Gioca nel browser» puntano a `http://localhost:3040/` (B-12 del [PRD](./PRD.md))                                                |
+| Gioco (`apps/brm-game`)                          | Progetto Vercel `progetto-brm-game`: https://brm-game.vercel.app             | Cartella `apps/brm-game`, preset Vite, che esegue lo script `build` dell'app (`tsc --noEmit && vite build`), Node 26.x; produzione da `main`, anteprime dagli altri branch. Manca `VITE_NET_URL` (passaggi sotto) |
+| Landing page (`apps/brm-web`)                    | Progetto Vercel `brm-web`: https://brm-web.vercel.app                        | Come il gioco, con la cartella `apps/brm-web`. I pulsanti «Gioca nel browser» puntano a https://brm-game.vercel.app/, da `apps/brm-web/.env.production` (§11)                                                     |
 | Relay del gioco online (`apps/brm-game/server/`) | Servizio web Docker `miccia-corta-relay` su Render, a Francoforte; da creare | `render.yaml` alla root, immagine da `apps/brm-game/Dockerfile` (§12.12). Perché non su Vercel: DD-63 del [SDD](./SDD.md)                                                                                         |
 
 **Il servizio su Render** (`render.yaml`):
@@ -1130,7 +1131,7 @@ Per accendere il gioco online in produzione, una volta sola:
 2. su Render, **New › Blueprint**: collegare il repository GitHub e scegliere `main`; Render legge `render.yaml` e crea `miccia-corta-relay`;
 3. annotare l'indirizzo del servizio, `https://<servizio>.onrender.com` (Render aggiunge un suffisso se il nome è già preso), e controllare che `/healthz` risponda `ok`;
 4. su Vercel, nel progetto `progetto-brm-game`, impostare `VITE_NET_URL` a `wss://<servizio>.onrender.com/net` per Production (e per Preview, se si vuole l'online nelle anteprime), poi ripubblicare: la variabile è letta alla build (§11);
-5. provare da https://progetto-brm.vercel.app: **Gioca online › Crea una stanza** su un computer, il codice e **Entra** su un altro.
+5. provare da https://brm-game.vercel.app: **Gioca online › Crea una stanza** su un computer, il codice e **Entra** su un altro.
 
 Prova in locale dell'immagine, con Docker, dalla root del monorepo:
 
@@ -1152,10 +1153,10 @@ Ciò che il codice permette di dire:
 - in entrambe le app i percorsi sono relativi (`base: './'`), quindi ogni sito funziona da qualunque cartella di un host statico, senza server applicativo;
 - il gioco locale non richiede variabili d'ambiente né servizi esterni; il gioco online richiede il relay, un processo Node che accetti WebSocket: `pnpm serve:brm-game` (o `node server/start.mjs` dopo la build) serve gioco e relay sulla stessa porta, oppure solo il relay con `RELAY_ONLY=1`, e allora il gioco va costruito con `VITE_NET_URL` (§11, §12.12). Un hosting solo statico o di funzioni serverless non basta per il relay; dietro HTTPS il gioco usa `wss://` da solo;
 - serve un browser con WebGL 2; senza, compare il pannello d'errore ([PRD di `brm-game`](./apps/brm-game/PRD.md) §4);
-- la landing page ha bisogno, al momento della build, dell'indirizzo pubblico del gioco in `VITE_GAME_URL` (§11): senza, i pulsanti «Gioca nel browser» puntano a `http://localhost:3040/`. L'indirizzo è scritto nell'HTML, quindi cambiarlo richiede una nuova build;
+- la landing page prende, al momento della build, l'indirizzo pubblico del gioco da `VITE_GAME_URL`, impostata in `apps/brm-web/.env.production` (§11). L'indirizzo è scritto nell'HTML, quindi cambiarlo richiede di aggiornare il file e una nuova build;
 - alla landing page mancano `og:image` e `og:url`, che dipendono dal suo indirizzo pubblico (§13.2).
 
-Mancano: i domini; un'integrazione continua che esegua test e lint prima del rilascio (Vercel esegue solo la build, che comprende il type check, e Render solo la build dell'immagine); il servizio su Render con `VITE_NET_URL` nel progetto del gioco; `VITE_GAME_URL` nel progetto della landing page. Le voci aperte sono B-12 (landing page) e B-16 (gioco online) del [PRD](./PRD.md).
+Mancano: i domini; un'integrazione continua che esegua test e lint prima del rilascio (Vercel esegue solo la build, che comprende il type check, e Render solo la build dell'immagine); il servizio su Render con `VITE_NET_URL` nel progetto del gioco. Le voci aperte sono B-12 (landing page) e B-16 (gioco online) del [PRD](./PRD.md).
 
 ## 19. Problemi noti e debito tecnico
 
