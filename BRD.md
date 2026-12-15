@@ -96,7 +96,7 @@ Da OB-1 a OB-5 sono dedotti da ciò che il codice fa; la loro priorità è _(da 
 | RB-6  | Accessibilità e comfort per chi gioca, nella lingua del pubblico                                                                                         | OB-4       | RF-04, RNF-06, RNF-07                       |
 | RB-7  | Il comportamento si verifica in automatico, per cambiare il gioco senza rompere le regole                                                                | OB-5       | RF-20, RNF-04, RNF-09                       |
 | RB-8  | Mondo, personaggi, musiche ed effetti originali, senza materiale di terzi a parte i font                                                                 | OB-3       | RF-11; contenuti in [PRD](./PRD.md) §5      |
-| RB-9  | Una pagina fa conoscere il gioco a chi non l'ha mai visto: com'è, come si gioca, cosa serve, e porta a giocarlo                                          | OB-2, OB-6 | RF-21…RF-27, RNF-10…RNF-13                  |
+| RB-9  | Una pagina fa conoscere il gioco a chi non l'ha mai visto: com'è, come si gioca, cosa serve, e porta a giocarlo                                          | OB-2, OB-6 | RF-21…RF-27, RF-31, RNF-10…RNF-13           |
 | RB-10 | Si gioca insieme anche da computer diversi, con le stesse regole e la stessa partita su ogni computer                                                    | OB-9       | RF-28…RF-30, RNF-14                         |
 
 Nessun requisito copre OB-7 e OB-8; RB-9 risponde in parte a OB-6. Tutti e tre attendono la conferma del titolare.

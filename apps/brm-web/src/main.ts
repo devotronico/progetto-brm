@@ -7,6 +7,7 @@ import './styles/base.css';
 import './styles/hero.css';
 import './styles/play.css';
 import './styles/players.css';
+import './styles/online.css';
 import './styles/arenas.css';
 import './styles/closing.css';
 
@@ -15,7 +16,7 @@ import { mountField, type RuleId } from './board/view';
 import { mountHero } from './hero/hero';
 import { mountKeyboard } from './players/keyboard';
 import { mountBar } from './ui/bar';
-import { decoratePickups, decorateSeats } from './ui/decorate';
+import { decorateIcons, decoratePickups, decorateSeats } from './ui/decorate';
 
 /** How long a rule of the list stays lit after the field has shown it, in ms. */
 const RULE_GLOW = 1600;
@@ -64,6 +65,7 @@ function boot(): void {
   mountPractice();
   decoratePickups(document);
   decorateSeats(document);
+  decorateIcons(document);
 
   const keys = document.querySelector<HTMLElement>('.keys');
   if (keys) mountKeyboard(keys);

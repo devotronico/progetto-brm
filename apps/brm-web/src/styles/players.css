@@ -23,6 +23,10 @@
   --seat: #ffc531;
 }
 
+.seat[data-seat='3'] {
+  --seat: #3ecf7a;
+}
+
 .seat {
   --seat: var(--spark);
   position: relative;

@@ -433,7 +433,7 @@ Il contenuto non nasce dagli script: testi, titoli, collegamenti e immagini sono
 
 ### 5.2 Avvio e composizione dei moduli
 
-Uno script in linea nel `<head>` di `index.html` aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), `mountBar` (barra in alto), il campo di prova, `decoratePickups` e `decorateSeats`, `mountKeyboard`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
+Uno script in linea nel `<head>` di `index.html` aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), `mountBar` (barra in alto), il campo di prova, `decoratePickups`, `decorateSeats` e `decorateIcons`, `mountKeyboard`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
 
 ```mermaid
 flowchart TB
@@ -441,7 +441,7 @@ flowchart TB
   main --> hero["hero/hero.ts: apertura"]
   main --> bar["ui/bar.ts: barra"]
   main --> field["board/view.ts: campo di prova"]
-  main --> deco["ui/decorate.ts: posti e potenziamenti"]
+  main --> deco["ui/decorate.ts: posti, potenziamenti e icone"]
   main --> keys["players/keyboard.ts: tastiera"]
   main --> tabs["arenas/tabs.ts: schede delle arene"]
   field --> sim["board/sim.ts: regole"]
@@ -456,7 +456,7 @@ flowchart TB
 
 Il campo di prova parla con il resto della pagina attraverso tre funzioni passate da `main.ts`: `say` scrive la riga di stato, `rule` illumina per un momento la regola che il campo ha appena messo in scena, `started` mostra il pulsante «Ricomincia» dopo la prima mossa. Così la vista del campo non conosce la struttura del resto della pagina.
 
-**Indirizzo del gioco.** I collegamenti «Gioca nel browser» sono scritti in `index.html` con un segnaposto `%GAME_URL%`, che un piccolo plugin di `vite.config.ts` sostituisce con `VITE_GAME_URL` in sviluppo e nella build. L'indirizzo finisce nell'HTML, non nel JavaScript: i pulsanti funzionano anche senza script. Senza la variabile i pulsanti puntano al dev server del gioco; un valore che non è un URL assoluto ferma build e dev server con un errore. Configurazione: [TSD](./TSD.md) §13.7.
+**Indirizzo del gioco.** I collegamenti «Gioca nel browser» sono scritti in `index.html` con un segnaposto `%GAME_URL%`, che un piccolo plugin di `vite.config.ts` sostituisce con `VITE_GAME_URL` in sviluppo e nella build; lo stesso segnaposto scrive, come testo, il link d'invito della stanza d'esempio in «Gioca online». L'indirizzo finisce nell'HTML, non nel JavaScript: i pulsanti funzionano anche senza script. Senza la variabile i pulsanti puntano al dev server del gioco; un valore che non è un URL assoluto ferma build e dev server con un errore. Configurazione: [TSD](./TSD.md) §13.7.
 
 ### 5.3 Campo di prova
 
@@ -745,6 +745,7 @@ La pagina non importa nulla dal gioco (DD-50): ogni modifica a regole, potenziam
 3. Arene: `ARENAS` in `src/content/game.ts`; una `section.arena` con id `arena-<id>`, nome, dimensioni e frase in `index.html`; per un tema nuovo, l'id in `ThemeId` di `src/content/game.ts` e i colori in `THEME_TINTS` di `src/arenas/miniMap.ts`; uno screenshot nuovo nell'elenco di `scripts/screens.mjs`.
 4. Colori dei posti e token: `SEATS` in `src/content/game.ts`, i colori per posto della pagina senza JavaScript in `src/styles/players.css` e i token in `src/styles/tokens.css`.
 5. Grafica del gioco (scena, temi, automi, camera): rigenerare gli screenshot (§8) e rileggere i testi alternativi in `index.html`; se cambia il codice della camera, controllare `scripts/screens.mjs` (PN-10).
+6. Gioco online: se cambiano i testi del menu, della schermata «Gioca online» o della stanza (`T.online`), il codice o il link d'invito, il numero di computer per stanza o l'aspetto della stanza, aggiornare la sezione `#online` di `index.html` e `src/styles/online.css`.
 
 **Aggiungere una sezione alla landing page** (percorsi relativi a `apps/brm-web/`)
 

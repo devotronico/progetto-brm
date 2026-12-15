@@ -1,7 +1,8 @@
 /**
- * Inline SVG art. The pickup icons and the automaton portrait are copied from the game
- * (apps/brm-game/src/app/ui/icons.ts), so the page shows the same pictures the player
- * meets in the HUD and in the lobby; crate and charge are drawn for the practice field.
+ * Inline SVG art. The pickup icons, the automaton portrait and the "online" icon are
+ * copied from the game (apps/brm-game/src/app/ui/icons.ts), so the page shows the same
+ * pictures the player meets in the HUD, in the lobby and in an online room; crate and
+ * charge are drawn for the practice field.
  * Every function returns markup: `svg()` turns it into an element.
  */
 import type { PickupKind, SeatLook } from '../content/game';
@@ -89,6 +90,14 @@ export function portrait(look: SeatLook, mood: 'human' | 'cpu'): string {
     <rect x="17" y="35" width="14" height="4" rx="2" fill="${look.dark}"/>
     <circle cx="10.5" cy="37" r="1.3" fill="${look.dark}"/>
     <circle cx="37.5" cy="37" r="1.3" fill="${look.dark}"/>
+  </svg>`;
+}
+
+/** The waves of a wireless signal: the game marks with it the players of the other computers and the invitation link. */
+export function onlineIcon(): string {
+  return `<svg viewBox="0 0 24 24">
+    <path d="M2.6 9.4a13.4 13.4 0 0 1 18.8 0M6 12.9a8.6 8.6 0 0 1 12 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+    <circle cx="12" cy="19.9" r="2" fill="currentColor"/>
   </svg>`;
 }
 
