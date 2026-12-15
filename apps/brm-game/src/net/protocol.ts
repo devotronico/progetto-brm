@@ -13,12 +13,15 @@
  * Plain data and pure functions only: the relay runs this file under Node.
  */
 import { MATCH_DEFAULTS } from '../config';
-import { BOT_DIFFICULTIES, SLOT_COUNT, type BotDifficulty } from '../contracts';
+import { AWAITED_PAD, BOT_DIFFICULTIES, SLOT_COUNT, type BotDifficulty } from '../contracts';
 import { ARENAS } from '../sim/arenas';
 import type { Dir, PlayerInput } from '../sim/types';
 
-/** Raised whenever a message or the rules change in a way an older game cannot follow. */
-export const PROTOCOL_VERSION = 1;
+/**
+ * Raised whenever a message or the rules change in a way an older game cannot follow.
+ * 2: the 'device' message (a player switches controls on a seat) and seats waiting for a controller.
+ */
+export const PROTOCOL_VERSION = 2;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';
@@ -65,7 +68,10 @@ export interface RoomOptions {
   roundSeconds: number;
 }
 
-/** A seat taken by one of the devices of a computer. `device` means something only to that computer. */
+/**
+ * A seat taken by one of the devices of a computer. `device` means something only to that
+ * computer, except AWAITED_PAD: the seat waits for a controller, and the room cannot start.
+ */
 export interface RoomSeat {
   peer: string;
   device: string;
@@ -102,7 +108,7 @@ export const DEFAULT_ROOM_OPTIONS: Readonly<RoomOptions> = Object.freeze({
 export type RoomSeatView = { kind: 'human'; seat: RoomSeat } | { kind: 'cpu' } | { kind: 'free' };
 
 /** Why the host cannot start yet; the same reasons as in the lobby on one computer. */
-export type RoomBlocker = 'noHuman' | 'tooFew';
+export type RoomBlocker = 'noHuman' | 'awaitingPad' | 'tooFew';
 
 export function seatedHumans(seats: readonly (RoomSeat | null)[]): number {
   return seats.reduce((count, seat) => count + (seat === null ? 0 : 1), 0);
@@ -126,9 +132,11 @@ export function roomSeatViews(room: Pick<RoomState, 'seats' | 'options'>): RoomS
   });
 }
 
+/** As in the lobby: a human, a controller on every seat that waits for one, two participants. */
 export function roomStartBlocker(room: Pick<RoomState, 'seats' | 'options'>): RoomBlocker | null {
   const humans = seatedHumans(room.seats);
   if (humans === 0) return 'noHuman';
+  if (room.seats.some((seat) => seat?.device === AWAITED_PAD)) return 'awaitingPad';
   if (humans + Math.min(room.options.cpuCount, roomCpuLimit(room.seats)) < 2) return 'tooFew';
   return null;
 }
@@ -208,6 +216,8 @@ export type ClientMessage =
   | { type: 'create'; version: number }
   | { type: 'join'; version: number; code: string }
   | { type: 'seat'; device: string }
+  /** One of this computer's seats goes on with another of its devices, or waits for a controller (AWAITED_PAD). */
+  | { type: 'device'; slot: number; device: string }
   | { type: 'unseat'; slot: number }
   | { type: 'options'; options: RoomOptions }
   | { type: 'start' }
@@ -287,6 +297,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
         : null;
     case 'seat':
       return isText(data.device, 16) ? { type: 'seat', device: data.device } : null;
+    case 'device':
+      return isPlayer(data.slot) && isText(data.device, 16)
+        ? { type: 'device', slot: data.slot, device: data.device }
+        : null;
     case 'unseat':
       return isPlayer(data.slot) ? { type: 'unseat', slot: data.slot } : null;
     case 'options': {

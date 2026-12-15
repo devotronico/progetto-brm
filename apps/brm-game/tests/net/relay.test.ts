@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AWAITED_PAD } from '../../src/contracts';
 import {
   DEFAULT_ROOM_OPTIONS,
   IDLE_INPUT,
@@ -158,6 +159,37 @@ describe('rooms', () => {
     expect(guest.room().seats[0]).toBeNull();
     guest.send({ type: 'seat', device: 'kb2' });
     expect(host.room().seats[0]).toEqual({ peer: guest.peer.id, device: 'kb2' });
+  });
+
+  it('let a player switch the controls of a seat to another device of the same computer', () => {
+    const { host, guest } = twoPlayers();
+    host.send({ type: 'seat', device: 'kb2' });
+    host.send({ type: 'device', slot: 0, device: 'kb3' });
+    expect(guest.room().seats[0]).toEqual({ peer: host.peer.id, device: 'kb3' });
+    // A device of the same computer plays one seat only; another computer's keyboard does not count.
+    host.send({ type: 'device', slot: 0, device: 'kb2' });
+    expect(guest.room().seats[0]?.device).toBe('kb3');
+    guest.send({ type: 'device', slot: 1, device: 'kb3' });
+    expect(host.room().seats[1]).toEqual({ peer: guest.peer.id, device: 'kb3' });
+    // Only the computer of a seat changes it.
+    guest.send({ type: 'device', slot: 0, device: 'kb4' });
+    expect(guest.room().seats[0]?.device).toBe('kb3');
+    // Any number of seats may wait for a controller, and the match waits for them.
+    host.send({ type: 'device', slot: 0, device: AWAITED_PAD });
+    host.send({ type: 'device', slot: 2, device: AWAITED_PAD });
+    expect(guest.room().seats.map((seat) => seat?.device ?? null)).toEqual([AWAITED_PAD, 'kb3', AWAITED_PAD, null]);
+    host.send({ type: 'start' });
+    expect(host.all('match')).toHaveLength(0);
+    host.send({ type: 'device', slot: 0, device: 'pad1' });
+    // Two controllers pressing at once for the same seat: the first keeps it.
+    host.send({ type: 'device', slot: 0, device: 'pad3' });
+    expect(guest.room().seats[0]?.device).toBe('pad1');
+    host.send({ type: 'device', slot: 2, device: 'pad0' });
+    host.send({ type: 'start' });
+    expect(host.last('match')?.settings.participants.map((participant) => participant.slot)).toEqual([0, 1, 2]);
+    // No switching once the match is on.
+    host.send({ type: 'device', slot: 0, device: 'kb1' });
+    expect(guest.room().seats[0]?.device).toBe('pad1');
   });
 
   it('let only the host choose the options, within what the game offers', () => {

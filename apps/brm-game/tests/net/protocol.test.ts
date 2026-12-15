@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLOT_COUNT } from '../../src/contracts';
+import { AWAITED_PAD, SLOT_COUNT } from '../../src/contracts';
 import {
   DEFAULT_ROOM_OPTIONS,
   IDLE_INPUT,
@@ -102,6 +102,9 @@ describe('rooms', () => {
     expect(roomStartBlocker({ seats: seats('kb1'), options })).toBe('tooFew');
     expect(roomStartBlocker({ seats: seats('kb1'), options: { ...options, cpuCount: 1 } })).toBeNull();
     expect(roomStartBlocker({ seats: seats('kb1', null, 'kb1'), options })).toBeNull();
+    // A seat that waits for its controller holds everybody up, on whichever computer it is.
+    expect(roomStartBlocker({ seats: seats('kb1', AWAITED_PAD, 'kb1'), options })).toBe('awaitingPad');
+    expect(roomStartBlocker({ seats: seats(AWAITED_PAD), options })).toBe('awaitingPad');
   });
 
   it('turn seats into participants ordered by seat', () => {
@@ -156,6 +159,13 @@ describe('messages', () => {
       ),
     ).toBeNull();
     expect(parseClientMessage('{"type":"seat","device":""}')).toBeNull();
+    expect(parseClientMessage('{"type":"device","slot":3,"device":"pad"}')).toEqual({
+      type: 'device',
+      slot: 3,
+      device: 'pad',
+    });
+    expect(parseClientMessage('{"type":"device","slot":4,"device":"kb1"}')).toBeNull();
+    expect(parseClientMessage('{"type":"device","slot":0}')).toBeNull();
     expect(parseClientMessage('{"type":"start","extra":1}')).toEqual({ type: 'start' });
     expect(parseClientMessage('[1,2]')).toBeNull();
     expect(parseClientMessage('not json')).toBeNull();

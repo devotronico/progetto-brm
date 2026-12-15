@@ -226,6 +226,15 @@ export interface BotController {
 // ───────────────────────────── match setup ─────────────────────────────
 
 /**
+ * The device of a seat whose player chose to play with a controller that has not pressed its
+ * action button yet: the next controller without a seat that does takes the seat. The match
+ * cannot start while a seat waits (lobby and online room alike).
+ */
+export const AWAITED_PAD = 'pad';
+/** What a seat of the lobby or of an online room is played with. */
+export type SeatDevice = DeviceId | typeof AWAITED_PAD;
+
+/**
  * Who plays on a seat: a human on one of this computer's devices, a CPU, or - in an
  * online match - a human on another computer, whose inputs arrive through the relay.
  */

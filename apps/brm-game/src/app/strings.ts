@@ -41,6 +41,9 @@ export const T = {
     seatCpu: 'CPU',
     seatCpuHint: 'Automa del paese',
     seatLeave: 'Lascia il posto',
+    seatAwaitingPad: 'Premi il tasto azione del tuo controller',
+    controlsPrevious: 'Comandi precedenti',
+    controlsNext: 'Comandi successivi',
     move: 'Muovi',
     action: 'Mortaretto',
     rows: {
@@ -54,12 +57,15 @@ export const T = {
     start: 'INIZIA!',
     blockers: {
       noHuman: 'Serve almeno un giocatore: premi il tuo tasto azione per entrare.',
+      awaitingPad: "Un posto aspetta un controller: chi l'ha scelto prema il tasto azione del controller.",
       tooFew: 'Servono almeno due partecipanti: aggiungi una CPU o fai entrare un amico.',
     },
     ready: 'Tutto pronto: scegli INIZIA! oppure premi P / Start.',
     joinTitle: 'Per entrare',
     navHint: 'Direzioni: sposta il cursore · Esc o Select: indietro',
-    navHintSeat: 'Direzioni: sposta il cursore · Tasto azione: libera il posto · Esc o Select: indietro',
+    navHintSeat:
+      'Direzioni: sposta il cursore · Giù: cambia i comandi · Tasto azione: libera il posto · Esc o Select: indietro',
+    navHintControls: 'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: indietro',
     arenaSize: (cols: number, rows: number): string => `${cols} × ${rows} caselle`,
   },
 
@@ -166,7 +172,10 @@ export const T = {
       waiting: 'Pronti: si aspetta il via di chi ha creato la stanza.',
       startHint: 'Tutto pronto: scegli INIZIA! oppure premi P / Start.',
       navHint: 'Direzioni: sposta il cursore · Esc o Select: esci dalla stanza',
-      navHintSeat: 'Direzioni: sposta il cursore · Tasto azione: libera il posto · Esc o Select: esci dalla stanza',
+      navHintSeat:
+        'Direzioni: sposta il cursore · Giù: cambia i comandi · Tasto azione: libera il posto · Esc o Select: esci dalla stanza',
+      navHintControls:
+        'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: esci dalla stanza',
     },
   },
 

@@ -4,6 +4,7 @@
  * and audio. This is the only place where the modules meet.
  */
 import {
+  AWAITED_PAD,
   GAMEPAD_DEVICES,
   type AudioManager,
   type DebugApi,
@@ -24,6 +25,7 @@ import type { ErrorLog } from './errors';
 import {
   buildMatchSettings,
   createLobby,
+  isGamepadDevice,
   reduceLobby,
   type LobbyAction,
   type LobbyEffect,
@@ -81,8 +83,6 @@ type MenuScreenId = Extract<ScreenId, 'title' | 'menu' | 'lobby' | 'online' | 'r
 
 /** After this many frames in a row that threw, the game gives up instead of limping on. */
 const MAX_BROKEN_FRAMES = 3;
-
-const isGamepad = (device: DeviceId): boolean => (GAMEPAD_DEVICES as readonly DeviceId[]).includes(device);
 
 /** Keys that must not count as "any key" on the title: they belong to the browser, or mean "back". */
 const NOT_ANY_KEY = /^(Escape|Backspace|Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|ContextMenu|F\d+)$/;
@@ -495,8 +495,11 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       return;
     }
     if (screen !== 'room' || matchFlow.active) return;
-    // Somebody sat down or got up, on this computer or another one.
-    const joined = room.seats.some((seat, slot) => seat !== null && previous.seats[slot] === null);
+    // Somebody sat down or got up, on this computer or another one; a seat that waited for a controller got it.
+    const joined = room.seats.some((seat, slot) => {
+      const before = previous.seats[slot] ?? null;
+      return seat !== null && (before === null || (before.device === AWAITED_PAD && isGamepadDevice(seat.device)));
+    });
     const left = room.seats.some((seat, slot) => seat === null && previous.seats[slot] !== null);
     if (joined) audio.play('join');
     else if (left) audio.play('leave');
@@ -642,7 +645,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   // ───────────────────────────── input ─────────────────────────────
 
   function onMenuAction(action: MenuAction, device: DeviceId): void {
-    if (isGamepad(device)) onPadGesture();
+    if (isGamepadDevice(device)) onPadGesture();
     if (!accepts(action)) return;
     routeMenuAction(action, device);
     noteScreen();

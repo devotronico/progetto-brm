@@ -1,4 +1,4 @@
-import { SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
+import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
 import type { ArenaDef } from '../../sim/types';
 import {
   canAdjust,
@@ -13,7 +13,15 @@ import {
 } from '../lobby';
 import { T, roundTimeLabel } from '../strings';
 import { h, replayAnimation, setChildren, setText } from './dom';
-import { cpuSeat, createArenaCard, freeSeat, humanSeat, joinHintItems, seatLeaveButton } from './seatCards';
+import {
+  cpuSeat,
+  createArenaCard,
+  freeSeat,
+  humanSeat,
+  joinHintItems,
+  seatLeaveButton,
+  type SeatControls,
+} from './seatCards';
 import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
 
 export interface LobbyScreenOptions {
@@ -40,8 +48,10 @@ const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
 
 interface SeatElements {
   readonly el: HTMLElement;
-  /** What the seat showed at the last render, to redraw (and animate) only real changes. */
+  /** What the seat showed at the last render, to redraw only real changes. */
   shown: string;
+  /** Who sat there at the last render - 'free', 'cpu', 'awaiting' or 'human' - to animate an arrival. */
+  occupant: string;
 }
 
 export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
@@ -57,24 +67,32 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     const el = h('div', { class: 'mc-seat' });
     applySeatLook(el, look);
     hover(el, 'seats', look.slot);
-    return { el, shown: '' };
+    return { el, shown: '', occupant: '' };
   });
 
   function drawSeat(target: SeatElements, look: SlotLook, view: SeatView, state: LobbyState): void {
-    const device = view.kind === 'human' ? describeDevice(view.device) : null;
+    const played = view.kind === 'human' ? view.device : null;
+    const device = played === null || played === AWAITED_PAD ? null : describeDevice(played);
+    const occupant = played === null ? view.kind : played === AWAITED_PAD ? 'awaiting' : 'human';
     const shown =
       device !== null
         ? `human|${device.id}|${device.label}|${device.moveHint}|${device.bombHint}`
-        : `${view.kind}|${state.difficulty}`;
+        : `${occupant}|${state.difficulty}`;
     if (shown === target.shown) return;
-    const joined = device !== null && !target.shown.startsWith(`human|${device.id}|`);
+    // A player sitting down, or the controller the seat waited for; not a player switching controls.
+    const arrived = occupant === 'human' && target.occupant !== 'human';
     target.shown = shown;
-    target.el.className = `mc-seat is-${view.kind}`;
+    target.occupant = occupant;
+    target.el.className = `mc-seat is-${view.kind}${occupant === 'awaiting' ? ' is-awaiting' : ''}`;
 
-    if (device !== null) {
+    if (view.kind === 'human') {
       const leave = seatLeaveButton(() => dispatch({ type: 'freeSeat', seat: look.slot }));
-      setChildren(target.el, ...humanSeat(look, device, leave));
-      if (joined) replayAnimation(target.el, 'is-joining');
+      const controls: SeatControls = {
+        change: (delta) => dispatch({ type: 'control', seat: look.slot, delta }),
+        hover: () => dispatch({ type: 'hover', row: 'controls', seat: look.slot }),
+      };
+      setChildren(target.el, ...humanSeat(look, device, controls, leave));
+      if (arrived) replayAnimation(target.el, 'is-joining');
     } else if (view.kind === 'cpu') {
       setChildren(target.el, ...cpuSeat(look, state.difficulty));
     } else {
@@ -147,6 +165,9 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
       seats.forEach((seat, index) => {
         drawSeat(seat, SLOT_LOOKS[index]!, views[index]!, state);
         seat.el.classList.toggle('is-focused', state.row === 'seats' && state.seatCursor === index);
+        seat.el
+          .querySelector('.mc-seat__controls')
+          ?.classList.toggle('is-focused', state.row === 'controls' && state.seatCursor === index);
       });
 
       for (const { row } of OPTION_ROWS) {
@@ -171,9 +192,13 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
       start.setAttribute('aria-disabled', String(blocker !== null));
       setText(status, blocker === null ? T.lobby.ready : T.lobby.blockers[blocker]);
       status.classList.toggle('is-ready', blocker === null);
-      // On a player's seat, the action key gives the seat back: say so where the keys are explained.
+      // On a player's seat, down reaches its controls and the action key gives the seat back:
+      // say so where the keys are explained.
       const onPlayer = state.row === 'seats' && (state.seats[state.seatCursor] ?? null) !== null;
-      setText(navHint, onPlayer ? T.lobby.navHintSeat : T.lobby.navHint);
+      setText(
+        navHint,
+        state.row === 'controls' ? T.lobby.navHintControls : onPlayer ? T.lobby.navHintSeat : T.lobby.navHint,
+      );
     },
 
     setDevices(devices: readonly DeviceInfo[]): void {

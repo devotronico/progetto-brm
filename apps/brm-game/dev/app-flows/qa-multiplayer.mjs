@@ -168,6 +168,12 @@ export default async function multiplayer({ page, shot, wait, log }) {
   // ── IJKL leaves (cursor on its seat, its own action key) and comes back ──
   await press(page, 'KeyI');
   assertEqual(
+    await page.evaluate(() => document.querySelector('.mc-seat__controls.is-focused') !== null),
+    true,
+    'cursor on the controls of the seat above',
+  );
+  await press(page, 'KeyI');
+  assertEqual(
     await page.evaluate(() => document.querySelector('.mc-seat.is-focused') !== null),
     true,
     'cursor on the seats',

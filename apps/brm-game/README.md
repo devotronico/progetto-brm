@@ -43,6 +43,9 @@ pulsante del controller, tranne `B` e `Select`.
 
 Nella sala d'attesa ogni giocatore entra premendo il proprio tasto azione; i posti rimasti liberi
 possono essere occupati da avversari controllati dal computer, con tre livelli di difficoltà.
+Prima della partita ognuno può cambiare i propri comandi con le frecce del suo posto (ci si arriva
+scendendo dal posto con il cursore, oppure con il mouse): Tastiera WASD, Frecce, IJKL, Tastierino o
+Controller. Scelto il controller, il posto aspetta il primo controller che preme il suo tasto azione.
 
 Molte tastiere non registrano più di qualche tasto premuto insieme: in tre o quattro conviene usare
 almeno un controller.
@@ -82,8 +85,8 @@ Fino a quattro computer giocano la stessa partita, ognuno con le sue tastiere e 
    link d'invito, da copiare con **Copia link**.
 2. Gli altri scrivono il codice nella stessa schermata e premono **Entra**, oppure aprono il link. Il
    codice si scrive con la tastiera: chi ha solo un controller apre il link.
-3. Nella stanza ognuno si siede con i propri dispositivi, come in sala d'attesa. Chi ha creato la stanza
-   sceglie avversari del computer, arena, round e durata, e dà il via.
+3. Nella stanza ognuno si siede con i propri dispositivi e sceglie i suoi comandi, come in sala
+   d'attesa. Chi ha creato la stanza sceglie avversari del computer, arena, round e durata, e dà il via.
 
 Durante la partita la pausa non ferma gli altri: finché il menu è aperto il proprio automa resta fermo.
 Se un computer esce, dal round dopo i suoi automi li guida il computer. A fine partita chi ha creato la

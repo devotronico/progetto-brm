@@ -11,7 +11,7 @@
  */
 import { COUNTDOWN, ROUND_END } from '../src/app/timing';
 import { TICK_RATE } from '../src/config';
-import { SLOT_COUNT } from '../src/contracts';
+import { AWAITED_PAD, GAMEPAD_DEVICES, SLOT_COUNT } from '../src/contracts';
 import {
   CHECK_TICKS,
   DEFAULT_ROOM_OPTIONS,
@@ -47,6 +47,8 @@ const MAX_FRAMES_PER_SEND = 30;
 const CHECK_MEMORY_TICKS = CHECK_TICKS * 8;
 /** A change of ping smaller than this is not worth telling the room about. */
 const PING_NEWS_MS = 8;
+/** The devices of a seat are plain text for the relay; these are the controllers. */
+const GAMEPADS: readonly string[] = GAMEPAD_DEVICES;
 
 /** One computer's connection, as the relay sees it. */
 export interface PeerLink {
@@ -217,6 +219,19 @@ export function createRelay(options: RelayOptions = {}): Relay {
   function unseat(peer: Peer, room: Room, slot: number): void {
     if (room.match !== null || room.seats[slot]?.peer !== peer.id) return;
     room.seats[slot] = null;
+    broadcastRoom(room);
+  }
+
+  /** The player of a seat switches controls: the seat stays, with another device of the same computer. */
+  function switchDevice(peer: Peer, room: Room, slot: number, device: string): void {
+    const seat = room.seats[slot];
+    if (room.match !== null || seat?.peer !== peer.id || seat.device === device) return;
+    // A device plays one seat only; any number of seats may wait for a controller.
+    const taken = room.seats.some((other) => other !== null && other.peer === peer.id && other.device === device);
+    if (taken && device !== AWAITED_PAD) return;
+    // A controller only takes a seat that waits for one: of two pressing at once, the first keeps it.
+    if (GAMEPADS.includes(device) && seat.device !== AWAITED_PAD) return;
+    room.seats[slot] = { peer: peer.id, device };
     broadcastRoom(room);
   }
 
@@ -405,6 +420,8 @@ export function createRelay(options: RelayOptions = {}): Relay {
     switch (message.type) {
       case 'seat':
         return seat(peer, room, message.device);
+      case 'device':
+        return switchDevice(peer, room, message.slot, message.device);
       case 'unseat':
         return unseat(peer, room, message.slot);
       case 'options':

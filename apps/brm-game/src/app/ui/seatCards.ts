@@ -1,7 +1,7 @@
 /**
  * The pieces of the "who plays" screens - the lobby on one computer and the room of
- * an online match: the four seat cards, the arena card and the line that explains
- * how to join.
+ * an online match: the four seat cards, with the controls of their players, the
+ * arena card and the line that explains how to join.
  */
 import type { BotDifficulty, DeviceInfo, SlotLook } from '../../contracts';
 import type { ArenaDef } from '../../sim/types';
@@ -31,18 +31,75 @@ export function seatLeaveButton(onClick: () => void): HTMLButtonElement {
   return el;
 }
 
-/** A player on a device of this computer, with its keys. */
-export function humanSeat(look: SlotLook, device: DeviceInfo, leave: HTMLButtonElement | null): HTMLElement[] {
-  const keys = deviceKeys(device);
+/** What the arrows around a player's device do. */
+export interface SeatControls {
+  /** An arrow was clicked: the previous (-1) or the next (+1) way of playing. */
+  change(delta: -1 | 1): void;
+  /** The pointer is over the controls. */
+  hover(): void;
+}
+
+/**
+ * The device a player plays with, between the arrows that switch to the other ways
+ * of playing (stepSeatDevice in lobby.ts); `device` is null for a controller still to come.
+ */
+function controlsPicker(device: DeviceInfo | null, controls: SeatControls): HTMLElement {
+  const arrow = (delta: -1 | 1): HTMLButtonElement => {
+    const el = h(
+      'button',
+      {
+        class: 'mc-seat__arrow',
+        type: 'button',
+        tabindex: -1,
+        'aria-label': delta < 0 ? T.lobby.controlsPrevious : T.lobby.controlsNext,
+      },
+      icon(delta < 0 ? 'arrowLeft' : 'arrowRight'),
+    );
+    el.addEventListener('click', () => controls.change(delta));
+    return el;
+  };
+  const el = h(
+    'div',
+    { class: 'mc-seat__device mc-seat__controls' },
+    arrow(-1),
+    h(
+      'span',
+      { class: 'mc-seat__control' },
+      icon(device?.kind === 'keyboard' ? 'keyboard' : 'gamepad'),
+      device?.label ?? T.devices.anyPad,
+    ),
+    arrow(1),
+  );
+  el.addEventListener('pointermove', (event) => {
+    // The controls, not the seat around them, take the cursor.
+    event.stopPropagation();
+    controls.hover();
+  });
+  return el;
+}
+
+/**
+ * A player on a device of this computer, with its controls and its keys; `device` is
+ * null while the seat waits for a controller to press its action button.
+ */
+export function humanSeat(
+  look: SlotLook,
+  device: DeviceInfo | null,
+  controls: SeatControls,
+  leave: HTMLButtonElement | null,
+): HTMLElement[] {
+  const keys = device === null ? null : deviceKeys(device);
   const parts: HTMLElement[] = [
     h('div', { class: 'mc-seat__face' }, portrait(look, 'human')),
     h(
       'div',
       { class: 'mc-seat__info' },
       title(T.tags.human(look.slot), look),
-      h('div', { class: 'mc-seat__device' }, icon(device.kind === 'gamepad' ? 'gamepad' : 'keyboard'), device.label),
-      h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.move), keycap(keys.move)),
-      h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.action), keycap(keys.action)),
+      controlsPicker(device, controls),
+      keys === null
+        ? h('div', { class: 'mc-seat__await' }, T.lobby.seatAwaitingPad)
+        : h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.move), keycap(keys.move)),
+      keys === null ? null : h('div', { class: 'mc-seat__keys' }, h('span', {}, T.lobby.action), keycap(keys.action)),
     ),
   ];
   if (leave !== null) parts.push(leave);

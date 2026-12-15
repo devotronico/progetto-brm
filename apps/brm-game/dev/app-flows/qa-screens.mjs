@@ -163,7 +163,8 @@ export default async function screens({ page, shot, wait, log }) {
   await check('empty lobby');
   await press(page, 'Space');
   await press(page, 'Enter');
-  for (let row = 0; row < 7; row++) {
+  // All the way round, through the controls under the first seat, back to the arena.
+  for (let row = 0; row < 8; row++) {
     await press(page, 'KeyS', 220);
     await expectFocus(page, `lobby row ${row}`);
   }

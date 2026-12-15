@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MATCH_DEFAULTS } from '../../src/config';
-import type { DeviceId, MenuAction, SoundName } from '../../src/contracts';
+import { AWAITED_PAD, type DeviceId, type MenuAction, type SeatDevice, type SoundName } from '../../src/contracts';
 import { ARENAS } from '../../src/sim/arenas';
 import {
   LOBBY_ROWS,
@@ -14,6 +14,7 @@ import {
   reduceLobby,
   seatViews,
   startBlocker,
+  stepSeatDevice,
   type LobbyAction,
   type LobbyEffect,
   type LobbyRow,
@@ -168,7 +169,8 @@ describe('CPU opponents', () => {
 
 describe('the cursor', () => {
   it('goes through the rows in order and wraps', () => {
-    let state = onRow(createLobby(), 'seats');
+    // On a player's seat, so that its controls are on the way.
+    let state = onRow(run(createLobby(), menu('confirm', 'kb1')).state, 'seats');
     const visited: LobbyRow[] = [];
     for (let i = 0; i < LOBBY_ROWS.length; i++) {
       visited.push(state.row);
@@ -315,6 +317,94 @@ describe('leaving a seat', () => {
     const result = run(seated, { type: 'syncDevices', connected: ['kb1', 'kb2', 'kb3', 'kb4', 'pad0', 'pad1'] });
     expect(result.state).toBe(seated);
     expect(result.effects).toEqual([]);
+  });
+});
+
+describe('the controls of a seat', () => {
+  const seated = run(createLobby(), menu('confirm', 'kb1'), menu('confirm', 'kb2')).state;
+  const onControls = (state: LobbyState, seat: number): LobbyState => ({ ...state, row: 'controls', seatCursor: seat });
+
+  it("are reached from a player's seat, and only from there", () => {
+    const below = run({ ...seated, row: 'seats', seatCursor: 1 }, menu('down')).state;
+    expect([below.row, below.seatCursor]).toEqual(['controls', 1]);
+    expect(run(below, menu('down')).state.row).toBe('cpu');
+    expect(run(below, menu('up')).state.row).toBe('seats');
+    // A free seat has no controls: the cursor goes straight on.
+    expect(run({ ...seated, row: 'seats', seatCursor: 3 }, menu('down')).state.row).toBe('cpu');
+    expect(run({ ...seated, row: 'cpu', seatCursor: 3 }, menu('up')).state.row).toBe('seats');
+  });
+
+  it('go round the keyboard schemes nobody else plays with and a controller, both ways', () => {
+    let state = onControls(seated, 0);
+    const seen: (SeatDevice | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      state = run(state, menu('right')).state;
+      seen.push(state.seats[0] ?? null);
+    }
+    // Arrows (kb2) belong to the second seat.
+    expect(seen).toEqual(['kb3', 'kb4', AWAITED_PAD, 'kb1']);
+    expect(state.seats[1]).toBe('kb2');
+    expect(run(onControls(seated, 0), menu('left')).state.seats[0]).toBe(AWAITED_PAD);
+    expect(sounds(run(onControls(seated, 0), menu('right')).effects)).toEqual(['uiMove']);
+  });
+
+  it('change with the directions of any device, like every row', () => {
+    expect(run(onControls(seated, 1), menu('right', 'pad0')).state.seats[1]).toBe('kb3');
+  });
+
+  it('keep the controller a seat already has', () => {
+    expect(stepSeatDevice('pad1', [], 1)).toBe('kb1');
+    expect(stepSeatDevice('pad1', [], -1)).toBe('kb4');
+    expect(stepSeatDevice('kb4', ['pad1'], 1)).toBe(AWAITED_PAD);
+    expect(stepSeatDevice('pad0', ['kb1', 'kb2', 'kb3', 'kb4'], 1)).toBe('pad0');
+  });
+
+  it('let the device a player leaves join again', () => {
+    const switched = run(onControls(seated, 0), menu('right')).state;
+    expect(switched.seats).toEqual(['kb3', 'kb2', null, null]);
+    expect(run(switched, menu('confirm', 'kb1')).state.seats).toEqual(['kb3', 'kb2', 'kb1', null]);
+  });
+
+  it('make a seat wait for the first controller that presses its action button', () => {
+    const waiting = run(onControls(seated, 1), menu('left')).state;
+    expect(waiting.seats).toEqual(['kb1', AWAITED_PAD, null, null]);
+    expect(startBlocker(waiting)).toBe('awaitingPad');
+    expect(run(waiting, menu('start', 'kb1')).effects).toEqual([]);
+    // A keyboard takes a free seat; a controller, the seat that waits for one.
+    const joined = run(waiting, menu('confirm', 'kb3'), menu('confirm', 'pad2'));
+    expect(joined.state.seats).toEqual(['kb1', 'pad2', 'kb3', null]);
+    expect(sounds(joined.effects)).toEqual(['join', 'join']);
+    expect(startBlocker(joined.state)).toBeNull();
+  });
+
+  it('leave a seat that waits for a controller alone when the devices change, and out of the match', () => {
+    const waiting: LobbyState = { ...seated, seats: [AWAITED_PAD, 'kb2', null, null] };
+    expect(run(waiting, { type: 'syncDevices', connected: ['kb1', 'kb2', 'kb3', 'kb4'] }).state).toBe(waiting);
+    expect(humanCount(waiting)).toBe(2);
+    expect(buildMatchSettings(waiting, ARENAS).participants).toEqual([
+      { kind: 'human', slot: 1, device: 'kb2' },
+      { kind: 'bot', slot: 2, difficulty: 'normal' },
+    ]);
+  });
+
+  it('follow the mouse arrows, which bring the cursor along', () => {
+    const { state, effects } = run(seated, { type: 'control', seat: 1, delta: 1 });
+    expect([state.row, state.seatCursor, state.seats[1]]).toEqual(['controls', 1, 'kb3']);
+    expect(sounds(effects)).toEqual(['uiMove']);
+    expect(run(seated, { type: 'control', seat: 3, delta: 1 }).state).toBe(seated);
+  });
+
+  it('follow the pointer, and give the cursor back to the seat when its player leaves', () => {
+    const hovered = run(seated, { type: 'hover', row: 'controls', seat: 1 }).state;
+    expect([hovered.row, hovered.seatCursor]).toEqual(['controls', 1]);
+    expect(run(seated, { type: 'hover', row: 'controls', seat: 3 }).state).toBe(seated);
+    const left = run(hovered, { type: 'freeSeat', seat: 1 }).state;
+    expect([left.row, left.seatCursor]).toEqual(['seats', 1]);
+  });
+
+  it('are not changed by a confirm', () => {
+    const focused = onControls(seated, 0);
+    expect(run(focused, menu('confirm', 'kb1'))).toEqual({ state: focused, effects: [] });
   });
 });
 

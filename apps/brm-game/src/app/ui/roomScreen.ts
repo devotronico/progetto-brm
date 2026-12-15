@@ -1,19 +1,21 @@
-import {
-  GAMEPAD_DEVICES,
-  KEYBOARD_DEVICES,
-  SLOT_LOOKS,
-  type DeviceId,
-  type DeviceInfo,
-  type SlotLook,
-} from '../../contracts';
+import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
 import { inviteUrl, roomSeatViews, roomStartBlocker, type RoomSeatView } from '../../net/protocol';
 import type { ArenaDef } from '../../sim/types';
-import type { LobbyRow, OptionRow } from '../lobby';
+import { isSeatDevice, type LobbyRow, type OptionRow } from '../lobby';
 import { canAdjustRoom, isRoomHost, roomRowEnabled, type RoomAction, type RoomCursor, type RoomView } from '../room';
 import { T, roundTimeLabel } from '../strings';
 import { h, replayAnimation, setChildren, setText, setVisible } from './dom';
 import { icon } from './icons';
-import { cpuSeat, createArenaCard, freeSeat, humanSeat, joinHintItems, remoteSeat, seatLeaveButton } from './seatCards';
+import {
+  cpuSeat,
+  createArenaCard,
+  freeSeat,
+  humanSeat,
+  joinHintItems,
+  remoteSeat,
+  seatLeaveButton,
+  type SeatControls,
+} from './seatCards';
 import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
 
 export interface RoomScreenOptions {
@@ -40,12 +42,9 @@ const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
   { row: 'time', label: T.lobby.rows.time },
 ];
 
-const DEVICES: readonly string[] = [...KEYBOARD_DEVICES, ...GAMEPAD_DEVICES];
-const isDeviceId = (device: string): device is DeviceId => DEVICES.includes(device);
-
 interface SeatElements {
   readonly el: HTMLElement;
-  /** What the seat showed at the last render, to redraw (and animate) only real changes. */
+  /** What the seat showed at the last render, to redraw only real changes. */
   shown: string;
   /** Who sat there at the last render, to animate a new arrival. */
   occupant: string;
@@ -89,14 +88,20 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
     let draw: () => HTMLElement[];
     if (seatView.kind === 'human') {
       const { peer, device } = seatView.seat;
-      occupant = `${peer}|${device}`;
-      if (peer === me && isDeviceId(device)) {
-        const info = describeDevice(device);
-        shown = `here|${info.id}|${info.label}|${info.moveHint}|${info.bombHint}`;
+      // A player switching controls has not just arrived; the controller a seat waited for has.
+      occupant = device === AWAITED_PAD ? `${peer}|awaiting` : peer;
+      if (peer === me && isSeatDevice(device)) {
+        const info = device === AWAITED_PAD ? null : describeDevice(device);
+        shown = info === null ? 'here|awaiting' : `here|${info.id}|${info.label}|${info.moveHint}|${info.bombHint}`;
+        const controls: SeatControls = {
+          change: (delta) => dispatch({ type: 'control', seat: look.slot, delta }),
+          hover: () => dispatch({ type: 'hover', row: 'controls', seat: look.slot }),
+        };
         draw = () =>
           humanSeat(
             look,
             info,
+            controls,
             seatLeaveButton(() => dispatch({ type: 'freeSeat', seat: look.slot })),
           );
       } else {
@@ -112,11 +117,12 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
       draw = () => freeSeat();
     }
     if (shown === target.shown) return;
-    const arrived = occupant !== '' && occupant !== target.occupant;
+    const arrived = occupant !== '' && !occupant.endsWith('|awaiting') && occupant !== target.occupant;
     target.shown = shown;
     target.occupant = occupant;
     const remote = seatView.kind === 'human' && !shown.startsWith('here|');
-    target.el.className = `mc-seat is-${seatView.kind}${remote ? ' is-remote' : ''}`;
+    const awaiting = shown === 'here|awaiting';
+    target.el.className = `mc-seat is-${seatView.kind}${remote ? ' is-remote' : ''}${awaiting ? ' is-awaiting' : ''}`;
     setChildren(target.el, ...draw());
     if (arrived) replayAnimation(target.el, 'is-joining');
   }
@@ -209,6 +215,9 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
       seats.forEach((seat, index) => {
         drawSeat(seat, SLOT_LOOKS[index]!, seatViews[index]!, view);
         seat.el.classList.toggle('is-focused', cursor.row === 'seats' && cursor.seatCursor === index);
+        seat.el
+          .querySelector('.mc-seat__controls')
+          ?.classList.toggle('is-focused', cursor.row === 'controls' && cursor.seatCursor === index);
       });
 
       for (const { row } of OPTION_ROWS) {
@@ -219,7 +228,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
         // Greyed only when the host could not use it either; for the others the values are just shown.
         widget.el.classList.toggle('is-disabled', row === 'difficulty' && room.options.cpuCount === 0);
         widget.el.classList.toggle('is-readonly', !host);
-        widget.el.classList.toggle('is-focused', cursor.row === row && roomRowEnabled(view, row));
+        widget.el.classList.toggle('is-focused', cursor.row === row && roomRowEnabled(view, cursor, row));
       }
 
       const arena = arenas.find((entry) => entry.id === room.options.arenaId) ?? arenas[0];
@@ -234,8 +243,15 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
       setText(status, blocker === null ? ready : T.lobby.blockers[blocker]);
       status.classList.toggle('is-ready', blocker === null);
       const seat = room.seats[cursor.seatCursor] ?? null;
-      const onOwnSeat = cursor.row === 'seats' && seat !== null && seat.peer === me;
-      setText(navHint, onOwnSeat ? T.online.room.navHintSeat : T.online.room.navHint);
+      const onOwnSeat = seat !== null && seat.peer === me;
+      setText(
+        navHint,
+        cursor.row === 'controls' && onOwnSeat
+          ? T.online.room.navHintControls
+          : cursor.row === 'seats' && onOwnSeat
+            ? T.online.room.navHintSeat
+            : T.online.room.navHint,
+      );
     },
 
     setDevices(devices: readonly DeviceInfo[]): void {

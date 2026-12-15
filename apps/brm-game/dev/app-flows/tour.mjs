@@ -83,14 +83,27 @@ export default async function tour({ page, shot, wait, log }) {
   await press(page, 'KeyD');
   await pressTimes(page, 'KeyS', 2);
   await visit('05-lobby');
-  // On a player's seat the hint says how to give it back.
-  await pressTimes(page, 'KeyW', 3);
+  // On a player's seat the hint says how to give it back; below the seat are its controls.
+  await pressTimes(page, 'KeyW', 4);
   assertEqual(
     await textOf(page, '.mc-lobby__hints .mc-hint'),
-    'Direzioni: sposta il cursore · Tasto azione: libera il posto · Esc o Select: indietro',
+    'Direzioni: sposta il cursore · Giù: cambia i comandi · Tasto azione: libera il posto · Esc o Select: indietro',
     'seat hint',
   );
   await visit('05-lobby-seat', 250);
+  // The seat waiting for a controller, then the longest name of a scheme, then back to WASD.
+  await press(page, 'KeyS');
+  await press(page, 'KeyA');
+  await visit('05-lobby-awaiting', 250);
+  await press(page, 'KeyA');
+  assertEqual(
+    await textOf(page, '.mc-lobby:not(.mc-room) .mc-seat__control'),
+    'Tastiera · Tastierino',
+    'the longest scheme name',
+  );
+  await visit('05-lobby-controls', 250);
+  await pressTimes(page, 'KeyD', 2);
+  assertEqual(await textOf(page, '.mc-lobby:not(.mc-room) .mc-seat__control'), 'Tastiera · WASD', 'back to WASD');
   await pressTimes(page, 'KeyS', 3);
 
   await press(page, 'KeyP');

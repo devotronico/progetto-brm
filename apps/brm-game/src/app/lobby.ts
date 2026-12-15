@@ -1,11 +1,14 @@
 /**
- * The lobby ("Chi gioca?") as a reducer: seats, CPU opponents, match options and
- * the shared cursor. The screen (ui/lobbyScreen.ts) only draws the state and
- * turns input into actions; sounds and navigation come back as effects.
+ * The lobby ("Chi gioca?") as a reducer: seats and the controls of their players,
+ * CPU opponents, match options and the shared cursor. The screen (ui/lobbyScreen.ts)
+ * only draws the state and turns input into actions; sounds and navigation come
+ * back as effects.
  */
 import { MATCH_DEFAULTS } from '../config';
 import {
+  AWAITED_PAD,
   BOT_DIFFICULTIES,
+  GAMEPAD_DEVICES,
   KEYBOARD_DEVICES,
   SLOT_COUNT,
   type BotDifficulty,
@@ -13,23 +16,47 @@ import {
   type MatchSettings,
   type MenuAction,
   type Participant,
+  type SeatDevice,
   type SoundName,
 } from '../contracts';
 import type { ArenaDef } from '../sim/types';
 import { stepFocus } from './focus';
 
-/** Rows the cursor goes through, top to bottom. */
-export const LOBBY_ROWS = ['seats', 'cpu', 'difficulty', 'arena', 'rounds', 'time', 'start'] as const;
+/**
+ * Rows the cursor goes through, top to bottom. 'controls' are the arrows of the seat
+ * under the seat cursor - the way its player plays - and exist only on a player's seat.
+ */
+export const LOBBY_ROWS = ['seats', 'controls', 'cpu', 'difficulty', 'arena', 'rounds', 'time', 'start'] as const;
 export type LobbyRow = (typeof LOBBY_ROWS)[number];
-/** Rows that hold a value changed with left / right. */
-export type OptionRow = Exclude<LobbyRow, 'seats' | 'start'>;
+/** Rows of the options sheet, whose value changes with left / right. */
+export type OptionRow = Exclude<LobbyRow, 'seats' | 'controls' | 'start'>;
 
 /** At least one seat is always left for a human. */
 export const MAX_CPUS = SLOT_COUNT - 1;
 
+export const isKeyboardDevice = (device: string): boolean => (KEYBOARD_DEVICES as readonly string[]).includes(device);
+export const isGamepadDevice = (device: string): boolean => (GAMEPAD_DEVICES as readonly string[]).includes(device);
+/** A device as a seat of an online room carries it: plain text, from the relay. */
+export const isSeatDevice = (device: string): device is SeatDevice =>
+  device === AWAITED_PAD || isKeyboardDevice(device) || isGamepadDevice(device);
+
+/**
+ * The way of playing a seat switches to with its arrows. They go round the four
+ * keyboard schemes and then a controller, skipping the schemes the other seats of
+ * this computer (`others`) play with. A seat that has a controller keeps it there;
+ * any other seat waits for one (AWAITED_PAD). Returns `current` when there is
+ * nothing else to choose.
+ */
+export function stepSeatDevice(current: SeatDevice, others: readonly string[], delta: -1 | 1): SeatDevice {
+  const schemes = KEYBOARD_DEVICES.filter((scheme) => scheme === current || !others.includes(scheme));
+  const choices: readonly SeatDevice[] = [...schemes, isKeyboardDevice(current) ? AWAITED_PAD : current];
+  const at = choices.indexOf(current);
+  return choices[(at + delta + choices.length) % choices.length] ?? current;
+}
+
 export interface LobbyState {
-  /** Device of the human on each seat, or null. */
-  readonly seats: readonly (DeviceId | null)[];
+  /** Device of the human on each seat (AWAITED_PAD while it waits for a controller), or null. */
+  readonly seats: readonly (SeatDevice | null)[];
   /** CPU opponents; never more than the seats the humans leave free. */
   readonly cpuCount: number;
   readonly difficulty: BotDifficulty;
@@ -39,7 +66,7 @@ export interface LobbyState {
   readonly roundSeconds: number;
   /** Row the cursor is on. */
   readonly row: LobbyRow;
-  /** Seat the cursor is on while it is in the seat row. */
+  /** Seat the cursor is on while it is in the seat row, or whose controls it is on. */
   readonly seatCursor: number;
 }
 
@@ -48,11 +75,13 @@ export type LobbyAction =
   | { type: 'menu'; action: MenuAction; device: DeviceId }
   /** Mouse: one of the arrows of an option row. */
   | { type: 'adjust'; row: OptionRow; delta: -1 | 1 }
+  /** Mouse: one of the arrows of the controls of a human seat. */
+  | { type: 'control'; seat: number; delta: -1 | 1 }
   /** Mouse: the X of a human seat. */
   | { type: 'freeSeat'; seat: number }
   /** Mouse: the start button. */
   | { type: 'requestStart' }
-  /** Mouse: the pointer is over a row (and a seat, in the seat row). */
+  /** Mouse: the pointer is over a row (and a seat, in the seat and controls rows). */
   | { type: 'hover'; row: LobbyRow; seat?: number }
   /** The set of connected devices changed: seats of devices that are gone become free. */
   | { type: 'syncDevices'; connected: readonly DeviceId[] };
@@ -69,12 +98,10 @@ export interface LobbyResult {
   effects: LobbyEffect[];
 }
 
-export type SeatView = { kind: 'human'; device: DeviceId } | { kind: 'cpu' } | { kind: 'free' };
+export type SeatView = { kind: 'human'; device: SeatDevice } | { kind: 'cpu' } | { kind: 'free' };
 
 /** Why the match cannot start yet. */
-export type StartBlocker = 'noHuman' | 'tooFew';
-
-const isKeyboard = (device: DeviceId): boolean => (KEYBOARD_DEVICES as readonly DeviceId[]).includes(device);
+export type StartBlocker = 'noHuman' | 'awaitingPad' | 'tooFew';
 
 export function createLobby(): LobbyState {
   return {
@@ -112,23 +139,29 @@ export function seatViews(state: LobbyState): SeatView[] {
   });
 }
 
-/** A match needs at least one human and at least two participants. */
+/** A match needs at least one human, a controller on every seat that waits for one, and at least two participants. */
 export function startBlocker(state: LobbyState): StartBlocker | null {
   const humans = humanCount(state);
   if (humans === 0) return 'noHuman';
+  if (state.seats.includes(AWAITED_PAD)) return 'awaitingPad';
   if (humans + Math.min(state.cpuCount, cpuLimit(state)) < 2) return 'tooFew';
   return null;
 }
 
-/** The difficulty means nothing without CPU opponents: its row is greyed and skipped by the cursor. */
+/**
+ * The difficulty means nothing without CPU opponents, and the controls belong to a
+ * player's seat: rows that do not apply are skipped by the cursor (the difficulty
+ * is also greyed).
+ */
 export function isRowEnabled(state: LobbyState, row: LobbyRow): boolean {
+  if (row === 'controls') return (state.seats[state.seatCursor] ?? null) !== null;
   return row !== 'difficulty' || state.cpuCount > 0;
 }
 
-/** Participants ordered by seat, ready for a match. */
+/** Participants ordered by seat, ready for a match. A seat still waiting for its controller has none yet. */
 export function buildMatchSettings(state: LobbyState, arenas: readonly ArenaDef[]): MatchSettings {
   const participants = seatViews(state).flatMap((seat, slot): Participant[] => {
-    if (seat.kind === 'human') return [{ kind: 'human', slot, device: seat.device }];
+    if (seat.kind === 'human') return seat.device === AWAITED_PAD ? [] : [{ kind: 'human', slot, device: seat.device }];
     if (seat.kind === 'cpu') return [{ kind: 'bot', slot, difficulty: state.difficulty }];
     return [];
   });
@@ -191,12 +224,22 @@ function settle(state: LobbyState, arenaCount: number): LobbyState {
   const arenaIndex = Math.min(Math.max(0, arenaCount - 1), Math.max(0, state.arenaIndex));
   const next =
     cpuCount === state.cpuCount && arenaIndex === state.arenaIndex ? state : { ...state, cpuCount, arenaIndex };
-  // The cursor cannot stay on a row that has just been greyed.
-  return isRowEnabled(next, next.row) ? next : { ...next, row: 'cpu' };
+  if (isRowEnabled(next, next.row)) return next;
+  // The cursor cannot stay on a row that no longer applies: it goes up one, to the seat or to the CPU count.
+  return { ...next, row: LOBBY_ROWS[LOBBY_ROWS.indexOf(next.row) - 1] ?? 'seats' };
 }
 
-function withSeat(state: LobbyState, seat: number, device: DeviceId | null): LobbyState {
+function withSeat(state: LobbyState, seat: number, device: SeatDevice | null): LobbyState {
   return { ...state, seats: state.seats.map((current, index) => (index === seat ? device : current)) };
+}
+
+/** The player of a seat switches to the next or the previous way of playing (stepSeatDevice). */
+function changeControl(state: LobbyState, seat: number, delta: -1 | 1): LobbyResult {
+  const current = state.seats[seat] ?? null;
+  if (current === null) return unchanged(state);
+  const others = state.seats.flatMap((device, index) => (device === null || index === seat ? [] : [device]));
+  const device = stepSeatDevice(current, others, delta);
+  return device === current ? unchanged(state) : { state: withSeat(state, seat, device), effects: [sound('uiMove')] };
 }
 
 function moveCursor(state: LobbyState, delta: -1 | 1): LobbyResult {
@@ -213,19 +256,25 @@ function moveSideways(state: LobbyState, delta: -1 | 1, arenaCount: number): Lob
       ? unchanged(state)
       : { state: { ...state, seatCursor }, effects: [sound('uiMove')] };
   }
+  if (state.row === 'controls') return changeControl(state, state.seatCursor, delta);
   const next = adjustOption(state, state.row, delta, arenaCount);
   return next === state ? unchanged(state) : { state: settle(next, arenaCount), effects: [sound('uiMove')] };
 }
 
+/**
+ * A controller takes the first seat that waits for one; any other device, or a controller
+ * nobody waits for, the first free seat.
+ */
 function join(state: LobbyState, device: DeviceId, arenaCount: number): LobbyResult {
-  const seat = state.seats.indexOf(null);
+  const awaiting = isGamepadDevice(device) ? state.seats.indexOf(AWAITED_PAD) : -1;
+  const seat = awaiting >= 0 ? awaiting : state.seats.indexOf(null);
   if (seat < 0) return unchanged(state);
   return { state: settle(withSeat(state, seat, device), arenaCount), effects: [sound('join')] };
 }
 
-function leave(state: LobbyState, seat: number): LobbyResult {
+function leave(state: LobbyState, seat: number, arenaCount: number): LobbyResult {
   if (state.seats[seat] === null || state.seats[seat] === undefined) return unchanged(state);
-  return { state: withSeat(state, seat, null), effects: [sound('leave')] };
+  return { state: settle(withSeat(state, seat, null), arenaCount), effects: [sound('leave')] };
 }
 
 function start(state: LobbyState): LobbyResult {
@@ -239,7 +288,7 @@ function start(state: LobbyState): LobbyResult {
  */
 function mayStart(state: LobbyState, device: DeviceId): boolean {
   if (state.seats.includes(device)) return true;
-  return isKeyboard(device) && state.seats.some((seated) => seated !== null && isKeyboard(seated));
+  return isKeyboardDevice(device) && state.seats.some((seated) => seated !== null && isKeyboardDevice(seated));
 }
 
 function reduceMenu(state: LobbyState, action: MenuAction, device: DeviceId, arenaCount: number): LobbyResult {
@@ -256,13 +305,13 @@ function reduceMenu(state: LobbyState, action: MenuAction, device: DeviceId, are
     case 'confirm':
       if (seat < 0) return join(state, device, arenaCount);
       if (state.row === 'start') return start(state);
-      if (state.row === 'seats') return leave(state, state.seatCursor);
+      if (state.row === 'seats') return leave(state, state.seatCursor, arenaCount);
       return unchanged(state);
     case 'start':
       return mayStart(state, device) ? start(state) : unchanged(state);
     case 'back':
       // A pad has its own back button, so it first gives the seat back; the keyboard's Escape is nobody's.
-      if (seat >= 0 && !isKeyboard(device)) return leave(state, seat);
+      if (seat >= 0 && !isKeyboardDevice(device)) return leave(state, seat, arenaCount);
       return { state, effects: [sound('uiBack'), { type: 'exit' }] };
   }
 }
@@ -278,18 +327,31 @@ export function reduceLobby(state: LobbyState, action: LobbyAction, arenaCount: 
       if (next === focused) return { state: focused, effects: [] };
       return { state: settle(next, arenaCount), effects: [sound('uiMove')] };
     }
+    case 'control': {
+      // Like the arrows of an option row, these bring the cursor along.
+      const focused: LobbyState =
+        state.row === 'controls' && state.seatCursor === action.seat
+          ? state
+          : { ...state, row: 'controls', seatCursor: action.seat };
+      if (!isRowEnabled(focused, 'controls')) return unchanged(state);
+      return changeControl(focused, action.seat, action.delta);
+    }
     case 'freeSeat':
-      return leave(state, action.seat);
+      return leave(state, action.seat, arenaCount);
     case 'requestStart':
       return start(state);
     case 'hover': {
-      if (!isRowEnabled(state, action.row)) return unchanged(state);
-      const seatCursor = action.row === 'seats' && action.seat !== undefined ? action.seat : state.seatCursor;
+      const onSeat = action.row === 'seats' || action.row === 'controls';
+      const seatCursor = onSeat && action.seat !== undefined ? action.seat : state.seatCursor;
+      const target: LobbyState = { ...state, row: action.row, seatCursor };
+      if (!isRowEnabled(target, action.row)) return unchanged(state);
       if (action.row === state.row && seatCursor === state.seatCursor) return unchanged(state);
-      return { state: { ...state, row: action.row, seatCursor }, effects: [sound('uiMove')] };
+      return { state: target, effects: [sound('uiMove')] };
     }
     case 'syncDevices': {
-      const present = (device: DeviceId | null): boolean => device === null || action.connected.includes(device);
+      // A seat that waits for a controller has no device to lose.
+      const present = (device: SeatDevice | null): boolean =>
+        device === null || device === AWAITED_PAD || action.connected.includes(device);
       const lost = !state.seats.every(present);
       const seated = lost ? { ...state, seats: state.seats.map((device) => (present(device) ? device : null)) } : state;
       return { state: settle(seated, arenaCount), effects: lost ? [sound('leave')] : [] };

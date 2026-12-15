@@ -4,11 +4,13 @@ import {
   createRoomCursor,
   reduceRoom,
   roomRowEnabled,
+  settleRoomCursor,
   type RoomAction,
   type RoomCursor,
   type RoomResult,
   type RoomView,
 } from '../../src/app/room';
+import { AWAITED_PAD } from '../../src/contracts';
 import { DEFAULT_ROOM_OPTIONS, type RoomOptions, type RoomSeat, type RoomState } from '../../src/net/protocol';
 import { ARENAS } from '../../src/sim/arenas';
 
@@ -43,11 +45,12 @@ describe('the room', () => {
   it('lets only the host near the options and the start', () => {
     const host = view('host');
     const guest = view('guest');
-    expect(roomRowEnabled(host, 'arena')).toBe(true);
-    expect(roomRowEnabled(host, 'start')).toBe(true);
-    expect(roomRowEnabled(host, 'difficulty')).toBe(false);
-    expect(roomRowEnabled(guest, 'arena')).toBe(false);
-    expect(roomRowEnabled(guest, 'start')).toBe(false);
+    const at = createRoomCursor(true);
+    expect(roomRowEnabled(host, at, 'arena')).toBe(true);
+    expect(roomRowEnabled(host, at, 'start')).toBe(true);
+    expect(roomRowEnabled(host, at, 'difficulty')).toBe(false);
+    expect(roomRowEnabled(guest, at, 'arena')).toBe(false);
+    expect(roomRowEnabled(guest, at, 'start')).toBe(false);
     expect(createRoomCursor(true).row).toBe('arena');
     expect(createRoomCursor(false).row).toBe('seats');
     // A guest's cursor has nowhere else to go.
@@ -125,5 +128,71 @@ describe('the room', () => {
     const guest = view('guest', [seat('guest', 'kb1'), null, null, null]);
     const result = reduceRoom(guest, { row: 'arena', seatCursor: 0 }, { type: 'hover', row: 'seats', seat: 2 });
     expect(result.cursor).toEqual({ row: 'seats', seatCursor: 2 });
+  });
+});
+
+describe('the controls of a seat', () => {
+  const right = menu({ type: 'menu', action: 'right', device: 'kb1' });
+  const left = menu({ type: 'menu', action: 'left', device: 'kb1' });
+
+  it('are reached from the seats of this computer only', () => {
+    const guest = view('guest', [seat('host', 'kb1'), seat('guest', 'kb2'), null, null]);
+    expect(roomRowEnabled(guest, { row: 'controls', seatCursor: 0 }, 'controls')).toBe(false);
+    expect(roomRowEnabled(guest, { row: 'controls', seatCursor: 1 }, 'controls')).toBe(true);
+    const down = menu({ type: 'menu', action: 'down', device: 'kb2' });
+    expect(reduceRoom(guest, { row: 'seats', seatCursor: 1 }, down).cursor).toEqual({ row: 'controls', seatCursor: 1 });
+    // From somebody else's seat a guest has nowhere to go.
+    expect(reduceRoom(guest, { row: 'seats', seatCursor: 0 }, down).cursor.row).toBe('seats');
+  });
+
+  it("switch to the schemes this computer leaves free, then to a controller - other computers' keyboards do not count", () => {
+    const guest = view('guest', [seat('host', 'kb3'), seat('guest', 'kb1'), seat('guest', 'kb2'), null]);
+    const cursor: RoomCursor = { row: 'controls', seatCursor: 1 };
+    expect(reduceRoom(guest, cursor, right).effects).toEqual([
+      { type: 'sound', sound: 'uiMove' },
+      { type: 'send', message: { type: 'device', slot: 1, device: 'kb3' } },
+    ]);
+    expect(sent(reduceRoom(guest, cursor, left))).toEqual([{ type: 'device', slot: 1, device: AWAITED_PAD }]);
+    // A controller already there stays the seat's controller.
+    const pad = view('guest', [seat('guest', 'pad1'), null, null, null]);
+    expect(sent(reduceRoom(pad, { row: 'controls', seatCursor: 0 }, left))).toEqual([
+      { type: 'device', slot: 0, device: 'kb4' },
+    ]);
+  });
+
+  it('follow the mouse arrows, which bring the cursor along', () => {
+    const guest = view('guest', [seat('guest', 'pad0'), null, null, null]);
+    const result = reduceRoom(guest, createRoomCursor(false), { type: 'control', seat: 0, delta: 1 });
+    expect(result.cursor).toEqual({ row: 'controls', seatCursor: 0 });
+    expect(sent(result)).toEqual([{ type: 'device', slot: 0, device: 'kb1' }]);
+    const theirs = view('guest', [seat('host', 'pad0'), null, null, null]);
+    expect(reduceRoom(theirs, createRoomCursor(false), { type: 'control', seat: 0, delta: 1 })).toEqual({
+      cursor: createRoomCursor(false),
+      effects: [],
+    });
+  });
+
+  it('give a seat that waits for a controller to the first one of this computer that presses its action button', () => {
+    const guest = view('guest', [seat('host', 'kb1'), seat('guest', AWAITED_PAD), null, null]);
+    const cursor = createRoomCursor(false);
+    const confirm = (device: MenuAction['device']) => menu({ type: 'menu', action: 'confirm', device });
+    expect(sent(reduceRoom(guest, cursor, confirm('pad2')))).toEqual([{ type: 'device', slot: 1, device: 'pad2' }]);
+    // A keyboard takes a free seat, as before.
+    expect(sent(reduceRoom(guest, cursor, confirm('kb2')))).toEqual([{ type: 'seat', device: 'kb2' }]);
+    // The waiting seat of another computer is not for this computer's controllers.
+    const host = view('host', guest.room.seats);
+    expect(sent(reduceRoom(host, createRoomCursor(true), confirm('pad0')))).toEqual([{ type: 'seat', device: 'pad0' }]);
+  });
+
+  it('keep a seat that waits for a controller when the devices change', () => {
+    const guest = view('guest', [seat('guest', AWAITED_PAD), seat('guest', 'pad3'), null, null]);
+    expect(sent(reduceRoom(guest, createRoomCursor(false), { type: 'syncDevices', connected: ['kb1'] }))).toEqual([
+      { type: 'unseat', slot: 1 },
+    ]);
+  });
+
+  it('give the cursor back to the seats when the seat is no longer this computer', () => {
+    const gone = view('guest', [seat('host', 'kb1'), null, null, null]);
+    expect(settleRoomCursor(gone, { row: 'controls', seatCursor: 0 })).toEqual({ row: 'seats', seatCursor: 0 });
   });
 });
