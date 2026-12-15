@@ -22,6 +22,7 @@ import {
 import { INVITE_PARAM, inviteUrl, normalizeRoomCode, type Refusal, type RoomState } from '../net/protocol';
 import { openSession, type NetSession, type SessionIntent, type SessionLoss, type SocketFactory } from '../net/session';
 import { ARENAS, findArena } from '../sim/arenas';
+import { mapIssue } from '../sim/customMaps';
 import type { ArenaDef } from '../sim/types';
 import { createAttract } from './attract';
 import type { ErrorLog } from './errors';
@@ -34,6 +35,15 @@ import {
   type LobbyEffect,
   type LobbyResult,
 } from './lobby';
+import {
+  createEditor,
+  newMap,
+  reduceEditor,
+  type EditorAction,
+  type EditorEffect,
+  type EditorState,
+} from './mapEditor';
+import { MAX_SAVED_MAPS, dropMap, finalizeMap, loadMaps, newMapId, playableMaps, putMap, saveMaps } from './mapStore';
 import { createMatchFlow, type MatchExit, type MatchNotice } from './matchFlow';
 import {
   createRoomCursor,
@@ -50,9 +60,11 @@ import { T } from './strings';
 import { actionAllowed, frameSeconds } from './timing';
 import { h, setVisible } from './ui/dom';
 import type { UiFeedback } from './ui/focusGroup';
+import { createEditorScreen } from './ui/editorScreen';
 import { createHowtoScreen } from './ui/howtoScreen';
 import { controlRows, joinDevices } from './ui/keyHints';
 import { createLobbyScreen } from './ui/lobbyScreen';
+import { createMapsScreen } from './ui/mapsScreen';
 import { createMenuScreen } from './ui/menuScreen';
 import { createOnlineScreen } from './ui/onlineScreen';
 import { createRoomScreen } from './ui/roomScreen';
@@ -85,7 +97,13 @@ export interface RunningApp {
   dispose(): void;
 }
 
-type MenuScreenId = Extract<ScreenId, 'title' | 'menu' | 'lobby' | 'online' | 'room' | 'howto' | 'settings'>;
+type MenuScreenId = Extract<
+  ScreenId,
+  'title' | 'menu' | 'lobby' | 'online' | 'room' | 'maps' | 'editor' | 'howto' | 'settings'
+>;
+
+/** After the last change to a map in the editor, the show behind it waits this long before playing it (ms). */
+const PREVIEW_DELAY_MS = 450;
 
 /** After this many frames in a row that threw, the game gives up instead of limping on. */
 const MAX_BROKEN_FRAMES = 3;
@@ -193,6 +211,12 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   let screen: MenuScreenId = 'title';
   let lobby = createLobby();
+  /** The custom maps saved in this browser, and the arenas the Arena row goes through: the catalogue, then those that can be played. */
+  let maps: ArenaDef[] = loadMaps(context.storage);
+  let arenaList: readonly ArenaDef[] = [...ARENAS, ...playableMaps(maps)];
+  /** The map editor, while it is open. */
+  let editor: EditorState | null = null;
+  let previewTimer: ReturnType<typeof setTimeout> | null = null;
   /** The connection to an online room, from "Crea una stanza" or "Entra" until the room is left. */
   let session: NetSession | null = null;
   /** Voice packets sent to the relay and received from it, since the room was entered (debug). */
@@ -212,6 +236,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     feedback,
     onPlay: () => enterLobby(),
     onOnline: () => enterOnline(),
+    onMaps: () => enterMaps(),
     onHowto: () => showScreen('howto'),
     onSettings: () => {
       showScreen('settings');
@@ -220,7 +245,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     onBack: () => showScreen('title'),
   });
   const lobbyScreen = createLobbyScreen({
-    arenas: ARENAS,
+    arenas: () => arenaList,
     dispatch: (action) => dispatchLobby(action),
     describeDevice: (device) => input.getDevice(device),
   });
@@ -234,12 +259,21 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     },
   });
   const roomScreen = createRoomScreen({
-    arenas: ARENAS,
     dispatch: (action) => dispatchRoom(action),
     describeDevice: (device) => input.getDevice(device),
     onCopyLink: () => copyRoomLink(),
     onMic: () => toggleMic(),
   });
+  const mapsScreen = createMapsScreen({
+    feedback,
+    onCreate: () => createMap(),
+    onOpen: (id) => {
+      const map = maps.find((entry) => entry.id === id);
+      if (map !== undefined) openEditor(map, true);
+    },
+    onBack: () => showScreen('menu'),
+  });
+  const editorScreen = createEditorScreen({ dispatch: (action) => dispatchEditor(action) });
   const howto = createHowtoScreen({ feedback, onBack: () => showScreen('menu') });
   const settingsScreen = createSettingsScreen({
     feedback,
@@ -267,6 +301,8 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     lobbyScreen.el,
     onlineScreen.el,
     roomScreen.el,
+    mapsScreen.el,
+    editorScreen.el,
     howto.el,
   );
   const topLayer = h('div', { class: 'mc-layer' }, settingsScreen.el, toasts.el);
@@ -293,7 +329,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   cleanup.add(() => matchFlow.dispose());
   cleanup.add(() => closeSession());
 
-  const selectedArena = (): ArenaDef => ARENAS[lobby.arenaIndex] ?? ARENAS[0]!;
+  const selectedArena = (): ArenaDef => arenaList[lobby.arenaIndex] ?? ARENAS[0]!;
 
   function showScreen(next: MenuScreenId): void {
     screen = next;
@@ -303,16 +339,30 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     setVisible(onlineScreen.el, next === 'online');
     if (next !== 'online') onlineScreen.release();
     setVisible(roomScreen.el, next === 'room');
+    setVisible(mapsScreen.el, next === 'maps');
+    setVisible(editorScreen.el, next === 'editor');
+    if (next !== 'editor') closeEditor();
     setVisible(howto.el, next === 'howto');
-    // The lobby and the room explain how to join along their bottom edge, the controllers last: notices go to the top there.
-    toasts.el.classList.toggle('mc-toasts--top', next === 'lobby' || next === 'room');
+    // The lobby, the room and the editor have their own lines along the bottom edge: notices go to the top there.
+    toasts.el.classList.toggle('mc-toasts--top', next === 'lobby' || next === 'room' || next === 'editor');
   }
 
   function hideMenus(): void {
-    for (const el of [title.el, menu.el, lobbyScreen.el, onlineScreen.el, roomScreen.el, howto.el, settingsScreen.el]) {
+    for (const el of [
+      title.el,
+      menu.el,
+      lobbyScreen.el,
+      onlineScreen.el,
+      roomScreen.el,
+      mapsScreen.el,
+      editorScreen.el,
+      howto.el,
+      settingsScreen.el,
+    ]) {
       setVisible(el, false);
     }
     onlineScreen.release();
+    closeEditor();
     toasts.el.classList.remove('mc-toasts--top');
     onSettingsClosed = null;
   }
@@ -411,7 +461,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
         showScreen('menu');
       } else {
         audio.play('ready');
-        beginMatch(buildMatchSettings(lobby, ARENAS));
+        beginMatch(buildMatchSettings(lobby, arenaList));
       }
     }
   }
@@ -429,7 +479,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   function dispatchLobby(action: LobbyAction): void {
     if (screen !== 'lobby' || matchFlow.active) return;
-    applyLobby(reduceLobby(lobby, action, ARENAS.length), true);
+    applyLobby(reduceLobby(lobby, action, arenaList.length), true);
   }
 
   /** Labels of the pads seen at the last sync; null before the first one (pads already there are no news). */
@@ -459,7 +509,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     announcePads(devices);
     const connected = devices.map((device) => device.id);
     applyLobby(
-      reduceLobby(lobby, { type: 'syncDevices', connected }, ARENAS.length),
+      reduceLobby(lobby, { type: 'syncDevices', connected }, arenaList.length),
       screen === 'lobby' && !matchFlow.active,
     );
     lobbyScreen.render(lobby);
@@ -469,7 +519,18 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   // ───────────────────────────── online ─────────────────────────────
 
-  const roomArena = (room: RoomState): ArenaDef => findArena(room.options.arenaId) ?? ARENAS[0]!;
+  const roomArena = (room: RoomState): ArenaDef => room.options.map ?? findArena(room.options.arenaId) ?? ARENAS[0]!;
+
+  /**
+   * What the Arena row of a room goes through: the catalogue, the host's own custom maps, and
+   * always the custom map the room is on - for the others, the only one they have.
+   */
+  function roomArenas(room: RoomState, host: boolean): ArenaDef[] {
+    const list = [...ARENAS, ...(host ? playableMaps(maps) : [])];
+    const map = room.options.map;
+    if (map !== undefined && !list.some((arena) => arena.id === map.id)) list.push(map);
+    return list;
+  }
 
   function enterOnline(code = ''): void {
     onlineScreen.reset(code);
@@ -539,7 +600,13 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     if (joined) audio.play('join');
     else if (left) audio.play('leave');
     if (previous.host !== room.host && room.host === me) toasts.show(T.online.newHost, 'online');
-    if (previous.options.arenaId !== room.options.arenaId) attract.show(roomArena(room));
+    // Every message of the relay brings a new copy of the map: the show restarts only when the map changes.
+    if (
+      JSON.stringify(previous.options.map) !== JSON.stringify(room.options.map) ||
+      previous.options.arenaId !== room.options.arenaId
+    ) {
+      attract.show(roomArena(room));
+    }
     renderRoom();
   }
 
@@ -570,7 +637,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   function roomView(): RoomView | null {
     const room = session?.room ?? null;
     const me = session?.peer ?? null;
-    return room === null || me === null ? null : { room, me, arenas: ARENAS };
+    return room === null || me === null ? null : { room, me, arenas: roomArenas(room, room.host === me) };
   }
 
   function renderRoom(): void {
@@ -625,6 +692,127 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     } catch {
       failed();
     }
+  }
+
+  // ───────────────────────────── custom maps ─────────────────────────────
+
+  /** The saved maps changed: they are stored, and the lobby keeps the arena it had selected when it still exists. */
+  function setMaps(next: ArenaDef[]): boolean {
+    const selected = selectedArena().id;
+    maps = next;
+    arenaList = [...ARENAS, ...playableMaps(maps)];
+    const arenaIndex = Math.max(
+      0,
+      arenaList.findIndex((arena) => arena.id === selected),
+    );
+    if (arenaIndex !== lobby.arenaIndex) lobby = { ...lobby, arenaIndex };
+    lobbyScreen.render(lobby);
+    mapsScreen.setMaps(maps);
+    return saveMaps(context.storage, maps);
+  }
+
+  function enterMaps(focusId?: string): void {
+    mapsScreen.setMaps(maps);
+    mapsScreen.reset(focusId);
+    showScreen('maps');
+  }
+
+  /** "Mappa N" with the first N no saved map is called. */
+  function freshMapName(): string {
+    const names = new Set(maps.map((map) => map.name));
+    let n = maps.length + 1;
+    for (let k = 1; k <= maps.length + 1; k++) {
+      if (!names.has(T.maps.defaultName(k))) {
+        n = k;
+        break;
+      }
+    }
+    return T.maps.defaultName(n);
+  }
+
+  function createMap(): void {
+    if (maps.length >= MAX_SAVED_MAPS) return;
+    openEditor(newMap(newMapId(maps), freshMapName()), false);
+  }
+
+  function openEditor(map: ArenaDef, stored: boolean): void {
+    editor = createEditor(map, stored);
+    editorScreen.render(editor);
+    showScreen('editor');
+    preview(0);
+  }
+
+  /** The editor goes away with its screen: the field lets the keyboard go, the preview waits no more. */
+  function closeEditor(): void {
+    if (editor === null) return;
+    editor = null;
+    editorScreen.release();
+    if (previewTimer !== null) clearTimeout(previewTimer);
+    previewTimer = null;
+  }
+
+  /** The show behind the editor plays the map being drawn, once it can be played and the drawing pauses. */
+  function preview(delay: number): void {
+    if (previewTimer !== null) clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      if (editor === null || screen !== 'editor' || matchFlow.active || mapIssue(editor.map) !== null) return;
+      attract.show(editor.map);
+    }, delay);
+  }
+
+  /** Keeps a map from the editor; false when it is kept only for this session. */
+  function storeMap(draft: ArenaDef): ArenaDef {
+    const map = finalizeMap(draft) ?? draft;
+    const stored = setMaps(putMap(maps, map));
+    toasts.show(stored ? T.maps.saved : T.maps.savedForNow, 'star', stored ? 'good' : 'quiet');
+    return map;
+  }
+
+  function runEditorEffects(effects: readonly EditorEffect[]): void {
+    for (const effect of effects) {
+      switch (effect.type) {
+        case 'sound':
+          audio.play(effect.sound);
+          break;
+        case 'save':
+          storeMap(effect.map);
+          break;
+        case 'play': {
+          const map = storeMap(effect.map);
+          const arenaIndex = arenaList.findIndex((arena) => arena.id === map.id);
+          if (arenaIndex >= 0) lobby = { ...lobby, arenaIndex };
+          attract.show(selectedArena());
+          enterLobby();
+          return;
+        }
+        case 'remove':
+          setMaps(dropMap(maps, effect.id));
+          toasts.show(T.maps.removed, 'close', 'quiet');
+          attract.show(selectedArena());
+          enterMaps();
+          return;
+        case 'exit': {
+          const id = editor?.map.id;
+          attract.show(selectedArena());
+          enterMaps(id);
+          return;
+        }
+        case 'focusName':
+          editorScreen.focusName();
+          break;
+      }
+    }
+  }
+
+  function dispatchEditor(action: EditorAction): void {
+    const current = editor;
+    if (screen !== 'editor' || current === null || matchFlow.active) return;
+    const result = reduceEditor(current, action);
+    editor = result.state;
+    if (result.state !== current) editorScreen.render(result.state);
+    if (result.state.map !== current.map) preview(PREVIEW_DELAY_MS);
+    runEditorEffects(result.effects);
   }
 
   // ───────────────────────────── voices ─────────────────────────────
@@ -783,6 +971,10 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       onlineScreen.handle(action);
     } else if (screen === 'room') {
       dispatchRoom({ type: 'menu', action, device });
+    } else if (screen === 'maps') {
+      mapsScreen.handle(action);
+    } else if (screen === 'editor') {
+      dispatchEditor({ type: 'menu', action });
     } else if (screen === 'howto') {
       howto.handle(action);
     }

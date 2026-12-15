@@ -62,9 +62,10 @@
 
 /* ───────────────────────────── menu ───────────────────────────── */
 
-/* The online screen stands where the menu stands, on the same backdrop. */
+/* The online screen and the list of the maps stand where the menu stands, on the same backdrop. */
 .mc-menu,
-.mc-online {
+.mc-online,
+.mc-maps {
   align-items: flex-start;
   padding-left: clamp(4rem, 9vw, 16rem);
   background: linear-gradient(
@@ -81,7 +82,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2.4rem;
+  gap: 1.9rem;
   width: 25rem;
   padding-top: 4.6rem;
 }
@@ -93,18 +94,19 @@
   left: -2rem;
 }
 
+/* Five entries: tight enough that the board, garland to hint, fits a 16:9 window. */
 .mc-menu__list {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   width: 100%;
   margin-top: 0.6rem;
 }
 
 .mc-menu__list .mc-button {
   width: 100%;
-  padding: 1rem 2rem 1.1rem;
-  font-size: 1.9rem;
+  padding: 0.8rem 2rem 0.9rem;
+  font-size: 1.75rem;
   border-radius: 1.4rem;
 }
 
@@ -777,6 +779,375 @@
 /* The options of a room are the host's: the others only read them. */
 .mc-room .mc-row.is-readonly .mc-row__arrow {
   visibility: hidden;
+}
+
+/* ───────────────────────────── maps ───────────────────────────── */
+
+.mc-maps__board {
+  width: 30rem;
+  gap: 1.1rem;
+}
+
+.mc-maps__title {
+  font-size: 2.6rem;
+}
+
+.mc-maps__intro {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  text-align: center;
+  color: rgba(255, 244, 220, 0.9);
+}
+
+.mc-maps__create,
+.mc-maps__create .mc-button {
+  width: 100%;
+}
+
+/* A long list scrolls; the focused entry is kept in sight (mapsScreen.ts). */
+.mc-maps__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: 100%;
+  max-height: 18.5rem;
+  padding: 0.5rem 0.6rem 0.8rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--spark) transparent;
+}
+
+.mc-maps__list:empty {
+  display: none;
+}
+
+.mc-maps__entry {
+  flex-direction: column;
+  align-items: flex-start;
+  flex: none;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.55rem 1.2rem 0.65rem;
+  text-align: left;
+}
+
+.mc-maps__name {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.mc-maps__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.mc-maps__flag {
+  padding: 0.02rem 0.5rem 0.08rem;
+  font-size: 0.85rem;
+  color: #fff;
+  background: var(--ember-ink);
+  border-radius: 0.5rem;
+}
+
+.mc-maps__note {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--spark);
+}
+
+.mc-maps__note:empty {
+  display: none;
+}
+
+/* ───────────────────────────── map editor ───────────────────────────── */
+
+.mc-editor {
+  justify-content: flex-start;
+  gap: 0.55rem;
+  padding: 2.9rem 3rem 0.8rem;
+  background: linear-gradient(180deg, rgba(12, 17, 40, 0.9), rgba(20, 27, 58, 0.78) 40%, rgba(12, 17, 40, 0.9));
+}
+
+.mc-editor__title {
+  font-size: 2.2rem;
+}
+
+.mc-editor__body {
+  --floor: #ecd9b0;
+  --wall: #4a3b5e;
+  --crate: #c98a4b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27rem;
+  align-items: start;
+  gap: 1.6rem;
+  width: min(100%, 78rem);
+}
+
+.mc-editor__board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* The plan of the map: square cells in an ink tray, as big as the space allows. */
+.mc-editor__map {
+  --cell: min(calc(44rem / var(--cols)), calc(30rem / var(--rows)));
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cell));
+  grid-auto-rows: var(--cell);
+  padding: 0.4rem;
+  background: var(--ink);
+  border-radius: 1rem;
+  box-shadow:
+    0 0.45rem 0 var(--night-deep),
+    0 1.2rem 2.4rem rgba(5, 8, 25, 0.5);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.mc-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--floor);
+  box-shadow: inset 0 0 0 0.03rem rgba(42, 31, 61, 0.22);
+}
+
+.mc-cell.is-free {
+  background: color-mix(in srgb, var(--floor) 78%, #fff);
+}
+
+.mc-cell.is-wall {
+  background: var(--wall);
+  box-shadow: inset 0 -0.18em 0 rgba(0, 0, 0, 0.28);
+}
+
+/* A crate that is always there, and - fainter, dashed - a cell where one may appear. */
+.mc-cell.is-crate::before,
+.mc-cell.is-maybe::before {
+  content: '';
+  position: absolute;
+  inset: 13%;
+  background: var(--crate);
+  border: 0.09rem solid rgba(42, 31, 61, 0.7);
+  border-radius: 14%;
+}
+
+.mc-cell.is-maybe::before {
+  inset: 24%;
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+.mc-cell__spawn {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 80%;
+  height: 80%;
+  font-family: var(--font-display);
+  font-size: calc(var(--cell) * 0.48);
+  line-height: 1;
+  color: var(--ink-deep);
+  background: var(--seat);
+  border: 0.1rem solid var(--ink);
+  border-radius: 50%;
+}
+
+.mc-cell__pickup {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 80%;
+  height: 80%;
+  color: var(--token);
+  background: #fff;
+  border: 0.09rem solid var(--ink);
+  border-radius: 28%;
+}
+
+.mc-cell__pickup .mc-icon {
+  width: 78%;
+  height: 78%;
+}
+
+.mc-cell.is-cursor {
+  z-index: 2;
+  outline: 0.2rem solid rgba(255, 210, 63, 0.5);
+  outline-offset: -0.02rem;
+}
+
+.mc-editor__map.is-active .mc-cell.is-cursor {
+  outline-color: var(--spark);
+  box-shadow: 0 0 0.9rem 0.2rem rgba(255, 210, 63, 0.55);
+  animation: mc-ring 1.1s ease-in-out infinite;
+}
+
+/* The cells a problem is about blink in the danger colour (customMaps.ts, mapIssue). */
+.mc-cell.is-problem::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--danger);
+  animation: mc-problem 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes mc-problem {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0.75;
+  }
+}
+
+.mc-editor__note {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
+  color: rgba(255, 244, 220, 0.86);
+}
+
+.mc-editor__panel {
+  padding: 0.75rem 0.9rem 0.9rem;
+}
+
+.mc-editor__panel .mc-rows {
+  gap: 0.1rem;
+}
+
+.mc-editor__panel .mc-row {
+  gap: 0.8rem;
+  padding: 0.14rem 0.35rem 0.14rem 0.9rem;
+  font-size: 1.08rem;
+}
+
+.mc-editor__panel .mc-row__display {
+  min-width: 9.6rem;
+}
+
+.mc-editor__panel .mc-row__arrow {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.mc-editor__name {
+  width: 14rem;
+  padding: 0.16rem 0.6rem 0.2rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 0.15rem solid var(--ink);
+  border-radius: 0.6rem;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mc-editor__name::placeholder {
+  color: rgba(42, 31, 61, 0.45);
+}
+
+/* The tools, as the cells they paint: two rows of swatches under the Strumento row. */
+.mc-editor__palette {
+  --cell: 2.25rem;
+  display: grid;
+  grid-template-columns: repeat(8, var(--cell));
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0.2rem;
+}
+
+.mc-editor__tool {
+  display: grid;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 0.15rem solid var(--ink);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.15rem 0 var(--ink);
+  outline: 0.2rem solid transparent;
+  outline-offset: 0.1rem;
+  transition:
+    transform 90ms ease-out,
+    outline-color 90ms ease-out;
+}
+
+.mc-editor__tool .mc-cell {
+  box-shadow: none;
+}
+
+.mc-cell--erase .mc-icon {
+  width: 60%;
+  height: 60%;
+  color: var(--danger);
+}
+
+.mc-editor__tool.is-selected {
+  outline-color: var(--ember);
+  transform: translateY(-0.12rem);
+}
+
+.mc-editor__tool.is-disabled {
+  opacity: 0.22;
+  cursor: default;
+}
+
+.mc-editor__buttons {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+}
+
+.mc-editor__buttons .mc-button {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.8rem 0.6rem;
+  font-size: 1.15rem;
+}
+
+/* "Elimina" waiting for its second press. */
+.mc-editor__buttons .mc-button.is-armed {
+  color: #fff;
+  background: linear-gradient(180deg, #d4383d, #b3292e);
+  outline-color: var(--danger);
+}
+
+.mc-editor__status {
+  min-height: 1.35em;
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--spark);
+}
+
+.mc-editor__status[data-tone='good'] {
+  color: #b6f2cf;
+}
+
+.mc-editor__status[data-tone='info'] {
+  color: var(--cream);
+}
+
+.mc-editor__hint {
+  margin-top: auto;
+  font-size: 0.9rem;
 }
 
 /* ───────────────────────────── how to play ───────────────────────────── */

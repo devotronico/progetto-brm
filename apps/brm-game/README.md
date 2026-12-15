@@ -110,6 +110,20 @@ In produzione il gioco sta su Vercel e il relay da solo su Render: `Dockerfile` 
 l'immagine, `render.yaml` alla root del monorepo la pubblica, e il gioco lo trova con `VITE_NET_URL`.
 Variabili, parametri e passaggi sono nel `TSD.md` alla root del monorepo (§11, §12.12 e §18).
 
+## Editor di mappe
+
+Dal menu, **Editor di mappe** › **Nuova mappa** apre una mappa da disegnare: si sceglie uno strumento
+(cassa a caso, cassa fissa, pavimento libero, muro, partenze, potenziamenti, gomma) e lo si passa sulle
+caselle con il tasto azione o con il mouse. Nel foglio accanto si scelgono nome, larghezza e altezza
+(da 9 × 9 a 21 × 17 caselle), tema, quante casse mettere sulle caselle a caso, e se partenze e
+potenziamenti li piazzi tu o li sceglie la CPU a ogni round. Lo **Specchio** ripete ogni tratto sulle
+quattro parti della mappa.
+
+L'editor dice cosa impedisce di giocare una mappa (zone chiuse fra i muri, una partenza senza via di
+fuga) e fa lampeggiare le caselle in questione. **Salva** la conserva nel browser, fino a 20 mappe;
+**Gioca** porta in sala d'attesa, dove la mappa si trova nella riga Arena dopo le arene del gioco. Online
+chi ha creato la stanza può sceglierla allo stesso modo: gli altri computer la ricevono con le opzioni.
+
 ## Regole in breve
 
 - Un mortaretto scoppia dopo poco meno di due secondi e mezzo; lo scoppio corre lungo righe e colonne
@@ -138,11 +152,11 @@ gli screenshot in `.shots/`; le opzioni sono nell'intestazione di `scripts/shot.
 monorepo (branch, hook, documentazione) sono in `AGENTS.md` alla root; le specifiche dell'app in
 [`PRD.md`](./PRD.md).
 
-- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene, avversari).
+- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene e mappe personalizzate, avversari).
 - `src/render` — scena 3D (three.js).
 - `src/input` — tastiere e controller.
 - `src/audio` — effetti e musiche sintetizzati.
-- `src/app` — schermate, sala d'attesa, stanza online, partita, HUD.
+- `src/app` — schermate, sala d'attesa, stanza online, editor di mappe, partita, HUD.
 - `src/net` — gioco online: protocollo, connessione con il relay e codifica delle voci.
 - `src/voice` — voci del gioco online: microfono e ascolto con Web Audio.
 - `server/` — relay delle partite online e server Node della build.

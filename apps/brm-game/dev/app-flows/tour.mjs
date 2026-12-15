@@ -64,6 +64,19 @@ export default async function tour({ page, shot, wait, log }) {
 
   await pressTimes(page, 'KeyS', 2);
   await press(page, 'Space');
+  await expectScreen(page, 'maps');
+  await visit('03-maps');
+  await press(page, 'Space');
+  await expectScreen(page, 'editor');
+  await visit('03-editor');
+  // A new map is not saved: back to the options, then two presses to leave.
+  await pressTimes(page, 'Escape', 3);
+  await expectScreen(page, 'maps');
+  await press(page, 'Escape');
+  await expectScreen(page, 'menu');
+
+  await press(page, 'KeyS');
+  await press(page, 'Space');
   await expectScreen(page, 'howto');
   await visit('03-howto');
   await press(page, 'Escape');
@@ -74,7 +87,7 @@ export default async function tour({ page, shot, wait, log }) {
   await visit('04-settings');
   await press(page, 'Escape');
 
-  await pressTimes(page, 'KeyW', 3);
+  await pressTimes(page, 'KeyW', 4);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await press(page, 'Space');

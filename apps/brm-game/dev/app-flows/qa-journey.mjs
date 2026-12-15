@@ -74,6 +74,7 @@ export default async function journey({ page, shot, wait, baseUrl, log }) {
   await press(page, 'ArrowDown');
   assertEqual(await focused(page, '.mc-menu'), 'Gioca online', 'arrows move the cursor');
   await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await expectScreen(page, 'howto');
   await press(page, 'Escape');
@@ -88,9 +89,7 @@ export default async function journey({ page, shot, wait, baseUrl, log }) {
   await expectScreen(page, 'menu');
 
   // ── lobby (numeric keypad): one keyboard joins against the default CPU ──
-  await press(page, 'Numpad8');
-  await press(page, 'Numpad8');
-  await press(page, 'Numpad8');
+  for (let step = 0; step < 4; step++) await press(page, 'Numpad8');
   assertEqual(await focused(page, '.mc-menu'), 'Gioca', 'the keypad moves the cursor');
   await press(page, 'Numpad0');
   await expectScreen(page, 'lobby');

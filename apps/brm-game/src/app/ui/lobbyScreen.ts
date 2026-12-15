@@ -25,8 +25,8 @@ import {
 import { applySeatLook, button, garland, valueRow, type ValueRow } from './widgets';
 
 export interface LobbyScreenOptions {
-  /** The arena catalogue, in the order the Arena row goes through it. */
-  readonly arenas: readonly ArenaDef[];
+  /** The arenas the Arena row goes through, in order: the catalogue, then the custom maps (they change). */
+  arenas(): readonly ArenaDef[];
   dispatch(action: LobbyAction): void;
   describeDevice(device: DeviceId): DeviceInfo;
 }
@@ -55,7 +55,7 @@ interface SeatElements {
 }
 
 export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
-  const { arenas, dispatch, describeDevice } = options;
+  const { dispatch, describeDevice } = options;
 
   const hover = (element: HTMLElement, row: LobbyRow, seat?: number): void => {
     element.addEventListener('pointermove', () => dispatch({ type: 'hover', row, seat }));
@@ -142,7 +142,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     h('div', { class: 'mc-lobby__hints' }, joinHints, navHint),
   );
 
-  function optionText(state: LobbyState, row: OptionRow): string {
+  function optionText(state: LobbyState, row: OptionRow, arenas: readonly ArenaDef[]): string {
     switch (row) {
       case 'cpu':
         return String(state.cpuCount);
@@ -161,6 +161,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
     el,
 
     render(state: LobbyState): void {
+      const arenas = options.arenas();
       const views = seatViews(state);
       seats.forEach((seat, index) => {
         drawSeat(seat, SLOT_LOOKS[index]!, views[index]!, state);
@@ -174,7 +175,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
         const widget = rows.get(row);
         if (widget === undefined) continue;
         const enabled = isRowEnabled(state, row);
-        widget.setValue(optionText(state, row));
+        widget.setValue(optionText(state, row, arenas));
         widget.setArrows(
           enabled && canAdjust(state, row, -1, arenas.length),
           enabled && canAdjust(state, row, 1, arenas.length),

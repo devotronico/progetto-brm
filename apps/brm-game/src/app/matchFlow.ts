@@ -409,7 +409,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     if (net === null) return;
     const next = createMatch(netMatchSettings(settings, net.link.peer ?? '', isDeviceId));
     match = next;
-    arena = getArena(settings.arenaId);
+    arena = settings.map ?? getArena(settings.arenaId);
     round = null;
     phase = 'countdown';
     net.round = -1;
@@ -625,7 +625,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     const next = createMatch(settings);
     stop();
     match = next;
-    arena = getArena(settings.arenaId);
+    arena = settings.arena ?? getArena(settings.arenaId);
     pendingSeed = seed;
     hud.setMatch(match);
     hud.setVisible(true);

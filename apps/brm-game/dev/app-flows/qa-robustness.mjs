@@ -95,6 +95,7 @@ export default async function robustness({ page, shot, wait, baseUrl, log }) {
   await expectScreen(page, 'menu');
   await press(page, 'ArrowDown');
   await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
   await doublePress(page, 'Enter');
   await wait(SCREEN_GUARD_MS);
   await expectScreen(page, 'howto');
@@ -104,7 +105,7 @@ export default async function robustness({ page, shot, wait, baseUrl, log }) {
   await press(page, 'ArrowUp');
   await page.mouse.dblclick(640, 360);
   await wait(SCREEN_GUARD_MS);
-  assert(['menu', 'lobby', 'howto', 'settings'].includes(await screen(page)), 'a double click is not an error');
+  assert(['menu', 'lobby', 'maps', 'howto', 'settings'].includes(await screen(page)), 'a double click is not an error');
 
   // ── two devices start the match on the same frame: one match, not paused ──
   await startMatch(page, duel, 4);

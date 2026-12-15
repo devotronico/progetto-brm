@@ -145,6 +145,20 @@ export default async function screens({ page, shot, wait, log }) {
   await press(page, 'Escape');
   await press(page, 'KeyS');
   await press(page, 'Space');
+  await expectScreen(page, 'maps');
+  await check('maps');
+  await press(page, 'Space');
+  await expectScreen(page, 'editor');
+  // The editor opens on the map, whose cursor is a cell: the options come with back.
+  await press(page, 'Escape');
+  await check('editor');
+  // A new map is not saved: leaving takes a second press.
+  await press(page, 'Escape');
+  await press(page, 'Escape');
+  await expectScreen(page, 'maps');
+  await press(page, 'Escape');
+  await press(page, 'KeyS');
+  await press(page, 'Space');
   await expectScreen(page, 'howto');
   await check('how-to');
   await press(page, 'Escape');
@@ -157,7 +171,7 @@ export default async function screens({ page, shot, wait, log }) {
     await expectFocus(page, `settings row ${row + 2}`);
   }
   await press(page, 'Escape');
-  await pressTimes(page, 'KeyW', 3);
+  await pressTimes(page, 'KeyW', 4);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await check('empty lobby');

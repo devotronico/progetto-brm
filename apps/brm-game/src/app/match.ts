@@ -11,6 +11,7 @@ import {
   type RoundRenderInfo,
 } from '../contracts';
 import type { NetMatchSettings } from '../net/protocol';
+import { mapIssue } from '../sim/customMaps';
 import type { ArenaDef, GameConfig } from '../sim/types';
 import { T } from './strings';
 
@@ -49,6 +50,12 @@ export function settingsProblem(settings: MatchSettings): string | null {
   }
   if (!Number.isFinite(settings.roundSeconds) || settings.roundSeconds < 0) {
     return `invalid round length: ${settings.roundSeconds}`;
+  }
+  const { arena } = settings;
+  if (arena !== undefined) {
+    if (arena.id !== settings.arenaId) return `the map ${arena.id} is not the arena ${settings.arenaId}`;
+    const issue = mapIssue(arena);
+    if (issue !== null) return `the map ${arena.id} cannot be played: ${issue.problem}`;
   }
   return null;
 }
@@ -150,8 +157,8 @@ export function netMatchSettings(
     }
     return { kind: 'remote', slot: participant.slot };
   });
-  const { arenaId, roundsToWin, roundSeconds } = settings;
-  return { participants, arenaId, roundsToWin, roundSeconds };
+  const { arenaId, roundsToWin, roundSeconds, map } = settings;
+  return { participants, arenaId, roundsToWin, roundSeconds, ...(map === undefined ? {} : { arena: map }) };
 }
 
 /** The match once a CPU of `difficulty` drives these participants (online: their computer left). */

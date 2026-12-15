@@ -97,6 +97,7 @@ export default async function joypads({ page, shot, wait, log }) {
   await hatPress(page, 0, HAT.down);
   assertEqual(await focusedButton(page), 'Gioca online', 'hat down moves the cursor');
   await hatPress(page, 0, HAT.down);
+  await hatPress(page, 0, HAT.down);
   assertEqual(await focusedButton(page), 'Come si gioca', 'and on');
   await hatPress(page, 0, HAT.down);
   await hatPress(page, 0, HAT.up);
@@ -123,6 +124,7 @@ export default async function joypads({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
 
   // ── the lobby: the generic joypad joins with any face button ──
+  await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);
   assertEqual(await focusedButton(page), 'Gioca', 'back on Gioca');

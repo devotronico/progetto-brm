@@ -133,6 +133,7 @@ export default async function devices({ page, shot, wait, log }) {
   await padPress(page, 0, BUTTON.down);
   await padPress(page, 0, BUTTON.down);
   await padPress(page, 0, BUTTON.down);
+  await padPress(page, 0, BUTTON.down);
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Impostazioni', 'd-pad moves the cursor');
   await page.evaluate(() => window.__pads.axis(0, 1, -1));
   await frames(page);

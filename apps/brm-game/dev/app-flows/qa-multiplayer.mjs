@@ -85,6 +85,7 @@ export default async function multiplayer({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
   await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.down);
+  await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.a);
   await expectScreen(page, 'howto');
   await padPress(page, 0, PAD.b);

@@ -69,7 +69,7 @@ export default async function menus({ page, shot, wait, log }) {
   );
 
   // ── how to play, reached with the arrow keys ──
-  await pressTimes(page, 'ArrowDown', 2);
+  await pressTimes(page, 'ArrowDown', 3);
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Come si gioca', 'cursor moved with the arrows');
   await press(page, 'Enter');
   await expectScreen(page, 'howto');

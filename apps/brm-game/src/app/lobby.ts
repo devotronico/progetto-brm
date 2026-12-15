@@ -60,7 +60,7 @@ export interface LobbyState {
   /** CPU opponents; never more than the seats the humans leave free. */
   readonly cpuCount: number;
   readonly difficulty: BotDifficulty;
-  /** Index into the arena catalogue. */
+  /** Index into the list of arenas the Arena row goes through: the catalogue, then the custom maps. */
   readonly arenaIndex: number;
   readonly roundsToWin: number;
   readonly roundSeconds: number;
@@ -158,7 +158,10 @@ export function isRowEnabled(state: LobbyState, row: LobbyRow): boolean {
   return row !== 'difficulty' || state.cpuCount > 0;
 }
 
-/** Participants ordered by seat, ready for a match. A seat still waiting for its controller has none yet. */
+/**
+ * Participants ordered by seat, ready for a match. A seat still waiting for its controller has none yet.
+ * `arenas` is the list the Arena row goes through: the catalogue, then the custom maps.
+ */
 export function buildMatchSettings(state: LobbyState, arenas: readonly ArenaDef[]): MatchSettings {
   const participants = seatViews(state).flatMap((seat, slot): Participant[] => {
     if (seat.kind === 'human') return seat.device === AWAITED_PAD ? [] : [{ kind: 'human', slot, device: seat.device }];
@@ -167,7 +170,9 @@ export function buildMatchSettings(state: LobbyState, arenas: readonly ArenaDef[
   });
   const arena = arenas[state.arenaIndex] ?? arenas[0];
   if (arena === undefined) throw new Error('The arena catalogue is empty');
-  return { participants, arenaId: arena.id, roundsToWin: state.roundsToWin, roundSeconds: state.roundSeconds };
+  const { roundsToWin, roundSeconds } = state;
+  // A custom map goes with the settings: the match does not find it in the catalogue.
+  return { participants, arenaId: arena.id, roundsToWin, roundSeconds, ...(arena.custom === true ? { arena } : {}) };
 }
 
 // ───────────────────────────── values ─────────────────────────────

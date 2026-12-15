@@ -84,6 +84,7 @@ export default async function padModels({ page, shot, wait, log }) {
   await plug(page, 1, true, 'android');
   await padPress(page, 0, SWITCH.down);
   await padPress(page, 0, SWITCH.down);
+  await padPress(page, 0, SWITCH.down);
   assertEqual(await focusedButton(page), 'Come si gioca', 'the Switch d-pad moves the cursor');
   await padPress(page, 0, SWITCH.a);
   await expectScreen(page, 'howto');
@@ -115,6 +116,7 @@ export default async function padModels({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
 
   // ── the lobby names what each one carries; the 8BitDo joins with Y, the Switch with A ──
+  await padPress(page, 0, SWITCH.up);
   await padPress(page, 0, SWITCH.up);
   await padPress(page, 0, SWITCH.up);
   await padPress(page, 0, SWITCH.a);

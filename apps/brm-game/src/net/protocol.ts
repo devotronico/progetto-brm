@@ -15,14 +15,16 @@
 import { MATCH_DEFAULTS } from '../config';
 import { AWAITED_PAD, BOT_DIFFICULTIES, SLOT_COUNT, VOICE_FRAME_SAMPLES, type BotDifficulty } from '../contracts';
 import { ARENAS } from '../sim/arenas';
-import type { Dir, PlayerInput } from '../sim/types';
+import { readPlayableMap } from '../sim/customMaps';
+import type { ArenaDef, Dir, PlayerInput } from '../sim/types';
 
 /**
  * Raised whenever a message or the rules change in a way an older game cannot follow.
  * 2: the 'device' message (a player switches controls on a seat) and seats waiting for a controller.
  * 3: voices - the 'mic' message, the microphone of every computer of the room, voice packets.
+ * 4: custom maps - the options of a room and the settings of a match may carry the map itself.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';
@@ -34,8 +36,8 @@ export const ROOM_CODE_LENGTH = 4;
 /** Letters of a room code: no I and no O, which read like 1 and 0. */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** Largest message a computer may send to the relay, in bytes. */
-export const MAX_MESSAGE_BYTES = 2048;
+/** Largest message a computer may send to the relay, in bytes: room options with the largest custom map fit. */
+export const MAX_MESSAGE_BYTES = 4096;
 
 /** Every this many ticks each computer reports a fingerprint of its state, to catch a divergence early. */
 export const CHECK_TICKS = 120;
@@ -67,6 +69,11 @@ export interface RoomOptions {
   arenaId: string;
   roundsToWin: number;
   roundSeconds: number;
+  /**
+   * The map itself when the arena is a custom map (src/sim/customMaps.ts) - the host's, which
+   * the other computers do not have - whose id is `arenaId`; absent for the catalogue arenas.
+   */
+  map?: ArenaDef;
 }
 
 /**
@@ -150,11 +157,14 @@ export function roomStartBlocker(room: Pick<RoomState, 'seats' | 'options'>): Ro
  */
 export function normalizeRoomOptions(options: RoomOptions, seats: readonly (RoomSeat | null)[]): RoomOptions | null {
   if (!BOT_DIFFICULTIES.includes(options.difficulty)) return null;
-  if (!ARENAS.some((arena) => arena.id === options.arenaId)) return null;
+  const { map, ...rest } = options;
+  const custom = map !== undefined && map.id === options.arenaId;
+  if (!custom && !ARENAS.some((arena) => arena.id === options.arenaId)) return null;
   if (!(MATCH_DEFAULTS.roundsToWinOptions as readonly number[]).includes(options.roundsToWin)) return null;
   if (!(MATCH_DEFAULTS.roundSecondsOptions as readonly number[]).includes(options.roundSeconds)) return null;
   if (!Number.isInteger(options.cpuCount) || options.cpuCount < 0) return null;
-  return { ...options, cpuCount: Math.min(options.cpuCount, roomCpuLimit(seats)) };
+  // A map travels only with the arena it is.
+  return { ...rest, ...(custom ? { map } : {}), cpuCount: Math.min(options.cpuCount, roomCpuLimit(seats)) };
 }
 
 /** A room code as typed or pasted - an invitation link works too - or null when it cannot be one. */
@@ -197,6 +207,8 @@ export interface NetMatchSettings {
   roundSeconds: number;
   /** Difficulty of the CPU that takes over the players of a computer that left. */
   difficulty: BotDifficulty;
+  /** The custom map of the match, whose id is `arenaId` (see RoomOptions). */
+  map?: ArenaDef;
 }
 
 /** Participants ordered by seat, ready for a match. */
@@ -280,13 +292,32 @@ function parseJson(text: string): Fields | null {
   }
 }
 
+/**
+ * The custom map that comes with an arena id: undefined when none came, null when the one that
+ * came cannot be played or is not that arena.
+ */
+function asMap(value: unknown, arenaId: string): ArenaDef | null | undefined {
+  if (value === undefined) return undefined;
+  const map = readPlayableMap(value);
+  return map !== null && map.id === arenaId ? map : null;
+}
+
 function asOptions(value: unknown): RoomOptions | null {
   if (!isFields(value)) return null;
   const { cpuCount, difficulty, arenaId, roundsToWin, roundSeconds } = value;
   if (!isInt(cpuCount, 0, SLOT_COUNT) || typeof difficulty !== 'string' || !isText(arenaId, 64)) return null;
   if (!isInt(roundsToWin, 1, 99) || !isInt(roundSeconds, 0, 3600)) return null;
   if (!(BOT_DIFFICULTIES as readonly string[]).includes(difficulty)) return null;
-  return { cpuCount, difficulty: difficulty as BotDifficulty, arenaId, roundsToWin, roundSeconds };
+  const map = asMap(value.map, arenaId);
+  if (map === null) return null;
+  const options: RoomOptions = {
+    cpuCount,
+    difficulty: difficulty as BotDifficulty,
+    arenaId,
+    roundsToWin,
+    roundSeconds,
+  };
+  return map === undefined ? options : { ...options, map };
 }
 
 /** A message from a computer, checked field by field; null for anything else. */
@@ -390,7 +421,16 @@ function asSettings(value: unknown): NetMatchSettings | null {
     participants.push(participant);
   }
   if (participants.length < 1 || participants.length > SLOT_COUNT) return null;
-  return { participants, arenaId, roundsToWin, roundSeconds, difficulty: difficulty as BotDifficulty };
+  const map = asMap(value.map, arenaId);
+  if (map === null) return null;
+  const settings: NetMatchSettings = {
+    participants,
+    arenaId,
+    roundsToWin,
+    roundSeconds,
+    difficulty: difficulty as BotDifficulty,
+  };
+  return map === undefined ? settings : { ...settings, map };
 }
 
 const isPlayerList = (value: unknown): value is number[] => Array.isArray(value) && value.every(isPlayer);

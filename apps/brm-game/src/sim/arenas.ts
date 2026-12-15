@@ -1,11 +1,13 @@
 /**
- * Arena catalogue and layout parser. See `ArenaDef` in types.ts for the layout format.
+ * Arena catalogue and layout parser. See `ArenaDef` in types.ts for the layout format;
+ * the maps players make themselves are checked by customMaps.ts.
  *
  * Every arena here is symmetric (both mirror axes, hence also under a 180° turn),
  * keeps its floor connected after each sudden-death ring collapses and leaves a
  * playable safe area at the end — tests/sim/arenas.test.ts checks all of it.
  */
-import { CELL, type ArenaDef, type Cell, type ParsedArena } from './types';
+import { PICKUP_KINDS } from '../config';
+import { CELL, type ArenaDef, type Cell, type ParsedArena, type PlacedPickup } from './types';
 
 export const ARENAS: readonly ArenaDef[] = [
   {
@@ -175,6 +177,7 @@ export function parseArena(def: ArenaDef): ParsedArena {
   const crateOptional = new Array<boolean>(size).fill(false);
   const crateFixed = new Array<boolean>(size).fill(false);
   const spawns: ({ cx: number; cy: number } | undefined)[] = [undefined, undefined, undefined, undefined];
+  const autoSpawns = def.spawnMode === 'auto';
 
   for (let cy = 0; cy < rows; cy++) {
     const row = layout[cy]!;
@@ -204,6 +207,8 @@ export function parseArena(def: ArenaDef): ParsedArena {
         case '2':
         case '3':
         case '4': {
+          // With spawns picked every round the markers are plain free floor.
+          if (autoSpawns) break;
           const n = Number(ch) - 1;
           if (spawns[n]) throw new Error(`Arena "${def.id}": spawn ${ch} appears twice`);
           spawns[n] = { cx, cy };
@@ -215,10 +220,36 @@ export function parseArena(def: ArenaDef): ParsedArena {
     }
   }
   const resolved: { cx: number; cy: number }[] = [];
-  for (let n = 0; n < 4; n++) {
+  for (let n = 0; n < 4 && !autoSpawns; n++) {
     const s = spawns[n];
     if (!s) throw new Error(`Arena "${def.id}": spawn ${n + 1} is missing`);
     resolved.push(s);
   }
-  return { cols, rows, walls, crateOptional, crateFixed, spawns: resolved };
+  const pickups = def.lootMode === 'placed' ? parsePickups(def, walls, resolved) : null;
+  return { cols, rows, walls, crateOptional, crateFixed, spawns: resolved, pickups };
+}
+
+/** The pickups placed by hand: on floor cells, one per cell, never on a spawn point. */
+function parsePickups(
+  def: ArenaDef,
+  walls: readonly Cell[],
+  spawns: readonly { cx: number; cy: number }[],
+): PlacedPickup[] {
+  const taken = new Set<number>();
+  return (def.pickups ?? []).map(({ cx, cy, kind }) => {
+    if (!(PICKUP_KINDS as readonly string[]).includes(kind)) {
+      throw new Error(`Arena "${def.id}": unknown pickup '${String(kind)}'`);
+    }
+    if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 1 || cy < 1 || cx > def.cols - 2 || cy > def.rows - 2) {
+      throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is outside the floor`);
+    }
+    const i = cy * def.cols + cx;
+    if (walls[i] !== CELL.Empty) throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is on a wall`);
+    if (spawns.some((s) => s.cx === cx && s.cy === cy)) {
+      throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is on a spawn point`);
+    }
+    if (taken.has(i)) throw new Error(`Arena "${def.id}": two pickups at (${cx},${cy})`);
+    taken.add(i);
+    return { cx, cy, kind };
+  });
 }

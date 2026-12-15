@@ -4,6 +4,7 @@
  */
 import { LOOT, PICKUP_KINDS, SIM, TICK_RATE, secondsToTicks, type PickupKind } from '../config';
 import { parseArena } from './arenas';
+import { chooseSpawns } from './customMaps';
 import { nextRandom, seedRng, shuffle } from './rng';
 import {
   ALL_DIRS,
@@ -249,9 +250,12 @@ export function createGame(config: GameConfig): GameState {
   const grid = parsed.walls.slice();
   const loot = new Array<PickupKind | null>(cols * rows).fill(null);
 
+  // A map that picks its spawn points does it first, so that their cells stay free like any other spawn.
+  const spawns = parsed.spawns.length > 0 ? parsed.spawns : chooseSpawns(parsed, holder);
+
   // Spawn cells and their orthogonal neighbours always stay free.
   const keepFree = new Set<number>();
-  for (const s of parsed.spawns) {
+  for (const s of spawns) {
     keepFree.add(s.cy * cols + s.cx);
     for (const d of ALL_DIRS) {
       const nx = s.cx + DIR_DX[d]!;
@@ -273,7 +277,16 @@ export function createGame(config: GameConfig): GameState {
     }
   }
 
-  if (config.loot !== false && crateCells.length > 0) {
+  // Pickups placed by hand hide in the crate of their cell, or lie in sight where the round put none.
+  const pickups: PickupState[] = [];
+  let nextId = 1;
+  if (config.loot !== false && parsed.pickups !== null) {
+    for (const { cx, cy, kind } of parsed.pickups) {
+      const i = cy * cols + cx;
+      if (grid[i] === CELL.Crate) loot[i] = kind;
+      else pickups.push({ id: nextId++, kind, cx, cy, spawnTick: 0 });
+    }
+  } else if (config.loot !== false && crateCells.length > 0) {
     const kinds = allocateLoot(Math.round(crateCells.length * LOOT.crateShare));
     const order = shuffle(holder, crateCells.slice());
     for (let i = 0; i < kinds.length; i++) loot[order[i]!] = kinds[i]!;
@@ -288,7 +301,7 @@ export function createGame(config: GameConfig): GameState {
     if (usedSpawns.has(spawnIndex)) throw new Error(`Spawn ${spawnIndex} is used twice`);
     if (!Number.isFinite(p.slot)) throw new Error(`Invalid slot ${p.slot} for player ${index}`);
     usedSpawns.add(spawnIndex);
-    const spawn = parsed.spawns[spawnIndex]!;
+    const spawn = spawns[spawnIndex]!;
     return {
       index,
       slot: p.slot,
@@ -331,14 +344,14 @@ export function createGame(config: GameConfig): GameState {
     bombs: [],
     flames: [],
     burning: [],
-    pickups: [],
+    pickups,
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
       warningRing: -1,
       warningTicks: 0,
     },
-    nextId: 1,
+    nextId,
     rng: holder.rng,
     events: [],
   };

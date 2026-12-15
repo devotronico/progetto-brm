@@ -1,6 +1,5 @@
 import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
 import { inviteUrl, roomSeatViews, roomStartBlocker, type RoomSeatView } from '../../net/protocol';
-import type { ArenaDef } from '../../sim/types';
 import { isSeatDevice, type LobbyRow, type OptionRow } from '../lobby';
 import {
   canAdjustRoom,
@@ -27,8 +26,6 @@ import {
 import { applySeatLook, button, garland, keycap, valueRow, type ValueRow } from './widgets';
 
 export interface RoomScreenOptions {
-  /** The arena catalogue, in the order the Arena row goes through it. */
-  readonly arenas: readonly ArenaDef[];
   dispatch(action: RoomAction): void;
   describeDevice(device: DeviceId): DeviceInfo;
   /** "Copia link" was clicked. */
@@ -70,7 +67,7 @@ interface SeatElements {
  * options, which only the computer that created the room can change.
  */
 export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
-  const { arenas, dispatch, describeDevice } = options;
+  const { dispatch, describeDevice } = options;
 
   const hover = (element: HTMLElement, row: LobbyRow, seat?: number): void => {
     element.addEventListener('pointermove', () => dispatch({ type: 'hover', row, seat }));
@@ -248,7 +245,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
       case 'difficulty':
         return T.difficulty[values.difficulty];
       case 'arena':
-        return arenas.find((arena) => arena.id === values.arenaId)?.name ?? '';
+        return view.arenas.find((arena) => arena.id === values.arenaId)?.name ?? '';
       case 'rounds':
         return String(values.roundsToWin);
       case 'time':
@@ -289,7 +286,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
         widget.el.classList.toggle('is-focused', cursor.row === row && roomRowEnabled(view, cursor, row));
       }
 
-      const arena = arenas.find((entry) => entry.id === room.options.arenaId) ?? arenas[0];
+      const arena = view.arenas.find((entry) => entry.id === room.options.arenaId) ?? view.arenas[0];
       if (arena !== undefined) arenaCard.show(arena);
 
       const blocker = roomStartBlocker(room);

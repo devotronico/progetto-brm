@@ -66,11 +66,11 @@ Ogni app ha il proprio `PRD.md`.
 
 Struttura di `brm-game`:
 
-- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene, avversari controllati dal computer)
+- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene e mappe personalizzate, avversari controllati dal computer)
 - `src/render` — scena 3D (three.js)
 - `src/input` — tastiere e controller
 - `src/audio` — effetti e musiche sintetizzati con Web Audio, senza file audio
-- `src/app` — schermate, sala d'attesa, stanza online, partita, HUD
+- `src/app` — schermate, sala d'attesa, stanza online, editor di mappe e mappe salvate, partita, HUD
 - `src/net` — gioco online: protocollo con il relay, connessione WebSocket e codifica delle voci
 - `src/voice` — voci del gioco online: microfono e voci degli altri giocatori con Web Audio
 - `server/` — relay delle partite online e server Node della build, eseguiti da Node senza passo di build; in produzione il relay gira da solo su Render, nell'immagine di `Dockerfile` (Blueprint `render.yaml` alla root)

@@ -292,6 +292,8 @@ export function createRelay(options: RelayOptions = {}): Relay {
       roundsToWin: room.options.roundsToWin,
       roundSeconds: room.options.roundSeconds,
       difficulty: room.options.difficulty,
+      // A custom map is the host's: every computer gets it with the match.
+      ...(room.options.map === undefined ? {} : { map: room.options.map }),
     };
     room.match = {
       settings,

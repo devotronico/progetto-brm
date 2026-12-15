@@ -5,6 +5,8 @@
 import type { PickupKind } from '../config';
 import type { BotDifficulty, GraphicsQuality, MicProblem } from '../contracts';
 import type { Refusal } from '../net/protocol';
+import type { MapProblem } from '../sim/customMaps';
+import type { LootMode, SpawnMode, ThemeId } from '../sim/types';
 
 export const T = {
   gameName: 'Miccia Corta',
@@ -19,6 +21,7 @@ export const T = {
   menu: {
     play: 'Gioca',
     online: 'Gioca online',
+    maps: 'Editor di mappe',
     howto: 'Come si gioca',
     settings: 'Impostazioni',
     hint: 'Direzioni per scegliere · tasto azione per confermare',
@@ -177,6 +180,78 @@ export const T = {
       navHintControls:
         'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: esci dalla stanza',
     },
+  },
+
+  maps: {
+    title: 'Editor di mappe',
+    intro:
+      'Disegna le tue arene: misure, tema, casse, partenze e potenziamenti. Le mappe salvate si scelgono nella riga Arena, anche online.',
+    create: 'Nuova mappa',
+    empty: 'Nessuna mappa ancora: creane una!',
+    full: (max: number): string => `Hai già ${max} mappe: eliminane una per crearne un’altra.`,
+    unfinished: 'Da completare',
+    defaultName: (n: number): string => `Mappa ${n}`,
+    hint: 'Direzioni per scegliere · tasto azione per aprire · Esc: indietro',
+    saved: 'Mappa salvata: la trovi nella riga Arena.',
+    savedForNow: 'Mappa salvata solo per questa sessione: il browser non la conserva.',
+    removed: 'Mappa eliminata.',
+    /** What the arena card says of a custom map. */
+    blurb: (spawns: SpawnMode, loot: LootMode): string =>
+      `Mappa personalizzata. ${spawns === 'auto' ? 'Partenze scelte dalla CPU a ogni round' : 'Partenze fisse'}, ${
+        loot === 'placed' ? 'potenziamenti piazzati a mano' : 'potenziamenti nascosti a caso nelle casse'
+      }.`,
+  },
+
+  editor: {
+    title: 'Editor di mappe',
+    namePlaceholder: 'Nome della mappa',
+    rows: {
+      name: 'Nome',
+      cols: 'Larghezza',
+      rows: 'Altezza',
+      theme: 'Tema',
+      crates: 'Casse a caso',
+      spawns: 'Partenze',
+      loot: 'Potenziamenti',
+      mirror: 'Specchio',
+      tool: 'Strumento',
+    },
+    cells: (count: number): string => `${count} caselle`,
+    percent: (share: number): string => `${Math.round(share * 100)}%`,
+    themes: { piazza: 'Piazza', giardino: 'Giardino', molo: 'Molo', tetti: 'Tetti' } satisfies Record<ThemeId, string>,
+    spawnModes: { manual: 'Le piazzi tu', auto: 'Sceglie la CPU' } satisfies Record<SpawnMode, string>,
+    lootModes: { random: 'Sceglie la CPU', placed: 'Li piazzi tu' } satisfies Record<LootMode, string>,
+    tools: {
+      maybe: 'Cassa a caso',
+      crate: 'Cassa fissa',
+      floor: 'Pavimento libero',
+      wall: 'Muro',
+      spawn: (n: number): string => `Partenza ${n}`,
+      erase: 'Gomma',
+    },
+    save: 'Salva',
+    play: 'Gioca',
+    remove: 'Elimina',
+    autoSpawns: 'Partenze scelte dalla CPU a ogni round',
+    randomLoot: 'Potenziamenti nascosti a caso nelle casse',
+    pickupCount: (count: number, max: number): string => `Potenziamenti piazzati: ${count} di ${max}`,
+    ready: 'Mappa pronta: salvala per giocarci.',
+    unsaved: 'Modifiche da salvare.',
+    saved: 'Salvata: la trovi nella riga Arena della sala d’attesa e della stanza online.',
+    confirmExit: 'Modifiche non salvate: premi di nuovo Esc o Select per uscire senza salvare.',
+    confirmRemove: 'Premi di nuovo Elimina per cancellare la mappa.',
+    problems: {
+      noName: 'Dai un nome alla mappa.',
+      spawnMissing: 'Manca un punto di partenza: piazzali tutti e quattro.',
+      spawnTrapped:
+        'Da una partenza (lampeggia) non si scappa al primo mortaretto: liberale intorno un po’ di pavimento.',
+      fewSpawnCells: 'Troppo poco pavimento libero: la CPU non trova quattro partenze sicure.',
+      disconnected: 'Alcune caselle (lampeggiano) sono chiuse fra i muri: collegale al resto della mappa.',
+    } satisfies Record<MapProblem | 'noName', string>,
+    hintGrid: 'Direzioni: muovi · Tasto azione: disegna · P o Start: strumento successivo · Esc o Select: opzioni',
+    hintPanel: 'Su / giù: scegli · Sinistra / destra: cambia · Tasto azione: disegna · Esc o Select: esci',
+    hintName: 'Scrivi il nome · Invio: avanti · Esc: esci',
+    hintMouse: 'Col mouse: clic o trascina sulle caselle',
   },
 
   voice: {

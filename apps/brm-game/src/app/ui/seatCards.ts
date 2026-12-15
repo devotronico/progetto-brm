@@ -151,6 +151,11 @@ export function freeSeat(): HTMLElement[] {
   ];
 }
 
+/** The line about an arena: its own for the catalogue, what a custom map does for the others. */
+export function arenaBlurb(arena: ArenaDef): string {
+  return arena.custom === true ? T.maps.blurb(arena.spawnMode ?? 'manual', arena.lootMode ?? 'random') : arena.blurb;
+}
+
 export interface ArenaCard {
   readonly el: HTMLElement;
   show(arena: ArenaDef): void;
@@ -162,21 +167,22 @@ export function createArenaCard(): ArenaCard {
   const blurb = h('p', { class: 'mc-arena__blurb' });
   const size = h('span', { class: 'mc-arena__size' });
   const map = h('div', { class: 'mc-arena__map' });
-  const maps = new Map<string, SVGSVGElement>();
+  // By the map itself: a custom map that was edited is another object, with another drawing.
+  const maps = new WeakMap<ArenaDef, SVGSVGElement>();
   let shown: ArenaDef | null = null;
   return {
     el: h('div', { class: 'mc-sheet mc-arena' }, map, h('div', { class: 'mc-arena__text' }, name, size, blurb)),
     show(arena: ArenaDef): void {
       if (arena === shown) return;
       shown = arena;
-      let drawing = maps.get(arena.id);
+      let drawing = maps.get(arena);
       if (drawing === undefined) {
         drawing = miniMap(arena);
-        maps.set(arena.id, drawing);
+        maps.set(arena, drawing);
       }
       setChildren(map, drawing);
       setText(name, arena.name);
-      setText(blurb, arena.blurb);
+      setText(blurb, arenaBlurb(arena));
       setText(size, T.lobby.arenaSize(arena.cols, arena.rows));
     },
   };

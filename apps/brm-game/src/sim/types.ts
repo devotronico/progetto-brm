@@ -98,6 +98,14 @@
  *    speed: speedLevel +1 (≤ SIM.maxSpeedLevel) · kick / pierce / shield: flag on.
  *  - When several players stand on the same pickup in the same tick, the one
  *    whose index comes first starting from `tick % players.length` wins.
+ *  - At creation: a share (LOOT.crateShare) of the crates hides a pickup, kinds
+ *    by LOOT.weights, shuffled with the seed. A custom map with placed pickups
+ *    hides nothing at random: each placed pickup goes under the crate of its
+ *    cell, or lies on the floor from tick 0 (spawnTick 0) when the cell has none.
+ *
+ * SPAWNS
+ *  - From the layout's '1'–'4', or - custom maps with `spawnMode: 'auto'` - four
+ *    cells picked with the seed before the crates (customMaps.ts, chooseSpawns).
  *
  * SUDDEN DEATH (only when the round has a time limit)
  *  - Rings: ring k is the set of interior cells whose distance from the border
@@ -175,6 +183,13 @@ export const THEME_IDS: readonly ThemeId[] = ['piazza', 'giardino', 'molo', 'tet
  *   '1' '2' '3' '4'  spawn points (exactly one of each). The spawn cell and its
  *        orthogonal floor neighbours never receive a crate.
  * Spawns 1 and 2 must be far apart: a two-player round uses exactly those.
+ *
+ * Custom maps (made in the map editor, see customMaps.ts) add two choices:
+ *  - `spawnMode: 'auto'`: the digits of the layout are plain free floor and every
+ *    round picks its four spawn points from the round's seed;
+ *  - `lootMode: 'placed'`: crates hide nothing at random; the pickups are the ones
+ *    of `pickups`, each hidden in the crate of its cell when the round puts one
+ *    there, lying in sight on the floor otherwise.
  */
 export interface ArenaDef {
   id: string;
@@ -188,6 +203,24 @@ export interface ArenaDef {
   layout: readonly string[];
   /** 0..1 */
   crateDensity: number;
+  /** Made by a player in the map editor (customMaps.ts); the catalogue arenas leave it out. */
+  custom?: boolean;
+  /** Who picks the spawn points: the layout ('manual', the default) or every round, from its seed ('auto'). */
+  spawnMode?: SpawnMode;
+  /** Where the pickups are: hidden at random in the crates ('random', the default) or `pickups` ('placed'). */
+  lootMode?: LootMode;
+  /** Pickups placed by hand; used only with `lootMode: 'placed'`. */
+  pickups?: readonly PlacedPickup[];
+}
+
+export type SpawnMode = 'manual' | 'auto';
+export type LootMode = 'random' | 'placed';
+
+/** A pickup placed by hand on a floor cell of a custom map. */
+export interface PlacedPickup {
+  cx: number;
+  cy: number;
+  kind: PickupKind;
 }
 
 /** Result of parsing an ArenaDef layout. */
@@ -200,8 +233,13 @@ export interface ParsedArena {
   crateOptional: boolean[];
   /** Per cell: is a crate guaranteed here ('+')? */
   crateFixed: boolean[];
-  /** Spawn cells; index 0 ↔ marker '1' … index 3 ↔ marker '4'. */
+  /**
+   * Spawn cells; index 0 ↔ marker '1' … index 3 ↔ marker '4'. Empty with
+   * `spawnMode: 'auto'`: every round picks its own (customMaps.ts, chooseSpawns).
+   */
   spawns: { cx: number; cy: number }[];
+  /** Pickups placed by hand (`lootMode: 'placed'`), or null when the crates hide them at random. */
+  pickups: PlacedPickup[] | null;
 }
 
 // ───────────────────────────── state ─────────────────────────────

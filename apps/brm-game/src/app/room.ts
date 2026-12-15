@@ -40,6 +40,10 @@ export interface RoomCursor {
 export interface RoomView {
   readonly room: RoomState;
   readonly me: string;
+  /**
+   * The arenas the Arena row goes through: the catalogue, then - for the host - its own custom
+   * maps; the custom map of the room is always among them.
+   */
   readonly arenas: readonly ArenaDef[];
 }
 
@@ -139,7 +143,9 @@ export function adjustRoomOptions(view: RoomView, row: OptionRow, delta: -1 | 1)
         view.arenas.findIndex((arena) => arena.id === options.arenaId),
       );
       const arena = view.arenas[(((at + delta) % count) + count) % count]!;
-      return { ...options, arenaId: arena.id };
+      // A custom map travels with the options: the other computers do not have it.
+      const { map: _previous, ...rest } = options;
+      return arena.custom === true ? { ...rest, arenaId: arena.id, map: arena } : { ...rest, arenaId: arena.id };
     }
     case 'rounds': {
       const roundsToWin = stepOption(MATCH_DEFAULTS.roundsToWinOptions, options.roundsToWin, delta);

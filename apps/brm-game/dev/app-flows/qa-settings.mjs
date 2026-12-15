@@ -24,7 +24,7 @@ async function openSettings(page) {
   await page.waitForTimeout(300);
   await press(page, 'Space');
   await expectScreen(page, 'menu');
-  await pressTimes(page, 'KeyS', 3);
+  await pressTimes(page, 'KeyS', 4);
   await press(page, 'Space');
   await expectScreen(page, 'settings');
 }
@@ -126,9 +126,7 @@ export default async function settings({ page, shot, wait, baseUrl, log }) {
     await press(other, 'KeyA');
     assertEqual((await values(other))[0], '70', 'the settings still work for the session');
     await press(other, 'Escape');
-    await press(other, 'KeyW');
-    await press(other, 'KeyW');
-    await press(other, 'KeyW');
+    await pressTimes(other, 'KeyW', 4);
     await press(other, 'Space');
     await expectScreen(other, 'lobby');
     await press(other, 'Space');

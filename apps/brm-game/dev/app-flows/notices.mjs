@@ -12,6 +12,7 @@ import {
   installFakePads,
   plug,
   press,
+  pressTimes,
   ready,
   screenOf,
   waitForScreen,
@@ -71,8 +72,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await check('02-menu');
   await gone();
 
-  await press(page, 'ArrowDown');
-  await press(page, 'ArrowDown');
+  await pressTimes(page, 'ArrowDown', 3);
   await press(page, 'Enter');
   assertEqual(await screenOf(page), 'howto', 'screen');
   await plug(page, 2, false);
@@ -89,9 +89,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await press(page, 'Escape');
   await wait(SCREEN_GUARD_MS);
 
-  await press(page, 'ArrowUp');
-  await press(page, 'ArrowUp');
-  await press(page, 'ArrowUp');
+  await pressTimes(page, 'ArrowUp', 4);
   await press(page, 'Enter');
   assertEqual(await screenOf(page), 'lobby', 'screen');
   await plug(page, 2, false);

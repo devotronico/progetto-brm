@@ -299,6 +299,8 @@ export type Participant =
 export interface MatchSettings {
   participants: Participant[];
   arenaId: string;
+  /** The arena itself when it is a custom map (src/sim/customMaps.ts), whose id is `arenaId`. */
+  arena?: ArenaDef;
   /** Rounds a player must win to take the match. */
   roundsToWin: number;
   /** Seconds before sudden death; 0 = no limit. */
@@ -313,6 +315,8 @@ export type ScreenId =
   | 'lobby'
   | 'online'
   | 'room'
+  | 'maps'
+  | 'editor'
   | 'howto'
   | 'settings'
   | 'countdown'

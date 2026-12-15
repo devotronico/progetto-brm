@@ -71,7 +71,7 @@ export default async function rounds({ page, shot, wait, log }) {
   await press(page, 'Numpad5');
   assertEqual(
     await textOf(page, '.mc-menu .mc-button.is-focused'),
-    'Come si gioca',
+    'Editor di mappe',
     'the numeric pad moves the cursor',
   );
   await press(page, 'ArrowUp');
