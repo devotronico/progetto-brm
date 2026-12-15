@@ -6,7 +6,7 @@
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
 | Oggetto              | Design system, sezioni, movimento, contenuti, screenshot e configurazione dell'app `brm-web`   |
-| Ultimo aggiornamento | 2026-12-14                                                                                     |
+| Ultimo aggiornamento | 2026-12-15                                                                                     |
 | Stato                | Prima stesura, scritta insieme all'app                                                         |
 
 I percorsi sono relativi a `apps/brm-web/`. I requisiti della landing page sono nel [PRD](../../PRD.md); qui non si ripetono.
@@ -29,7 +29,7 @@ I comandi si lanciano dalla root del monorepo.
 | `pnpm --filter brm-web screens` | Rigenera gli screenshot del gioco in `src/assets/screens/` (§6)              |
 | `pnpm --filter brm-web test`    | Test del campo di prova (`tests/board-sim.test.ts`, Vitest in ambiente Node) |
 
-I pulsanti «Gioca nel browser» aprono l'indirizzo in `VITE_GAME_URL` (`.env.example`); senza la variabile puntano al dev server del gioco, `http://localhost:3040/`. Per la pubblicazione l'indirizzo vero va messo in `.env.production` prima della build (§9).
+I pulsanti «Gioca nel browser» aprono l'indirizzo in `VITE_GAME_URL`: nel dev server il gioco in locale, `http://localhost:3040/`; nella build di produzione il gioco pubblicato, `https://brm-game.vercel.app/`, scritto in `.env.production` (§9).
 
 ## 3. Design system
 
@@ -134,7 +134,7 @@ Lo script è `scripts/screens.mjs`; usa lo strumento di screenshot di `brm-game`
 
 I valori completi sono nel [TSD](../../TSD.md) §13.7 (Vite e Vitest) e §8.2 (`tsconfig.json`).
 
-- **Vite.** `base: './'`, così la build funziona anche da una sottocartella; target `es2022`. Un piccolo plugin in `vite.config.ts` sostituisce `%GAME_URL%` in `index.html` con `VITE_GAME_URL` (default `http://localhost:3040/`).
+- **Vite.** `base: './'`, così la build funziona anche da una sottocartella; target `es2022`. Un piccolo plugin in `vite.config.ts` sostituisce `%GAME_URL%` in `index.html` con `VITE_GAME_URL` (default `http://localhost:3040/`; nella build `https://brm-game.vercel.app/`, da `.env.production`, versionato).
 - **Porta.** `dev` e `preview` usano la porta 3041 con `--strictPort`: se è occupata il comando fallisce invece di cambiare porta (`package.json`). La 3040 resta al gioco.
 - **TypeScript.** `tsconfig.json` estende `@repo/typescript-config/vite.json` e include `src`, `tests` e `vite.config.ts`.
 - **ESLint.** Usa il preset `@repo/eslint-config/vite`; ignora `dist/`, `.shots/` e `coverage/`.
@@ -151,6 +151,6 @@ Le decisioni prese il 2026-12-14 sull'app (TypeScript senza framework, porta, co
 | -------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Contenuti copiati    | Se il gioco cambia regole, potenziamenti, colori, arene o testi, la pagina resta indietro finché non la si aggiorna | Controllare l'elenco del §5 a ogni modifica di quei file del gioco |
 | Screenshot           | Le immagini non seguono da sole la grafica del gioco                                                                | Rigenerarle (§6) quando cambiano scena, temi o automi              |
-| Indirizzo del gioco  | Senza `VITE_GAME_URL` al momento della build i pulsanti puntano a `http://localhost:3040/`                          | Impostarlo in `.env.production` prima di pubblicare                |
+| Indirizzo del gioco  | È scritto nell'HTML al momento della build: se il gioco cambia indirizzo, i pulsanti restano su quello vecchio      | Aggiornare `.env.production` e ripubblicare                        |
 | Anteprima nei social | Mancano `og:image` e `og:url`: non c'è ancora un dominio                                                            | Aggiungerli quando la pagina avrà un indirizzo pubblico            |
 | Schermi touch        | Il campo di prova funziona col dito, il gioco no ([PRD](../../PRD.md) §7)                                           | —                                                                  |
