@@ -187,7 +187,7 @@ export const T = {
     controlsMove: 'Muovi',
     controlsAction: 'Mortaretto',
     controlsPause: 'Pausa: Esc, P oppure Start',
-    controlsPads: 'Controller non rilevato? Premi un suo pulsante.',
+    controlsPads: 'Controller non rilevato? Premi un suo pulsante; se non basta, riavvia il browser.',
     pickupsTitle: 'I potenziamenti',
   },
 

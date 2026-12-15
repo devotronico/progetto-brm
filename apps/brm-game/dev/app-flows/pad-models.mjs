@@ -3,7 +3,8 @@
  * letters the other way round), an 8BitDo in D-input mode (buttons in the Android order) and a
  * generic joypad, all at once. Each is read by its letters - the Switch's A confirms and its B
  * goes back, the 8BitDo's Select goes back and its Start pauses while its R2 does not - the
- * hints name what each one carries, and the how-to sheet still fits a row for every kind.
+ * hints name what each one carries, and the how-to sheet still fits a row for every kind, with two
+ * kinds and with three.
  *
  *   node scripts/shot.mjs --url "?debug=1" --script dev/app-flows/pad-models.mjs --out .shots/app/pad-models
  */
@@ -41,6 +42,26 @@ const controlRows = (page) =>
     ]),
   );
 
+/** The how-to sheet, Indietro included, fits the 16:9 viewport without scrolling. */
+async function expectSheetFits(page, log, rows) {
+  const fit = await page.evaluate(() => {
+    const screen = document.querySelector('.mc-howto');
+    const sheet = document.querySelector('.mc-howto__sheet').getBoundingClientRect();
+    return {
+      scrollH: screen.scrollHeight,
+      clientH: screen.clientHeight,
+      top: Math.round(sheet.top),
+      bottom: Math.round(sheet.bottom),
+      vh: innerHeight,
+    };
+  });
+  log(`how-to with ${rows} rows: ${JSON.stringify(fit)}`);
+  assert(
+    fit.scrollH <= fit.clientH && fit.top >= 0 && fit.bottom <= fit.vh,
+    `the how-to sheet fits ${rows} rows (${JSON.stringify(fit)})`,
+  );
+}
+
 export default async function padModels({ page, shot, wait, log }) {
   await page.addInitScript(installFakePads);
   await page.reload();
@@ -59,9 +80,8 @@ export default async function padModels({ page, shot, wait, log }) {
   await padPress(page, 0, SWITCH.a);
   await expectScreen(page, 'menu');
 
-  // ── an 8BitDo and a generic joypad come too: the how-to has a row for each kind, and still fits ──
+  // ── an 8BitDo comes too: the how-to has a row for each kind, packed tighter, and still fits ──
   await plug(page, 1, true, 'android');
-  await plug(page, 2, true, 'generic');
   await padPress(page, 0, SWITCH.down);
   await padPress(page, 0, SWITCH.down);
   assertEqual(await focusedButton(page), 'Come si gioca', 'the Switch d-pad moves the cursor');
@@ -72,26 +92,23 @@ export default async function padModels({ page, shot, wait, log }) {
     [
       ['Controller', 'Levetta / Croce', 'A / ✕'],
       ['Controller 2', 'Levetta / Croce', 'A / B / X / Y'],
+    ],
+    'one row for the Switch and the controllers to come, one for the 8BitDo',
+  );
+  await expectSheetFits(page, log, 6);
+
+  // ── and a generic joypad, plugged in on the how-to: its row appears, and the sheet still fits ──
+  await plug(page, 2, true, 'generic');
+  assertEqual(
+    (await controlRows(page)).slice(4),
+    [
+      ['Controller', 'Levetta / Croce', 'A / ✕'],
+      ['Controller 2', 'Levetta / Croce', 'A / B / X / Y'],
       ['Controller 3', 'Levetta / Croce', 'Pulsanti 1–4'],
     ],
     'one row for the Switch and the controllers to come, one for the 8BitDo, one for the generic joypad',
   );
-  const fit = await page.evaluate(() => {
-    const screen = document.querySelector('.mc-howto');
-    const sheet = document.querySelector('.mc-howto__sheet').getBoundingClientRect();
-    return {
-      scrollH: screen.scrollHeight,
-      clientH: screen.clientHeight,
-      top: Math.round(sheet.top),
-      bottom: Math.round(sheet.bottom),
-      vh: innerHeight,
-    };
-  });
-  log(`how-to with seven rows: ${JSON.stringify(fit)}`);
-  assert(
-    fit.scrollH <= fit.clientH && fit.top >= 0 && fit.bottom <= fit.vh,
-    `the how-to sheet fits (${JSON.stringify(fit)})`,
-  );
+  await expectSheetFits(page, log, 7);
   await wait(350);
   await shot('01-howto-three-kinds');
   await padPress(page, 1, ANDROID.select);

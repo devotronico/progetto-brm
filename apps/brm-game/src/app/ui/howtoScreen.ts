@@ -20,10 +20,11 @@ export interface HowtoScreen {
 }
 
 /**
- * Rows that fit the sheet at 16:9 as they are: four keyboards and two kinds of controllers. A
- * third kind at once (standard, lettered and numbered pads) needs them tighter.
+ * Rows that fit the sheet at 16:9 as they are, with the controller note on two lines: four
+ * keyboards and one kind of controller. A second kind at once (standard, lettered or numbered
+ * pads) needs them tighter.
  */
-const ROOMY_ROWS = 6;
+const ROOMY_ROWS = 5;
 
 /** The device's name, then what moves and what lays a charge on one line. */
 function deviceRow(device: DeviceInfo): HTMLElement {

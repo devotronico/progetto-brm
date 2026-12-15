@@ -55,6 +55,10 @@ almeno un controller.
 - Il browser mostra un controller alla pagina solo dopo che ne è stato premuto un pulsante (Firefox
   vuole una pressione per ogni controller): se in sala d'attesa non compare, premi il suo tasto
   azione, che lo fa anche entrare.
+- A volte il browser smette di vedere un controller che il sistema riconosce, per esempio dopo uno
+  standby del PC: non compare neanche premendo i suoi pulsanti o ricollegandolo. In quel caso
+  riavvia il browser: in Chrome `chrome://restart` lo riavvia e riapre le schede, mentre chiudere le
+  finestre può non bastare, perché Chrome può restare attivo in background.
 - Xbox, PlayStation, Switch Pro e quasi tutti i controller recenti usano la disposizione standard
   della tabella; sui controller Nintendo valgono le lettere stampate: `A` conferma, `B` torna indietro.
   I joypad USB generici che il browser non sa riconoscere funzionano lo stesso: si muovono con la

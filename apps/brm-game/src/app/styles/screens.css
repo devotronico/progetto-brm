@@ -698,8 +698,9 @@
 }
 
 /*
- * Up to six rows (four keyboards and two kinds of controllers) and still room for Indietro at 16:9;
- * a seventh, for a third kind of controller, packs them tighter (--dense).
+ * Up to five rows (four keyboards and one kind of controller), the controller note on two lines,
+ * and still room for Indietro at 16:9; a sixth and a seventh, for more kinds of controllers, pack
+ * them tighter (--dense).
  */
 .mc-controls {
   display: flex;
@@ -722,12 +723,12 @@
 }
 
 .mc-controls--dense {
-  gap: 0.2rem;
+  gap: 0.15rem;
 }
 
 .mc-controls--dense .mc-controls__row {
   gap: 0.1rem;
-  padding: 0.15rem 0.75rem 0.25rem;
+  padding: 0.1rem 0.75rem 0.2rem;
 }
 
 .mc-controls__device {
