@@ -216,6 +216,26 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(chargesLaidBy(log, 0)).toBe(0);
   });
 
+  it('gets out of the lane of a robot about to fire at it', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 10, cy: 5, kind: 'robot' }] }, { players: 2 });
+    teleport(state, 0, 5, 5);
+    teleport(state, 1, 11, 9);
+    state.enemies[0]!.dir = 3;
+    state.enemies[0]!.reloadTicks = 20;
+    const log = drive(state, difficulty, 600);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('gets out of the way of a missile already flying at it', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9);
+    state.missiles.push({ id: state.nextId++, x: 11, y: 5, dir: 3 });
+    const log = drive(state, difficulty, 200);
+    expect(log.some((e) => e.type === 'explosion')).toBe(true);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
   it('gets away from a slime coming its way', () => {
     const state = newGame({ ...FIELD, enemies: [{ cx: 8, cy: 5, kind: 'slime' }] }, { players: 2 });
     teleport(state, 0, 6, 5);

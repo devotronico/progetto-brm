@@ -4,7 +4,7 @@
  */
 import type { SoundName } from '../contracts';
 import type { EnemyKind } from '../config';
-import type { DeathCause, PickupKind, PuddleKind } from '../sim/types';
+import type { DeathCause, Leftover, PickupKind, PuddleKind } from '../sim/types';
 import { arpeggio, midiToHz, noise, tone, type Voice } from './synth';
 
 export function bombPlaced(v: Voice, pan: number): void {
@@ -92,6 +92,19 @@ export function enemySpotted(v: Voice, pan: number, kind: EnemyKind): void {
   noise(v, { filter: 'bandpass', from: 420, to: 260, q: 5, duration: 0.5, gain: 0.1, pan, attack: 0.06 });
 }
 
+/** A robot firing a missile: a hiss of thrust and a rising whoosh. */
+export function missileFired(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 600, to: 2400, q: 1.5, duration: 0.45, gain: 0.18, pan, attack: 0.02 });
+  tone(v, { type: 'sawtooth', from: 180, to: 520, duration: 0.3, gain: 0.08, pan });
+}
+
+/** A robot kicking a charge: a hydraulic hiss and a metal clank. */
+export function robotKicked(v: Voice, pan: number): void {
+  noise(v, { filter: 'highpass', from: 2000, to: 4000, duration: 0.1, gain: 0.1, pan });
+  tone(v, { type: 'square', from: 260, to: 120, duration: 0.12, gain: 0.14, pan, at: 0.05 });
+  tone(v, { type: 'triangle', from: 200, via: [560, 0.45], to: 300, duration: 0.2, gain: 0.24, pan, at: 0.06 });
+}
+
 /** An alien taking aim: a thin whine charging up. */
 export function alienAiming(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 600, to: 2400, duration: 0.5, gain: 0.08, pan, vibrato: [24, 40] });
@@ -130,13 +143,19 @@ export function mummyUncovered(v: Voice, pan: number): void {
 }
 
 /** An enemy bursting: a wet splat, then the hiss of acid or the glop of goo it leaves behind. */
-export function enemyDied(v: Voice, pan: number, puddle: PuddleKind | null): void {
+export function enemyDied(v: Voice, pan: number, puddle: Leftover | null): void {
   noise(v, { filter: 'lowpass', from: 900, to: 140, duration: 0.3, gain: 0.4, pan });
   tone(v, { type: 'triangle', from: 320, to: 70, duration: 0.28, gain: 0.3, pan });
   if (puddle === 'acid')
     noise(v, { filter: 'highpass', from: 3800, to: 6000, duration: 0.7, gain: 0.07, pan, at: 0.12, attack: 0.1 });
   if (puddle === 'goo')
     tone(v, { type: 'sine', from: 140, via: [90, 0.5], to: 60, duration: 0.35, gain: 0.22, pan, at: 0.1 });
+  if (puddle === 'charge') {
+    // Scrap metal crashing down, then a fuse catching.
+    noise(v, { filter: 'bandpass', from: 2600, to: 900, q: 2, duration: 0.3, gain: 0.18, pan, at: 0.05 });
+    tone(v, { type: 'square', from: 340, to: 160, duration: 0.18, gain: 0.08, pan, at: 0.08 });
+    noise(v, { filter: 'highpass', from: 5000, to: 7000, duration: 0.4, gain: 0.06, pan, at: 0.3, attack: 0.05 });
+  }
   if (puddle === 'portal') {
     // A hole in space opening with a hum.
     tone(v, {

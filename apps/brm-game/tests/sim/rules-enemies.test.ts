@@ -4,17 +4,26 @@
  * it touches, dies in a blast and leaves an acid puddle behind; the slime that
  * splits in two at the first blast and leaves slowing goo at the second; the
  * mummy under its pyramid and its spikes; the alien, its laser, its teleport and
- * its portal.
+ * its portal; the robot, its missiles, its kicks and the charge it leaves.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
 import { createGame, hashState, stepGame } from '../../src/sim/game';
-import { CELL, DIR, type ArenaDef, type EnemyState, type GameState, type PlacedEnemy } from '../../src/sim/types';
+import {
+  CELL,
+  DIR,
+  NO_OWNER,
+  type ArenaDef,
+  type EnemyState,
+  type GameState,
+  type PlacedEnemy,
+} from '../../src/sim/types';
 import {
   BOMB,
   arena,
   openArena,
   dropPickup,
+  setCell,
   setCrate,
   eventsOf,
   go,
@@ -46,6 +55,7 @@ const slime = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'slime' 
 const SLIME_STEP = ENEMY.slime.speed / TICK_RATE;
 const mummy = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'mummy' });
 const alien = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'alien' });
+const robot = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'robot' });
 
 function enemy(state: GameState, index = 0): EnemyState {
   const e = state.enemies[index];
@@ -825,6 +835,109 @@ describe('enemies · alien', () => {
   });
 });
 
+describe('enemies · robot', () => {
+  /** The hall with the players out of the way, in the corners. */
+  function hall(enemies: PlacedEnemy[]): GameState {
+    const s = newGame(withEnemies(HALL, enemies), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 11, 7);
+    return s;
+  }
+  const MISSILE_STEP = ENEMY.robot.missileSpeed / TICK_RATE;
+
+  it('fires a missile at a player it sees, then heads the other way; the blast is nobody s kill', () => {
+    const s = hall([robot(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    teleport(s, 0, 4, 4);
+    let log = step(s);
+    expect(theEvent(log, 'missileFired')).toMatchObject({ dir: DIR.Left, cx: 9, cy: 4 });
+    expect(enemy(s)).toMatchObject({ x: 9, dir: DIR.Right, reloadTicks: ENEMY.robot.reloadTicks - 1 });
+    // It already flew on that tick.
+    expect(s.missiles).toHaveLength(1);
+    expect(s.missiles[0]!.x).toBeCloseTo(9 - MISSILE_STEP, 9);
+    log = run(s, 60);
+    const blast = theEvent(log, 'explosion');
+    expect(blast).toMatchObject({ owner: NO_OWNER, range: ENEMY.robot.missileRange, pierce: false });
+    // It goes off as it touches the player, not later.
+    const flight = (9 - 4 - ENEMY.reach) / MISSILE_STEP;
+    expect(blast.tick).toBeGreaterThanOrEqual(Math.floor(flight));
+    expect(blast.tick).toBeLessThanOrEqual(Math.floor(flight) + 2);
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 0, cause: 'blast', killedBy: null });
+    expect(s.missiles).toEqual([]);
+    // Walking away, it is out of reach of its own missile.
+    expect(s.enemies).toHaveLength(1);
+  });
+
+  it('holds its fire at a player too close, and while it reloads', () => {
+    const s = hall([robot(9, 4)]);
+    const r = enemy(s);
+    r.dir = DIR.Left;
+    teleport(s, 0, 9 - ENEMY.robot.minRange + 1, 4).invulnTicks = 600;
+    expect(eventsOf(step(s), 'missileFired')).toEqual([]);
+    teleport(s, 0, 4, 4);
+    Object.assign(r, { x: 9, dir: DIR.Left, reloadTicks: 1 });
+    expect(eventsOf(step(s), 'missileFired')).toEqual([]);
+    Object.assign(r, { x: 9, dir: DIR.Left });
+    expect(eventsOf(step(s), 'missileFired')).toHaveLength(1);
+  });
+
+  it('a missile flies over pits and through enemies, goes off against a crate, and its blast takes enemies out', () => {
+    const s = hall([zombie(7, 4)]);
+    enemy(s).dir = DIR.Left;
+    setCrate(s, 4, 4);
+    setCell(s, 9, 4, CELL.Pit);
+    s.missiles.push({ id: s.nextId++, x: 10, y: 4, dir: DIR.Left });
+    const log = run(s, 60);
+    expect(theEvent(log, 'explosion')).toMatchObject({ cx: 5, cy: 4, owner: NO_OWNER });
+    expect(theEvent(log, 'crateIgnited')).toMatchObject({ cx: 4, cy: 4 });
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'zombie', killedBy: null });
+  });
+
+  it('kicks away a charge next to it, then heads the other way', () => {
+    const s = hall([robot(6, 4)]);
+    enemy(s).dir = DIR.Left;
+    const charge = stageCharge(s, 0, 7, 4, { timer: 100 });
+    const log = step(s);
+    expect(theEvent(log, 'robotKicked')).toMatchObject({ bombId: charge.id, dir: DIR.Right, cx: 7, cy: 4 });
+    expect(enemy(s)).toMatchObject({ x: 6, dir: DIR.Left });
+    run(s, 40);
+    expect(charge).toMatchObject({ x: 11, y: 4, slideDir: null });
+  });
+
+  it('dies in a blast and leaves a charge of the longest reach, which anyone may kick and only a newer flame sets off', () => {
+    const s = hall([robot(6, 4)]);
+    stageFlame(s, 6, 4, 1, 20);
+    let log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'robot', killedBy: 1, puddle: 'charge' });
+    const wreck = s.bombs[0]!;
+    expect(wreck).toMatchObject({
+      owner: NO_OWNER,
+      x: 6,
+      y: 4,
+      range: ENEMY.robot.wreckRange,
+      timer: SIM.bombFuseTicks,
+      slideDir: null,
+    });
+    // The flames of the blast that left it do not set it off.
+    run(s, 25);
+    expect(wreck.timer).toBe(SIM.bombFuseTicks - 25);
+    // Player 0 has no kick, and kicks it all the same.
+    expect(player(s, 0).kick).toBe(false);
+    teleport(s, 0, 7, 4);
+    log = run(s, 3, only(0, go(DIR.Left)));
+    expect(theEvent(log, 'bombKicked')).toMatchObject({ by: 0, dir: DIR.Left });
+    teleport(s, 0, 11, 1);
+    run(s, 45);
+    expect(wreck).toMatchObject({ x: 1, y: 4, slideDir: null });
+    // A newer blast reaching it does.
+    stageCharge(s, 1, 3, 4, { timer: 1, range: 2 });
+    log = run(s, SIM.chainTicks + 2);
+    const blasts = eventsOf(log, 'explosion');
+    expect(blasts).toHaveLength(2);
+    expect(blasts[1]).toMatchObject({ bombId: wreck.id, owner: NO_OWNER, range: ENEMY.robot.wreckRange });
+  });
+});
+
 describe('zombie players', () => {
   /** Player 0 turned zombie by a puddle at (cx, cy); returns the tick it happened. */
   function zombify(s: GameState, cx: number, cy: number): number {
@@ -1017,6 +1130,7 @@ describe('enemies · rounds', () => {
       slime(2, 4),
       mummy(6, 1),
       alien(6, 7),
+      robot(5, 7),
     ]);
     const a = newGame(def, { seed: 9 });
     const b = jsonRoundTrip(newGame(def, { seed: 9 }));

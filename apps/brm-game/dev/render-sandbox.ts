@@ -99,6 +99,10 @@ interface StageTools {
   alien(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A portal on (cx, cy). */
   portal(cx: number, cy: number): void;
+  /** Puts a robot on (cx, cy); `patch` sets its heading, reload and so on. */
+  robot(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** A robot's missile at (x, y) flying along `dir`. */
+  missile(x: number, y: number, dir: Dir): void;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
 }
@@ -479,6 +483,7 @@ function boot(): void {
       target.goo = target.goo.filter((g) => !inside(g.cx, g.cy));
       target.spikes = target.spikes.filter((g) => !inside(g.cx, g.cy));
       target.portals = target.portals.filter((g) => !inside(g.cx, g.cy));
+      target.missiles = target.missiles.filter((m) => !inside(Math.round(m.x), Math.round(m.y)));
     },
     cell(cx, cy, value) {
       target.grid[cy * target.cols + cx] = value;
@@ -554,6 +559,12 @@ function boot(): void {
     },
     portal(cx, cy) {
       target.portals.push({ cx, cy });
+    },
+    robot(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'robot', ...patch });
+    },
+    missile(x, y, dir) {
+      target.missiles.push({ id: target.nextId++, x, y, dir });
     },
   });
 

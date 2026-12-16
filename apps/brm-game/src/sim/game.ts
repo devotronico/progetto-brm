@@ -13,6 +13,7 @@ import {
   DIR_DX,
   DIR_DY,
   NO_INPUT,
+  NO_OWNER,
   oppositeDir,
   type AcidState,
   type BlastPreview,
@@ -25,6 +26,8 @@ import {
   type FlameState,
   type GameConfig,
   type GooState,
+  type Leftover,
+  type MissileState,
   type GameEvent,
   type GameState,
   type PickupState,
@@ -32,7 +35,6 @@ import {
   type SpikesState,
   type PlayerInput,
   type PlayerState,
-  type PuddleKind,
 } from './types';
 
 const EPS = 1e-9;
@@ -182,6 +184,7 @@ export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean
 export function enemySpeed(e: EnemyState): number {
   if (e.kind === 'slime') return ENEMY.slime.speed;
   if (e.kind === 'alien') return ENEMY.alien.speed;
+  if (e.kind === 'robot') return ENEMY.robot.speed;
   if (e.kind === 'mummy') return e.chasing ? ENEMY.mummy.chaseSpeed : ENEMY.mummy.speed;
   return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
 }
@@ -438,6 +441,7 @@ export function createGame(config: GameConfig): GameState {
     goo: [],
     spikes: [],
     portals: [],
+    missiles: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
@@ -472,9 +476,10 @@ function pickLane(v: number, open: (lane: number) => boolean): number | null {
 }
 
 function tryKick(state: GameState, p: PlayerState, cx: number, cy: number, dir: Dir, events: GameEvent[]): boolean {
-  if (!p.kick) return false;
   const bomb = bombAtCell(state, cx, cy);
-  if (!bomb || bomb.slideDir !== null || bomb.passThrough.includes(p.index)) return false;
+  // A robot's wreck can be kicked by anybody.
+  if (!bomb || (!p.kick && bomb.owner !== NO_OWNER)) return false;
+  if (bomb.slideDir !== null || bomb.passThrough.includes(p.index)) return false;
   if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) return false;
   bomb.slideDir = dir;
   events.push({ type: 'bombKicked', bombId: bomb.id, by: p.index, dir, cx, cy });
@@ -621,7 +626,14 @@ interface Sighting {
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
   let best: Sighting | null = null;
   // Ahead, then to the right, then to the left: never behind.
-  const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' ? ENEMY.alien.sight : ENEMY.zombie.sight;
+  const sight =
+    e.kind === 'mummy'
+      ? ENEMY.mummy.sight
+      : e.kind === 'alien'
+        ? ENEMY.alien.sight
+        : e.kind === 'robot'
+          ? ENEMY.robot.sight
+          : ENEMY.zombie.sight;
   const blind = e.kind === 'zombie';
   for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
     let cx = e.x;
@@ -657,7 +669,8 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
       return null;
     }
   }
-  const seen = e.kind === 'slime' || e.kind === 'alien' ? null : lookAround(state, e);
+  if (e.kind === 'robot' && robotActs(state, e, events)) return null;
+  const seen = e.kind === 'slime' || e.kind === 'alien' || e.kind === 'robot' ? null : lookAround(state, e);
   if (seen !== null) {
     if (!e.chasing) {
       events.push({ type: 'enemySpotted', enemyId: e.id, kind: e.kind, player: seen.player.index, x: e.x, y: e.y });
@@ -677,6 +690,70 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
   const turns = ALL_DIRS.filter((dir) => dir !== e.dir && dir !== back && open(dir));
   if (turns.length > 0) return turns[randomInt(state, turns.length)]!;
   return open(back) ? back : null;
+}
+
+/**
+ * A robot on a cell centre (see Robot in types.ts): kicks away a charge next to
+ * it, or fires a missile at a player it sees far enough; then heads the other
+ * way. Returns true when it did either (it stays put on that tick).
+ */
+function robotActs(state: GameState, e: EnemyState, events: GameEvent[]): boolean {
+  for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir, oppositeDir(e.dir)]) {
+    const cx = e.x + DIR_DX[dir]!;
+    const cy = e.y + DIR_DY[dir]!;
+    const bomb = bombAtCell(state, cx, cy);
+    if (!bomb || bomb.slideDir !== null || bomb.x !== cx || bomb.y !== cy) continue;
+    if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) continue;
+    bomb.slideDir = dir;
+    events.push({ type: 'robotKicked', enemyId: e.id, bombId: bomb.id, dir, cx, cy });
+    e.dir = oppositeDir(dir);
+    return true;
+  }
+  if (e.reloadTicks > 0) return false;
+  const target = lookAround(state, e);
+  if (target === null || target.distance < ENEMY.robot.minRange) return false;
+  const missile: MissileState = { id: state.nextId++, x: e.x, y: e.y, dir: target.dir };
+  state.missiles.push(missile);
+  e.reloadTicks = ENEMY.robot.reloadTicks;
+  events.push({ type: 'missileFired', enemyId: e.id, missileId: missile.id, dir: target.dir, cx: e.x, cy: e.y });
+  e.dir = oppositeDir(target.dir);
+  return true;
+}
+
+/** May a missile fly towards the centre of cell (cx, cy)? Floor or pit, with no charge and no pyramid. */
+function missileCanEnter(state: GameState, cx: number, cy: number): boolean {
+  if (!inBounds(state, cx, cy)) return false;
+  const cell = state.grid[cy * state.cols + cx];
+  if (cell !== CELL.Empty && cell !== CELL.Pit) return false;
+  return bombAtCell(state, cx, cy) === null && pyramidAtCell(state, cx, cy) === null;
+}
+
+function missileTouches(state: GameState, m: MissileState): boolean {
+  return state.players.some((p) => p.alive && Math.abs(p.x - m.x) < ENEMY.reach && Math.abs(p.y - m.y) < ENEMY.reach);
+}
+
+/** One tick of a missile's flight; returns true when it exploded. */
+function flyMissile(state: GameState, m: MissileState, events: GameEvent[]): boolean {
+  const burst = (): true => {
+    blastAt(state, m.id, NO_OWNER, Math.round(m.x), Math.round(m.y), ENEMY.robot.missileRange, false, events);
+    return true;
+  };
+  if (missileTouches(state, m)) return burst();
+  const horizontal = DIR_DX[m.dir] !== 0;
+  const sign = horizontal ? DIR_DX[m.dir]! : DIR_DY[m.dir]!;
+  let budget = ENEMY.robot.missileSpeed / TICK_RATE;
+  while (budget > EPS) {
+    const pos = horizontal ? m.x : m.y;
+    const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
+    if (!missileCanEnter(state, horizontal ? next : m.x, horizontal ? m.y : next)) return burst();
+    const step = Math.min(budget, Math.abs(next - pos));
+    const moved = snap(pos + sign * step);
+    if (horizontal) m.x = moved;
+    else m.y = moved;
+    budget -= step;
+    if (missileTouches(state, m)) return burst();
+  }
+  return false;
 }
 
 /** Moves an enemy for one tick: from centre to centre, deciding where to go on every centre. */
@@ -862,8 +939,28 @@ function portalLanding(state: GameState): number | null {
   return free.length > 0 ? free[randomInt(state, free.length)]! : null;
 }
 
-/** What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes, an alien a portal. */
-function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): PuddleKind {
+/**
+ * What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes,
+ * an alien a portal, a robot a charge (none when its cell already holds one).
+ */
+function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): Leftover | null {
+  if (kind === 'robot') {
+    if (bombAtCell(state, cx, cy)) return null;
+    state.bombs.push({
+      id: state.nextId++,
+      owner: NO_OWNER,
+      x: cx,
+      y: cy,
+      slideDir: null,
+      timer: SIM.bombFuseTicks,
+      fuseTicks: SIM.bombFuseTicks,
+      placedTick: state.tick,
+      range: ENEMY.robot.wreckRange,
+      pierce: false,
+      passThrough: state.players.filter((p) => p.alive && overlapsCell(p.x, p.y, cx, cy)).map((p) => p.index),
+    });
+    return 'charge';
+  }
   if (kind === 'slime') {
     if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
     return 'goo';
@@ -913,7 +1010,7 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
       enemyId: e.id,
       kind: e.kind,
       cause: 'blast',
-      killedBy: flame.owner,
+      killedBy: flame.owner === NO_OWNER ? null : flame.owner,
       x: e.x,
       y: e.y,
       puddle,
@@ -940,19 +1037,30 @@ function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
   state.bombs.splice(at, 1);
   const owner = state.players[bomb.owner];
   if (owner && owner.activeBombs > 0) owner.activeBombs -= 1;
+  blastAt(state, bomb.id, bomb.owner, Math.round(bomb.x), Math.round(bomb.y), bomb.range, bomb.pierce, events);
+}
 
-  const cx = Math.round(bomb.x);
-  const cy = Math.round(bomb.y);
-  const blast = computeBlast(state, cx, cy, bomb.range, bomb.pierce, bomb.id);
+/** An explosion on (cx, cy): a charge's, or a robot's missile's (`id` is the one that went off). */
+function blastAt(
+  state: GameState,
+  id: number,
+  owner: number,
+  cx: number,
+  cy: number,
+  range: number,
+  pierce: boolean,
+  events: GameEvent[],
+): void {
+  const blast = computeBlast(state, cx, cy, range, pierce, id);
 
   events.push({
     type: 'explosion',
-    bombId: bomb.id,
-    owner: bomb.owner,
+    bombId: id,
+    owner,
     cx,
     cy,
-    range: bomb.range,
-    pierce: bomb.pierce,
+    range,
+    pierce,
     reach: blast.reach,
     cells: blast.cells,
   });
@@ -965,9 +1073,9 @@ function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
     const existing = flameAtCell(state, c.cx, c.cy);
     if (existing) {
       existing.timer = SIM.flameTicks;
-      existing.owner = bomb.owner;
+      existing.owner = owner;
     } else {
-      state.flames.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks, owner: bomb.owner });
+      state.flames.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks, owner });
     }
     removePickupAt(state, c.cx, c.cy, events);
     clearPuddlesAt(state, c.cx, c.cy, events);
@@ -1234,13 +1342,24 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   if (state.bombs.length > 0) {
     const exploding: BombState[] = [];
     for (const b of state.bombs) {
-      if (b.timer > SIM.chainTicks && flameAtCell(state, Math.round(b.x), Math.round(b.y))) {
-        b.timer = SIM.chainTicks;
+      if (b.timer > SIM.chainTicks) {
+        const flame = flameAtCell(state, Math.round(b.x), Math.round(b.y));
+        // A robot's wreck is set off only by a flame lit (or relit) after it was left.
+        const lit = flame ? state.tick - (SIM.flameTicks - flame.timer) : 0;
+        if (flame && (b.owner !== NO_OWNER || lit > b.placedTick)) b.timer = SIM.chainTicks;
       }
       if (b.placedTick !== state.tick) b.timer -= 1;
       if (b.timer <= 0) exploding.push(b);
     }
     for (const b of exploding) explode(state, b, events);
+  }
+  // 6b. missiles
+  if (state.missiles.length > 0) {
+    const flying = state.missiles;
+    state.missiles = [];
+    for (const m of flying) {
+      if (!flyMissile(state, m, events)) state.missiles.push(m);
+    }
   }
 
   // 7. blast damage, then acid, then zombie bites, then spikes, then portals, then goo
@@ -1248,7 +1367,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
       const flame = flameAtCell(state, Math.round(p.x), Math.round(p.y));
-      if (flame) hurtPlayer(state, p, 'blast', flame.owner, events);
+      if (flame) hurtPlayer(state, p, 'blast', flame.owner === NO_OWNER ? null : flame.owner, events);
     }
     if (state.enemies.length > 0) hitEnemies(state, events);
   }

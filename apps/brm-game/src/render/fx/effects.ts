@@ -139,6 +139,10 @@ const WARP_PINK = new Color(1, 0.36, 0.7);
 const ALIEN_SKIN = new Color(0.5, 0.88, 0.84);
 const SUIT = new Color(0.72, 0.76, 0.84);
 const LASER = new Color(1, 0.3, 0.64);
+const ROBOT_STEEL = new Color(0.6, 0.64, 0.7);
+const ROBOT_PAINT = new Color(1, 0.6, 0.24);
+const ROBOT_DARK = new Color(0.29, 0.32, 0.36);
+const THRUST = new Color(1, 0.62, 0.2);
 const SLIME = new Color(0.95, 0.37, 0.82);
 const SLIME_DARK = new Color(0.62, 0.17, 0.55);
 const SLIME_GLOW = new Color(1, 0.55, 0.9);
@@ -809,6 +813,105 @@ export class Effects {
       );
     }
     this.lights.flash(x, 0.5, z, WARP, 4 * this.flashScale, 0.2);
+  }
+
+  /** A robot firing: a puff of smoke and a burst of sparks from the launcher. */
+  missileLaunch(x: number, y: number, z: number, dx: number, dz: number): void {
+    const r = this.rng;
+    for (let i = this.n(5); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x - dx * 0.1 + r.signed() * 0.1,
+        y + r.signed() * 0.08,
+        z - dz * 0.1 + r.signed() * 0.1,
+        -dx * (0.6 + r.next()) + r.signed() * 0.4,
+        0.3 + r.next() * 0.5,
+        -dz * (0.6 + r.next()) + r.signed() * 0.4,
+        PUFF_WHITE,
+      );
+    }
+    for (let i = this.n(8); i > 0; i--) {
+      this.sparks.emit(
+        GLINT,
+        x,
+        y,
+        z,
+        dx * (1 + r.next() * 2.5) + r.signed() * 0.9,
+        0.3 + r.next() * 1.4,
+        dz * (1 + r.next() * 2.5) + r.signed() * 0.9,
+        THRUST,
+        0.7,
+      );
+    }
+    this.lights.flash(x, y + 0.2, z, THRUST, 4 * this.flashScale, 0.16);
+  }
+
+  /** The exhaust of a missile in flight, at its tail: a spark of thrust and now and then a puff of smoke. */
+  missileTrail(x: number, y: number, z: number, dx: number, dz: number, puff: boolean): void {
+    const r = this.rng;
+    this.sparks.emit(
+      EMBER,
+      x,
+      y,
+      z,
+      -dx * 1.4 + r.signed() * 0.3,
+      r.signed() * 0.3,
+      -dz * 1.4 + r.signed() * 0.3,
+      THRUST,
+      0.8,
+    );
+    if (puff) {
+      this.smoke.emit(SMOKE, x, y, z, r.signed() * 0.2, 0.2 + r.next() * 0.3, r.signed() * 0.2, SMOKE_GREY);
+    }
+  }
+
+  /** A robot's boot meeting a charge: a clank of sparks at the foot. */
+  robotKick(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(7); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(GLINT, x, 0.2, z, Math.cos(a) * 1.8, 0.8 + r.next() * 1.6, Math.sin(a) * 1.8, HOT, 0.6);
+    }
+  }
+
+  /** A robot taken out by a blast: bolts and plates of steel and orange paint, sparks and black smoke. */
+  robotBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 14; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.4 + r.next() * 3.2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        0.3 + r.next() * 0.5,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        3 + r.next() * 3.6,
+        Math.sin(a) * speed,
+        i % 3 === 0 ? ROBOT_PAINT : i % 3 === 1 ? ROBOT_STEEL : ROBOT_DARK,
+        0.9 + r.next() * 0.7,
+        1.2 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(16); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 3;
+      this.sparks.emit(STREAK, x, 0.45, z, Math.cos(a) * speed, 1.5 + r.next() * 3, Math.sin(a) * speed, HOT, 0.9);
+    }
+    for (let i = this.n(6); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.2,
+        0.4 + r.next() * 0.3,
+        z + r.signed() * 0.2,
+        r.signed() * 0.4,
+        0.6 + r.next() * 0.6,
+        r.signed() * 0.4,
+        ASH,
+      );
+    }
+    this.lights.flash(x, 1, z, ORANGE, 8 * this.flashScale, 0.3);
+    this.shake(0.18);
   }
 
   /** A player squelching into a slime puddle. */

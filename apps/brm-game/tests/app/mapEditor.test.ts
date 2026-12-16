@@ -180,12 +180,14 @@ describe('zombies', () => {
     expect(smaller.enemies).toEqual([]);
   });
 
-  it('slimes, mummies and aliens go the same way, one enemy per cell, and count towards the same limit', () => {
+  it('slimes, mummies, aliens and robots go the same way, one enemy per cell, and count towards the same limit', () => {
     expect(toolEnabled(base, 'slime')).toBe(true);
     expect(toolEnabled(base, 'mummy')).toBe(true);
     expect(toolEnabled(base, 'alien')).toBe(true);
+    expect(toolEnabled(base, 'robot')).toBe(true);
     expect(paintCell(base, 5, 5, 'mummy').enemies).toEqual([{ cx: 5, cy: 5, kind: 'mummy' }]);
     expect(paintCell(base, 5, 5, 'alien').enemies).toEqual([{ cx: 5, cy: 5, kind: 'alien' }]);
+    expect(paintCell(base, 5, 5, 'robot').enemies).toEqual([{ cx: 5, cy: 5, kind: 'robot' }]);
     const both = paintCell(paintCell(base, 7, 5, 'zombie'), 9, 5, 'slime');
     expect(both.enemies).toEqual([
       { cx: 7, cy: 5, kind: 'zombie' },
@@ -198,7 +200,7 @@ describe('zombies', () => {
     let full = base;
     for (let cy = 3; cy <= 9; cy += 2) {
       for (let cx = 3; cx <= 11; cx++)
-        full = paintCell(full, cx, cy, (['zombie', 'slime', 'mummy', 'alien'] as const)[cx % 4]!);
+        full = paintCell(full, cx, cy, (['zombie', 'slime', 'mummy', 'alien', 'robot'] as const)[cx % 5]!);
     }
     expect(full.enemies).toHaveLength(MAP_LIMITS.maxEnemies);
   });

@@ -57,7 +57,7 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'slime', 'mummy', 'alien'] as const;
+export const ENEMY_KINDS = ['zombie', 'slime', 'mummy', 'alien', 'robot'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
@@ -95,6 +95,22 @@ export const ENEMY = {
     dodgeLeadTicks: 60,
     /** Ticks before it can teleport again, counted from the jump (15 s). */
     powerTicks: 900,
+  },
+  robot: {
+    /** Tiles per second: it wanders and never chases, it shoots. */
+    speed: 1.5,
+    /** How many cells far it sees, ahead and to its sides. */
+    sight: 6,
+    /** It shoots only at an automaton at least this many cells away: closer, its own missile would get it. */
+    minRange: 3,
+    /** Ticks between two missiles (3 s). */
+    reloadTicks: 180,
+    /** Tiles per second of its missiles: faster than any automaton. */
+    missileSpeed: 6,
+    /** Reach of a missile's blast: a charge as laid at the start of the round. */
+    missileRange: SIM.startRange,
+    /** Reach of the charge it leaves when it dies: as far as gunpowder gets. */
+    wreckRange: SIM.maxRange,
   },
   slime: {
     /** Tiles per second, whole or split: it never hurries. */

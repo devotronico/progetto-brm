@@ -236,7 +236,9 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
             ? '#e6c98a'
             : enemy.kind === 'alien'
               ? '#5fe3f0'
-              : '#86d94a';
+              : enemy.kind === 'robot'
+                ? '#ff9a3c'
+                : '#86d94a';
       ctx.lineWidth = Math.max(2, cell * 0.09);
       ctx.beginPath();
       ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);
@@ -253,7 +255,8 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       const x = px(bomb.x) + cell / 2;
       const y = py(bomb.y) + cell / 2;
       const pulse = 0.3 + 0.05 * Math.sin((bomb.fuseTicks - bomb.timer) * 0.35);
-      ctx.fillStyle = '#c92a2a';
+      // A robot's charge is machine orange.
+      ctx.fillStyle = bomb.owner < 0 ? '#ff8a2a' : '#c92a2a';
       ctx.beginPath();
       ctx.arc(x, y, cell * pulse, 0, Math.PI * 2);
       ctx.fill();
@@ -262,6 +265,17 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.beginPath();
       ctx.arc(x, y, cell * 0.4, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * bomb.timer) / bomb.fuseTicks);
       ctx.stroke();
+    }
+
+    for (const missile of current.missiles) {
+      const horizontal = missile.dir === 1 || missile.dir === 3;
+      ctx.fillStyle = '#ff9a3c';
+      ctx.fillRect(
+        px(missile.x) + cell * (horizontal ? 0.25 : 0.42),
+        py(missile.y) + cell * (horizontal ? 0.42 : 0.25),
+        cell * (horizontal ? 0.5 : 0.16),
+        cell * (horizontal ? 0.16 : 0.5),
+      );
     }
 
     current.players.forEach((player, index) => {

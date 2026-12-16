@@ -23,7 +23,7 @@ import { SIM, TICK_RATE } from '../../config';
 import { DIR_DX, DIR_DY, type GameEvent, type GameState } from '../../sim/types';
 import { clamp01, damp, lerp, TAU, type Rng } from '../core/math';
 import { cyl, drumProfile, lathe, mergeParts, part, torus, xf } from '../core/model';
-import type { SeatColors } from '../core/seats';
+import { MACHINE_SEAT, type SeatColors } from '../core/seats';
 import type { Effects } from '../fx/effects';
 import type { ArenaView } from '../world/arena';
 
@@ -232,7 +232,7 @@ export class ChargesView {
     for (const bomb of state.bombs) {
       let view = this.live.get(bomb.id);
       if (!view) {
-        view = this.acquire(seats[bomb.owner]!);
+        view = this.acquire(seats[bomb.owner] ?? MACHINE_SEAT);
         view.id = bomb.id;
         view.prevX = bomb.x;
         view.prevY = bomb.y;

@@ -11,7 +11,16 @@
  */
 import { ENEMY, SIM, TICK_RATE } from '../config';
 import { bombAtCell, overlapsCell, playerSpeed, ringOf } from './game';
-import { CELL, DIR_DX, DIR_DY, type BombState, type Dir, type EnemyState, type GameState } from './types';
+import {
+  CELL,
+  DIR_DX,
+  DIR_DY,
+  type BombState,
+  type Dir,
+  type EnemyState,
+  type GameState,
+  type MissileState,
+} from './types';
 
 /** Lethal spans kept per cell; any further one is merged into its neighbour (the cautious way round). */
 export const MAX_SPANS = 3;
@@ -322,14 +331,19 @@ export class BlastForecast {
             ? ENEMY.mummy.chaseSpeed
             : e.kind === 'alien'
               ? ENEMY.alien.speed
-              : ENEMY.zombie.chaseSpeed;
-      // How far down the lane ahead it may run after somebody: an alien never does.
-      const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' ? 0 : ENEMY.zombie.sight;
+              : e.kind === 'robot'
+                ? ENEMY.robot.speed
+                : ENEMY.zombie.chaseSpeed;
+      // How far down the lane ahead it may run after somebody: an alien or a robot never does.
+      const sight =
+        e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' || e.kind === 'robot' ? 0 : ENEMY.zombie.sight;
       if (e.kind === 'alien') this.addLaser(state, e);
+      if (e.kind === 'robot') this.addLaunches(state, e);
       // A pyramid is solid for as long as the bot can tell.
       if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
       this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, e.kind === 'zombie' ? spared : 0, NEVER);
     }
+    for (const m of state.missiles) this.addMissile(state, m);
     for (const p of state.players) {
       if (!p.alive || p.index === viewer || p.zombieTicks === 0) continue;
       this.addHunter(state, p.x, p.y, p.facing, TICK_RATE / playerSpeed(p), 0, spared, p.zombieTicks);
@@ -354,6 +368,51 @@ export class BlastForecast {
     }
     const from = e.reloadTicks + ENEMY.alien.aimTicks;
     for (const dir of [e.dir, (e.dir + 1) % 4, (e.dir + 3) % 4]) sweep(dir, from, from + ENEMY.alien.aimTicks * 2);
+  }
+
+  /**
+   * The lanes a robot may fire down once reloaded: ahead and to its sides, from
+   * ENEMY.robot.minRange cells on, each cell from when a missile could get there.
+   */
+  private addLaunches(state: GameState, e: EnemyState): void {
+    const { cols, grid } = state;
+    const here = Math.round(e.y) * cols + Math.round(e.x);
+    const perCell = TICK_RATE / ENEMY.robot.missileSpeed;
+    for (const dir of [e.dir, (e.dir + 1) % 4, (e.dir + 3) % 4]) {
+      const stride = DIR_DX[dir]! + DIR_DY[dir]! * cols;
+      let cell = here + stride;
+      for (let k = 1; k <= ENEMY.robot.sight && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+        const at = e.reloadTicks + Math.floor(k * perCell);
+        if (k >= ENEMY.robot.minRange - 1) this.addSpan(cell, at, at + SIM.flameTicks);
+        cell += stride;
+      }
+    }
+  }
+
+  /** A missile in flight: its lane while it passes, then the blast where the lane ends. */
+  private addMissile(state: GameState, m: MissileState): void {
+    const { cols, grid } = state;
+    const stride = DIR_DX[m.dir]! + DIR_DY[m.dir]! * cols;
+    const perCell = TICK_RATE / ENEMY.robot.missileSpeed;
+    let cell = Math.round(m.y) * cols + Math.round(m.x);
+    let at = 0;
+    for (;;) {
+      this.addSpan(cell, Math.max(0, at - perCell), at + SIM.flameTicks);
+      const g = grid[cell + stride];
+      if ((g !== CELL.Empty && g !== CELL.Pit) || this.chargeAt[cell + stride] >= 0) break;
+      cell += stride;
+      at += perCell;
+    }
+    const end = Math.ceil(at);
+    for (let d = 0; d < 4; d++) {
+      const side = DIR_DX[d]! + DIR_DY[d]! * cols;
+      let c = cell;
+      for (let i = 0; i < ENEMY.robot.missileRange; i++) {
+        c += side;
+        if (grid[c] !== CELL.Empty && grid[c] !== CELL.Pit) break;
+        this.addSpan(c, end, end + SIM.flameTicks);
+      }
+    }
   }
 
   /** Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative ticks `floor` and `until`. */

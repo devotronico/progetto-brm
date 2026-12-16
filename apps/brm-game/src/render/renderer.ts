@@ -12,12 +12,13 @@ import type {
   RoundRenderInfo,
   ViewInsets,
 } from '../contracts';
-import type { GameEvent, GameState, ThemeId } from '../sim/types';
+import { NO_OWNER, type GameEvent, type GameState, type ThemeId } from '../sim/types';
 import { ChargesView } from './actors/charges';
 import { AcidPuddles, EnemiesView } from './actors/enemies';
 import { GooPuddles, SlimesView } from './actors/slimes';
 import { MummiesView, SpikeFloors } from './actors/mummies';
 import { AliensView, PortalFloors } from './actors/aliens';
+import { MissilesView, RobotsView } from './actors/robots';
 import { FlameField } from './actors/flames';
 import { PickupsView } from './actors/pickups';
 import { PlayersView } from './actors/players';
@@ -28,7 +29,7 @@ import { clamp01, Rng } from './core/math';
 import { GlowPipeline } from './core/post';
 import { QUALITY_PROFILES, type QualityProfile } from './core/quality';
 import { ResourceBag } from './core/resources';
-import { seatColors, type SeatColors } from './core/seats';
+import { MACHINE_SEAT, seatColors, type SeatColors } from './core/seats';
 import { Effects } from './fx/effects';
 import { ArenaView } from './world/arena';
 import { Festival } from './world/festival';
@@ -115,6 +116,8 @@ export interface StageProbe {
   spikes: ReturnType<SpikeFloors['probe']>;
   aliens: ReturnType<AliensView['probe']>;
   portals: ReturnType<PortalFloors['probe']>;
+  robots: ReturnType<RobotsView['probe']>;
+  missiles: ReturnType<MissilesView['probe']>;
   frame: ReturnType<CameraRig['frameOf']>;
   /** Reduced motion in effect, and the current screen shake (trauma units). */
   motion: { calm: boolean; shake: number };
@@ -148,6 +151,8 @@ export class StageRenderer implements GameRenderer {
   private readonly spikes: SpikeFloors;
   private readonly aliens: AliensView;
   private readonly portals: PortalFloors;
+  private readonly robots: RobotsView;
+  private readonly missiles: MissilesView;
   private readonly flames: FlameField;
   private readonly tags: NameTags;
   private readonly rng = new Rng(1);
@@ -221,6 +226,8 @@ export class StageRenderer implements GameRenderer {
     this.spikes = new SpikeFloors(this.scene, this.effects);
     this.aliens = new AliensView(this.scene, this.effects, this.rng);
     this.portals = new PortalFloors(this.scene, this.effects);
+    this.robots = new RobotsView(this.scene, this.effects, this.rng);
+    this.missiles = new MissilesView(this.scene, this.effects);
     this.flames = new FlameField(this.scene, this.effects, this.rng);
     this.tags = new NameTags(this.scene);
 
@@ -289,6 +296,8 @@ export class StageRenderer implements GameRenderer {
     this.mummies.setShadows(profile.shadows);
     this.spikes.setShadows(profile.shadows);
     this.aliens.setShadows(profile.shadows);
+    this.robots.setShadows(profile.shadows);
+    this.missiles.setShadows(profile.shadows);
     const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
     if (wantGlow && !this.glow) {
       this.glow = new GlowPipeline(this.gl);
@@ -339,6 +348,8 @@ export class StageRenderer implements GameRenderer {
     this.slimes.startRound(state);
     this.mummies.startRound(state);
     this.aliens.startRound(state);
+    this.robots.startRound(state);
+    this.missiles.startRound(state);
     this.acid.sync(state);
     this.goo.sync(state, NO_EVENTS, null, true);
     this.spikes.sync(state, NO_EVENTS, null, true);
@@ -387,6 +398,8 @@ export class StageRenderer implements GameRenderer {
     this.slimes.sync(state, events, arena);
     this.mummies.sync(state, events, arena);
     this.aliens.sync(state, events, arena);
+    this.robots.sync(state, events, arena);
+    this.missiles.sync(state);
     this.acid.sync(state);
     this.goo.sync(state, events, arena);
     this.spikes.sync(state, events, arena);
@@ -449,6 +462,8 @@ export class StageRenderer implements GameRenderer {
       spikes: this.spikes.probe(),
       aliens: this.aliens.probe(),
       portals: this.portals.probe(),
+      robots: this.robots.probe(),
+      missiles: this.missiles.probe(),
       frame: this.rig.frameOf(),
       motion: { calm: this.calm, shake: this.rig.shakeLevel },
     };
@@ -476,7 +491,8 @@ export class StageRenderer implements GameRenderer {
     return kit;
   }
 
-  private readonly colorOf = (player: number): Color => (this.seats[player] ?? seatColors(0)).color;
+  private readonly colorOf = (player: number): Color =>
+    player === NO_OWNER ? MACHINE_SEAT.color : (this.seats[player] ?? seatColors(0)).color;
 
   private readonly liftOf = (cell: number): number => this.arena?.flameLift(cell) ?? 0;
 
@@ -534,6 +550,8 @@ export class StageRenderer implements GameRenderer {
       this.spikes.update(dt);
       this.aliens.update(alpha, dt, time, arena);
       this.portals.update(dt, time);
+      this.robots.update(alpha, dt, time, arena);
+      this.missiles.update(alpha, dt, time);
       this.flames.update(dt, this.colorOf);
       this.tags.update(alpha, dt, this.players);
       this.festival?.update(time);
@@ -624,6 +642,8 @@ export class StageRenderer implements GameRenderer {
     this.spikes.dispose();
     this.aliens.dispose();
     this.portals.dispose();
+    this.robots.dispose();
+    this.missiles.dispose();
     this.acid.dispose();
     this.charges.dispose();
     this.players.dispose();

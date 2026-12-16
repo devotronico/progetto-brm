@@ -42,6 +42,7 @@ export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   slime: '#f25fd0',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
+  robot: '#ff9a3c',
 };
 
 const ICONS: Readonly<Record<IconName, string>> = {
@@ -84,6 +85,17 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="8.6" cy="11.7" r=".7" fill="${CREAM}"/>
     <circle cx="15.4" cy="11.7" r=".7" fill="${CREAM}"/>
     <path d="M11 18.1h2" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round"/>`,
+
+  // A boxy steel head with a bolt antenna, a visor and one red eye.
+  robot: `
+    <path d="M12 5.2V2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="12" cy="2.2" r="1.5" fill="currentColor"/>
+    <rect x="4" y="5.4" width="16" height="14" rx="3" fill="currentColor"/>
+    <rect x="2" y="10" width="2.4" height="5" rx="1" fill="currentColor"/>
+    <rect x="19.6" y="10" width="2.4" height="5" rx="1" fill="currentColor"/>
+    <rect x="6.2" y="9" width="11.6" height="4.4" rx="2.2" fill="${INK}"/>
+    <circle cx="13.6" cy="11.2" r="1.5" fill="#ff4a3d"/>
+    <path d="M8 16.6h8" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="1.4 1.3"/>`,
 
   // A stubby firecracker with its fuse lit.
   bomb: `

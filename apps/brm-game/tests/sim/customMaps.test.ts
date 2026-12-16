@@ -271,6 +271,7 @@ describe('enemies placed by hand', () => {
       { cx: 5, cy: 5, kind: 'slime' as const },
       { cx: 7, cy: 5, kind: 'mummy' as const },
       { cx: 9, cy: 5, kind: 'alien' as const },
+      { cx: 3, cy: 5, kind: 'robot' as const },
     ];
     expect(readCustomMap(raw({ ...BASE, enemies: mixed }))?.enemies).toEqual(mixed);
     expect(readCustomMap(raw({ ...BASE, enemies: [] }))).not.toHaveProperty('enemies');

@@ -25,17 +25,20 @@
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
  *      under its pyramid or comes out of it, an alien teleports away; then each
  *      one, in id order, looks around and moves, or an aiming alien counts down
- *      and shoots (see ENEMIES); then every living enemy that touches a player bites it.
+ *      and shoots, or a robot kicks a charge or fires a missile (see ENEMIES);
+ *      then every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it).
  *   5. Flames, burning crates, acid puddles, the flame guard of split slimes,
- *      the power of mummies and aliens and the reload of the aliens:
+ *      the power of mummies and aliens and the reload of aliens and robots:
  *      timers tick down, expired ones are removed (a crate that finishes burning
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks; then every timer ticks down; charges at 0 explode in
  *      ascending id order; an explosion wipes the acid and goo on every cell it
- *      reaches (event puddleCleared): acid, goo and spikes. (Flames created now are processed from the next tick,
+ *      reaches (event puddleCleared): acid, goo, spikes and portals. Then the
+ *      missiles fly, in id order, and one that hits explodes (see Robot).
+ *      (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
  *      that reached it.)
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
@@ -155,6 +158,29 @@
  *    not Empty, holds a charge or a pyramid, and at the first living player whose
  *    cell it covers, who loses the shield or dies (cause 'laser', killedBy null;
  *    an invulnerable player stops the beam unharmed).
+ *  - Robot: wanders at ENEMY.robot.speed and never chases. On a cell centre:
+ *      · kick: a resting charge on a cell next to it (heading, right, left,
+ *        back) whose cell beyond is free for it gets kicked away, sliding as
+ *        from a player's kick (event robotKicked); the robot then heads the
+ *        other way and stays put on that tick;
+ *      · shot: with reloadTicks === 0 it looks around like a zombie
+ *        (ENEMY.robot.sight, zombie players included); a player seen at least
+ *        ENEMY.robot.minRange cells away gets a missile: it turns that way, a
+ *        missile starts from its cell centre heading there, reloadTicks =
+ *        ENEMY.robot.reloadTicks (event missileFired); then the robot heads the
+ *        other way and stays put on that tick.
+ *    A missile flies ENEMY.robot.missileSpeed tiles/s along its lane, over pits,
+ *    through enemies. It explodes on its rounded cell as soon as a living player
+ *    is closer than ENEMY.reach along both axes, or when, on a cell centre, the
+ *    next cell is not Empty or Pit, holds a charge or a pyramid. The explosion
+ *    is a charge's (event explosion with bombId = the missile's id): range
+ *    ENEMY.robot.missileRange, no pierce, owner NO_OWNER. Flames with owner
+ *    NO_OWNER credit nobody: whoever they kill has killedBy null.
+ *  - Robot's wreck: a robot that dies in a blast leaves a charge on its cell
+ *    (unless one is there): owner NO_OWNER, timer SIM.bombFuseTicks, range
+ *    ENEMY.robot.wreckRange, every player overlapping the cell in passThrough.
+ *    Any player may kick it, kick pickup or not. It chains like any charge, but
+ *    only from a flame newer than itself (not from the blast that left it).
  *  - Alien's teleport. With powerTicks === 0, an alien whose rounded cell is
  *    threatened (as for the pyramid, with ENEMY.alien.dodgeLeadTicks) jumps,
  *    before moving, to the free cell farthest from the automata: an Empty cell
@@ -392,6 +418,9 @@ export interface GameConfig {
   loot?: boolean;
 }
 
+/** The owner of charges and flames that belong to no player: a robot's missiles and wrecks. */
+export const NO_OWNER = -1;
+
 /** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser. */
 export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser';
 
@@ -430,7 +459,7 @@ export interface PlayerState {
 
 export interface BombState {
   id: number;
-  /** Index of the player who placed it. */
+  /** Index of the player who placed it; NO_OWNER for the charge a robot leaves. */
   owner: number;
   /** Position in tile units; integers while resting. */
   x: number;
@@ -454,7 +483,7 @@ export interface FlameState {
   cy: number;
   /** Ticks left. */
   timer: number;
-  /** Index of the player whose charge produced it. */
+  /** Index of the player whose charge produced it; NO_OWNER for a robot's missile or wreck. */
   owner: number;
 }
 
@@ -498,7 +527,7 @@ export interface EnemyState {
   powerTicks: number;
   /** Alien: ticks left aiming before the shot, standing still; 0 = not aiming. */
   aimTicks: number;
-  /** Alien: ticks before it may start aiming again. */
+  /** Alien: ticks before it may start aiming again; robot: before it may fire again. */
   reloadTicks: number;
 }
 
@@ -527,8 +556,19 @@ export interface PortalState {
   cy: number;
 }
 
-/** What a dead enemy leaves on its cell. */
+/** A robot's missile in flight. */
+export interface MissileState {
+  id: number;
+  /** Position in tile units, on a lane. */
+  x: number;
+  y: number;
+  dir: Dir;
+}
+
+/** What a dead enemy leaves on its cell and a blast can wipe. */
 export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal';
+/** What a dead enemy leaves on its cell: a puddle, or a robot's charge. */
+export type Leftover = PuddleKind | 'charge';
 
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
@@ -576,6 +616,8 @@ export interface GameState {
   goo: GooState[];
   spikes: SpikesState[];
   portals: PortalState[];
+  /** Robots' missiles in flight, ascending id. */
+  missiles: MissileState[];
   collapse: CollapseState;
   /** Next id for charges, pickups and enemies. */
   nextId: number;
@@ -598,7 +640,9 @@ export type GameEvent =
   | { type: 'bombStopped'; bombId: number; cx: number; cy: number }
   | {
       type: 'explosion';
+      /** The charge, or the robot's missile, that went off. */
       bombId: number;
+      /** NO_OWNER for a robot's missile or wreck. */
       owner: number;
       cx: number;
       cy: number;
@@ -624,6 +668,10 @@ export type GameEvent =
   | { type: 'laserFired'; enemyId: number; dir: Dir; cx: number; cy: number; length: number; player: number | null }
   /** An alien teleported away from (fromX, fromY) to the centre of (cx, cy). */
   | { type: 'alienTeleported'; enemyId: number; fromX: number; fromY: number; cx: number; cy: number }
+  /** A robot fired a missile from (cx, cy) along `dir`. */
+  | { type: 'missileFired'; enemyId: number; missileId: number; dir: Dir; cx: number; cy: number }
+  /** A robot kicked the charge on (cx, cy) away along `dir`. */
+  | { type: 'robotKicked'; enemyId: number; bombId: number; dir: Dir; cx: number; cy: number }
   /** A player stepped into a portal and came out at the centre of (cx, cy). */
   | { type: 'playerTeleported'; player: number; fromX: number; fromY: number; cx: number; cy: number }
   /** A player stepped into acid and became a zombie. */
@@ -649,7 +697,7 @@ export type GameEvent =
       x: number;
       y: number;
       /** What it left on the cell of its rounded position, if anything. */
-      puddle: PuddleKind | null;
+      puddle: Leftover | null;
     }
   | { type: 'playerDied'; player: number; cause: DeathCause; killedBy: number | null; x: number; y: number }
   | { type: 'suddenDeathStarted' }

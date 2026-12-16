@@ -333,6 +333,10 @@ export const T = {
       name: 'Alieno',
       effect: 'Spara laser, sparisce, lascia un portale.',
     },
+    robot: {
+      name: 'Robot',
+      effect: 'Spara missili, calcia, lascia un mortaretto.',
+    },
   } satisfies Record<EnemyKind, { name: string; effect: string }>,
 
   settings: {

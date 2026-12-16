@@ -197,7 +197,8 @@ void main() {
 }
 `;
 
-const NONE = -1;
+/** Not a player index, nor NO_OWNER (-1, a robot's flames). */
+const NONE = -128;
 
 export class FlameField {
   private readonly scene: Scene;
