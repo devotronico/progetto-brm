@@ -39,6 +39,7 @@ function withEnemies(def: ArenaDef, enemies: PlacedEnemy[]): ArenaDef {
 const zombie = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'zombie' });
 const slime = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'slime' });
 const SLIME_STEP = ENEMY.slime.speed / TICK_RATE;
+const mummy = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'mummy' });
 
 function enemy(state: GameState, index = 0): EnemyState {
   const e = state.enemies[index];
@@ -87,6 +88,8 @@ describe('enemies · creation', () => {
         targetY: 4,
         split: false,
         guardTicks: 0,
+        sheltered: false,
+        powerTicks: 0,
       },
       {
         id: 3,
@@ -100,9 +103,12 @@ describe('enemies · creation', () => {
         targetY: 4,
         split: false,
         guardTicks: 0,
+        sheltered: false,
+        powerTicks: 0,
       },
     ]);
     expect(s.acid).toEqual([]);
+    expect(s.spikes).toEqual([]);
     expect(s.nextId).toBe(4);
   });
 
@@ -491,6 +497,155 @@ describe('enemies · slime', () => {
   });
 });
 
+describe('enemies · mummy', () => {
+  /** A hall with the players out of the way, in the corners of rows 1 and 7. */
+  function hall(enemies: PlacedEnemy[], players = 2): GameState {
+    const s = newGame(withEnemies(HALL, enemies), { players });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 11, 7);
+    if (players > 2) teleport(s, 2, 1, 7);
+    return s;
+  }
+
+  it('wanders at its pace, then sees a player and chases it faster, like a zombie', () => {
+    const s = hall([mummy(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    run(s, 10);
+    expect(enemy(s).x).toBeCloseTo(9 - (10 * ENEMY.mummy.speed) / TICK_RATE, 9);
+    // Back on its cell centre, it looks around and sees player 0 six cells ahead.
+    const m = enemy(s);
+    m.x = 9;
+    teleport(s, 0, 3, 4);
+    const log = step(s);
+    expect(theEvent(log, 'enemySpotted')).toMatchObject({ kind: 'mummy', player: 0 });
+    expect(enemy(s).chasing).toBe(true);
+    const from = enemy(s).x;
+    run(s, 6);
+    expect(from - enemy(s).x).toBeCloseTo((6 * ENEMY.mummy.chaseSpeed) / TICK_RATE, 9);
+  });
+
+  it('sees and bites zombie players too', () => {
+    const s = hall([mummy(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    teleport(s, 0, 6, 4);
+    player(s, 0).zombieTicks = 300;
+    const log = run(s, 120);
+    expect(theEvent(log, 'enemySpotted')).toMatchObject({ kind: 'mummy', player: 0 });
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 0, cause: 'enemy', killedBy: null });
+  });
+
+  it('raises its pyramid when a blast is about to reach it, and comes out unhurt once the flames are out', () => {
+    const s = hall([mummy(8, 4)]);
+    enemy(s).dir = DIR.Right;
+    stageCharge(s, 0, 6, 4, { timer: ENEMY.mummy.shelterLeadTicks + 10, range: 3 });
+    // The fuse reaches the lead on the 11th tick (the timers tick after the enemies move).
+    let log = run(s, 10);
+    expect(eventsOf(log, 'mummySheltered')).toEqual([]);
+    expect(enemy(s).x).toBeGreaterThan(8);
+    log = step(s);
+    expect(theEvent(log, 'mummySheltered')).toMatchObject({ cx: 8, cy: 4 });
+    const raised = s.tick;
+    // Snapped to the centre of its cell, still, with the power spent (and already a tick into its recharge).
+    expect(enemy(s)).toMatchObject({
+      x: 8,
+      y: 4,
+      sheltered: true,
+      moving: false,
+      powerTicks: ENEMY.mummy.powerTicks - 1,
+    });
+    log = run(s, ENEMY.mummy.shelterLeadTicks + 2);
+    expect(theEvent(log, 'explosion').cells.some((c) => c.cx === 8 && c.cy === 4)).toBe(true);
+    expect(eventsOf(log, 'enemyDied')).toEqual([]);
+    expect(enemy(s).sheltered).toBe(true);
+    log = run(s, SIM.flameTicks + 2);
+    expect(theEvent(log, 'mummyUncovered')).toMatchObject({ cx: 8, cy: 4 });
+    expect(eventsOf(log, 'enemyDied')).toEqual([]);
+    expect(enemy(s).sheltered).toBe(false);
+    run(s, 5);
+    expect(enemy(s).x).not.toBe(8);
+    expect(enemy(s).powerTicks).toBe(ENEMY.mummy.powerTicks - 1 - (s.tick - raised));
+  });
+
+  it('with its power spent, a blast takes it out and it leaves spikes; the power comes back in time', () => {
+    const s = hall([mummy(8, 4)]);
+    enemy(s).powerTicks = 2;
+    run(s, 2);
+    expect(enemy(s).powerTicks).toBe(0);
+    enemy(s).powerTicks = 100;
+    stageFlame(s, Math.round(enemy(s).x), 4, 1, 1);
+    const log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'mummy', cause: 'blast', killedBy: 1, puddle: 'spikes' });
+    expect(s.spikes).toEqual([{ cx: 8, cy: 4 }]);
+    expect(s.enemies).toEqual([]);
+  });
+
+  it('under its pyramid it neither moves nor bites, and its cell is solid', () => {
+    const s = hall([mummy(6, 4), zombie(9, 4)], 3);
+    const m = enemy(s);
+    m.sheltered = true;
+    m.powerTicks = 500;
+    // A long flame keeps it under.
+    stageFlame(s, 6, 4, 0, 400);
+    const z = enemy(s, 1);
+    z.dir = DIR.Left;
+    teleport(s, 0, 3, 4);
+    // Player 2 already overlaps the pyramid's cell: it may walk out.
+    teleport(s, 2, 6.4, 4);
+    player(s, 2).invulnTicks = 400;
+    let minZombieX = Infinity;
+    // Overlapping the pyramid, player 2 cannot lay a charge on it.
+    let log = step(s, [null, null, { move: null, alt: null, bomb: true }]);
+    expect(eventsOf(log, 'bombPlaced')).toEqual([]);
+    for (let i = 0; i < 150; i++) {
+      log = log.concat(
+        step(s, [{ move: DIR.Right, alt: null, bomb: false }, null, { move: DIR.Right, alt: null, bomb: false }]),
+      );
+      minZombieX = Math.min(minZombieX, z.x);
+    }
+    expect(m).toMatchObject({ x: 6, y: 4, sheltered: true });
+    expect(eventsOf(log, 'playerDied')).toEqual([]);
+    expect(player(s, 0).x).toBeLessThanOrEqual(5);
+    expect(minZombieX).toBeGreaterThanOrEqual(7);
+    expect(player(s, 2).x).toBeGreaterThan(7);
+  });
+
+  it('spikes take out a player who steps on them (the shield takes it); a later blast breaks them', () => {
+    const s = hall([], 3);
+    s.spikes.push({ cx: 4, cy: 4 });
+    teleport(s, 0, 3, 4);
+    let log = run(s, 30, only(0, go(DIR.Right)));
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 0, cause: 'spikes', killedBy: null });
+    teleport(s, 2, 5, 4);
+    player(s, 2).shield = true;
+    log = run(s, 30, [null, null, { move: DIR.Left, alt: null, bomb: false }]);
+    expect(theEvent(log, 'shieldBroken')).toMatchObject({ player: 2 });
+    expect(player(s, 2).alive).toBe(true);
+    expect(s.spikes).toHaveLength(1);
+    stageCharge(s, 1, 6, 4, { timer: 1, range: 3 });
+    teleport(s, 2, 1, 7);
+    log = step(s);
+    expect(theEvent(log, 'puddleCleared')).toMatchObject({ kind: 'spikes', cx: 4, cy: 4 });
+    expect(s.spikes).toEqual([]);
+  });
+
+  it('the spikes of a mummy the blast kills are left after the wipe, and a collapsing ring takes them', () => {
+    const s = newGame(withEnemies(HALL, [mummy(7, 4)]), { players: 2, roundSeconds: 1 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 11, 7);
+    enemy(s).powerTicks = 500;
+    enemy(s).dir = DIR.Right;
+    stageCharge(s, 0, 6, 4, { timer: 1, range: 2 });
+    step(s);
+    expect(s.spikes).toEqual([{ cx: 7, cy: 4 }]);
+    run(s, SIM.flameTicks + 1);
+    s.spikes.push({ cx: 1, cy: 2 });
+    teleport(s, 0, 4, 4);
+    teleport(s, 1, 8, 4);
+    runTo(s, s.roundTicks + SIM.ringWarningTicks);
+    expect(s.spikes).toEqual([{ cx: 7, cy: 4 }]);
+  });
+});
+
 describe('zombie players', () => {
   /** Player 0 turned zombie by a puddle at (cx, cy); returns the tick it happened. */
   function zombify(s: GameState, cx: number, cy: number): number {
@@ -675,7 +830,7 @@ describe('enemies · rounds', () => {
       }
       return hashes;
     };
-    const def = withEnemies(HALL, [zombie(4, 4), zombie(8, 4), zombie(6, 4), slime(10, 4), slime(2, 4)]);
+    const def = withEnemies(HALL, [zombie(4, 4), zombie(8, 4), zombie(6, 4), slime(10, 4), slime(2, 4), mummy(6, 1)]);
     const a = newGame(def, { seed: 9 });
     const b = jsonRoundTrip(newGame(def, { seed: 9 }));
     expect(play(a)).toEqual(play(b));

@@ -129,6 +129,11 @@ const GOO = new Color(0.5, 0.78, 0.3);
 const GOO_DARK = new Color(0.27, 0.42, 0.2);
 const GOO_SMOKE = new Color(0.55, 0.68, 0.42);
 const ACID = new Color(0.55, 1, 0.25);
+const SAND = new Color(0.88, 0.72, 0.45);
+const LINEN = new Color(0.91, 0.86, 0.72);
+const LINEN_DARK = new Color(0.72, 0.66, 0.52);
+const BLADE = new Color(0.82, 0.85, 0.92);
+const MUMMY_GLOW = new Color(1, 0.75, 0.3);
 const SLIME = new Color(0.95, 0.37, 0.82);
 const SLIME_DARK = new Color(0.62, 0.17, 0.55);
 const SLIME_GLOW = new Color(1, 0.55, 0.9);
@@ -612,6 +617,97 @@ export class Effects {
         r.signed() * 0.5,
         GOO_SMOKE,
         0.9,
+      );
+    }
+  }
+
+  /** Sand kicked up by a pyramid rising out of the floor (`rising`) or sinking back into it. */
+  sandPuff(x: number, z: number, rising: boolean): void {
+    const r = this.rng;
+    for (let i = this.n(rising ? 10 : 6); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.6 + r.next() * (rising ? 1.6 : 0.9);
+      this.smoke.emit(
+        SMOKE,
+        x + Math.cos(a) * 0.48,
+        0.08,
+        z + Math.sin(a) * 0.48,
+        Math.cos(a) * speed,
+        0.3 + r.next() * 0.5,
+        Math.sin(a) * speed,
+        SAND,
+        rising ? 1.1 : 0.8,
+      );
+    }
+    if (rising) this.shake(0.08);
+  }
+
+  /** A mummy taken out by a blast: strips of linen flung about, dust and a last amber flash. */
+  mummyBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 12; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 3;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        0.3 + r.next() * 0.5,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        3 + r.next() * 3.4,
+        Math.sin(a) * speed,
+        r.next() < 0.6 ? LINEN : LINEN_DARK,
+        1 + r.next() * 0.6,
+        1.3 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(8); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.25,
+        0.3 + r.next() * 0.4,
+        z + r.signed() * 0.25,
+        r.signed() * 1,
+        0.5 + r.next() * 0.8,
+        r.signed() * 1,
+        SAND,
+        1.1,
+      );
+    }
+    this.lights.flash(x, 1, z, MUMMY_GLOW, 7 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /** A floor of spikes broken by a blast: steel splinters. */
+  spikesBreak(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 7; i++) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2.4;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.2,
+        0.15,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        2.4 + r.next() * 2.6,
+        Math.sin(a) * speed,
+        BLADE,
+        0.7 + r.next() * 0.4,
+        1 + r.next() * 0.6,
+      );
+    }
+    for (let i = this.n(6); i > 0; i--) {
+      this.sparks.emit(
+        EMBER,
+        x + r.signed() * 0.3,
+        0.15,
+        z + r.signed() * 0.3,
+        r.signed() * 2,
+        1 + r.next() * 2,
+        r.signed() * 2,
+        BLADE,
+        0.7,
       );
     }
   }

@@ -325,6 +325,10 @@ export const T = {
       name: 'Slime',
       effect: 'Morde, si sdoppia, lascia melma.',
     },
+    mummy: {
+      name: 'Mummia',
+      effect: 'Ti insegue, si ripara, lascia spine.',
+    },
   } satisfies Record<EnemyKind, { name: string; effect: string }>,
 
   settings: {

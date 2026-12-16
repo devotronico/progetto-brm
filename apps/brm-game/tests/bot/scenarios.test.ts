@@ -152,6 +152,37 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(near).toBe(true);
   });
 
+  it('gets away from a mummy coming for it', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 9, cy: 5, kind: 'mummy' }] }, { players: 2 });
+    teleport(state, 0, 6, 5);
+    teleport(state, 1, 11, 9);
+    state.enemies[0]!.dir = 3;
+    const log = drive(state, difficulty, 300);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('does not walk onto spikes', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 9);
+    dropPickup(state, 'bomb', 7, 5);
+    for (let cy = 1; cy <= 9; cy++) state.spikes.push({ cx: 5, cy });
+    const log = drive(state, difficulty, 400);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+    expect(Math.round(player(state, 0).x)).toBeLessThan(5);
+  });
+
+  it('does not waste a charge on a mummy that can still raise its pyramid', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 6, cy: 5, kind: 'mummy' }] }, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9);
+    const m = state.enemies[0]!;
+    m.dir = 1;
+    const log = drive(state, difficulty, 40);
+    expect(m.powerTicks).toBe(0);
+    expect(chargesLaidBy(log, 0)).toBe(0);
+  });
+
   it('gets away from a slime coming its way', () => {
     const state = newGame({ ...FIELD, enemies: [{ cx: 8, cy: 5, kind: 'slime' }] }, { players: 2 });
     teleport(state, 0, 6, 5);

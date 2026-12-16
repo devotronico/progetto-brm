@@ -184,9 +184,32 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.fill();
     }
 
+    for (const spikes of current.spikes) {
+      ctx.fillStyle = '#9aa0b4';
+      const x = px(spikes.cx);
+      const y = py(spikes.cy);
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x + cell * (0.12 + i * 0.27), y + cell * 0.82);
+        ctx.lineTo(x + cell * (0.25 + i * 0.27), y + cell * 0.2);
+        ctx.lineTo(x + cell * (0.38 + i * 0.27), y + cell * 0.82);
+        ctx.fill();
+      }
+    }
+
     for (const enemy of current.enemies) {
+      if (enemy.sheltered) {
+        // The pyramid.
+        ctx.fillStyle = '#e0b46a';
+        ctx.beginPath();
+        ctx.moveTo(px(enemy.x) + cell / 2, py(enemy.y) + cell * 0.08);
+        ctx.lineTo(px(enemy.x) + cell * 0.94, py(enemy.y) + cell * 0.92);
+        ctx.lineTo(px(enemy.x) + cell * 0.06, py(enemy.y) + cell * 0.92);
+        ctx.fill();
+        continue;
+      }
       ctx.fillStyle = enemy.chasing ? '#e5484d' : '#2a1f3d';
-      ctx.strokeStyle = enemy.kind === 'slime' ? '#f25fd0' : '#86d94a';
+      ctx.strokeStyle = enemy.kind === 'slime' ? '#f25fd0' : enemy.kind === 'mummy' ? '#e6c98a' : '#86d94a';
       ctx.lineWidth = Math.max(2, cell * 0.09);
       ctx.beginPath();
       ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);

@@ -40,6 +40,7 @@ export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
 export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   zombie: '#86d94a',
   slime: '#f25fd0',
+  mummy: '#e6c98a',
 };
 
 const ICONS: Readonly<Record<IconName, string>> = {
@@ -63,6 +64,14 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="9.6" cy="14.4" r="1" fill="${INK}"/>
     <circle cx="14.4" cy="14.4" r="1" fill="${INK}"/>
     <path d="M10.8 17.7c.8.5 1.6.5 2.4 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // A head wrapped in bandages, two glowing eyes in the gap.
+  mummy: `
+    <path d="M5 10.2C5 5.8 8.1 2.5 12 2.5s7 3.3 7 7.7v5.2c0 3.4-2.8 6.1-6.2 6.1h-1.6C7.8 21.5 5 18.8 5 15.4z" fill="currentColor"/>
+    <path d="M5.4 7.6l13.2-2.4M5 15.2l14-2.6M5.8 18.8l12.6-2.2" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round" opacity=".55"/>
+    <path d="M5 9.4h14v3.4H5z" fill="${INK}"/>
+    <circle cx="9.3" cy="11.1" r="1.3" fill="#ffd34d"/>
+    <circle cx="14.7" cy="11.1" r="1.3" fill="#ffd34d"/>`,
 
   // A stubby firecracker with its fuse lit.
   bomb: `

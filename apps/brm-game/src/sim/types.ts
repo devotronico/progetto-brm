@@ -22,17 +22,19 @@
  *      zombie timers of the living players tick down (event playerCured at 0).
  *   2. Players, in index order: movement, then charge placement (never while
  *      the player is a zombie).
- *   3. Sliding charges advance; then enemies, in id order, look around and move
- *      (see ENEMIES), and every living enemy that touches a player bites it.
+ *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
+ *      under its pyramid or comes out of it, then each one looks around and
+ *      moves (see ENEMIES); then every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it).
- *   5. Flames, burning crates, acid puddles and the flame guard of split slimes:
+ *   5. Flames, burning crates, acid puddles, the flame guard of split slimes
+ *      and the pyramid power of the mummies:
  *      timers tick down, expired ones are removed (a crate that finishes burning
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks; then every timer ticks down; charges at 0 explode in
  *      ascending id order; an explosion wipes the acid and goo on every cell it
- *      reaches (event puddleCleared). (Flames created now are processed from the next tick,
+ *      reaches (event puddleCleared): acid, goo and spikes. (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
  *      that reached it.)
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
@@ -40,7 +42,9 @@
  *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits).
  *      Then acid: every living, non-invulnerable player who is not a zombie and
  *      stands on an acid cell loses the shield or becomes a zombie (see ZOMBIE
- *      PLAYERS). Then zombie players bite. Then goo: every living player's
+ *      PLAYERS). Then zombie players bite. Then spikes: every living,
+ *      non-invulnerable player standing on a spikes cell loses the shield or
+ *      dies (cause 'spikes', killedBy null). Then goo: every living player's
  *      `slowed` becomes "a slime puddle on its cell".
  *   8. Pickups: a living player standing on a pickup's cell collects it.
  *   9. Sudden death (ring warnings / collapses).
@@ -114,17 +118,31 @@
  *    an open direction picked with the round's random generator (`GameState.rng`)
  *    — back where it came from only when there is no other. With no open
  *    direction at all it waits.
- *  - Zombie: walks at ENEMY.zombie.speed while it wanders and
- *    ENEMY.zombie.chaseSpeed while it chases. On every cell centre:
- *      · it looks ahead and to its sides (never behind), up to ENEMY.zombie.sight
- *        cells; the view stops at the first cell that is not Empty or holds a
+ *  - Zombie and mummy: a zombie walks at ENEMY.zombie.speed while it wanders and
+ *    ENEMY.zombie.chaseSpeed while it chases, a mummy at ENEMY.mummy.speed and
+ *    ENEMY.mummy.chaseSpeed. On every cell centre:
+ *      · it looks ahead and to its sides (never behind), up to its sight
+ *        (ENEMY.zombie.sight, ENEMY.mummy.sight) cells; the view stops at the first cell that is not Empty or holds a
  *        charge. A living player whose cell (rounded position) is in view is
- *        seen; the nearest one wins (ties: ahead, then right, then left). The
- *        zombie turns that way and chases, with the player's cell as target;
+ *        seen (a zombie does not see zombie players); the nearest one wins
+ *        (ties: ahead, then right, then left). It turns that way and chases,
+ *        with the player's cell as target;
  *      · nobody in view but still chasing: it keeps heading for the target cell,
  *        and stops chasing once there or when the way ahead is blocked;
  *      · otherwise it wanders.
  *  - Slime: wanders at ENEMY.slime.speed and never looks for anyone.
+ *  - Mummy's pyramid. A cell is "threatened" when a charge whose timer is at
+ *    most ENEMY.mummy.shelterLeadTicks, or which stands on a flame, would reach
+ *    it (computeBlast from the charge's rounded cell). Before moving:
+ *      · a mummy not sheltered, with powerTicks === 0, whose rounded cell is
+ *        threatened snaps to that cell's centre and shelters: sheltered = true,
+ *        powerTicks = ENEMY.mummy.powerTicks, chasing = false (event
+ *        mummySheltered);
+ *      · a sheltered mummy stays so while its cell is threatened or holds a
+ *        flame; otherwise it comes out (event mummyUncovered) and moves on.
+ *    A sheltered mummy does not move, does not bite and is not hurt by flames.
+ *    Its cell is solid: players (except one already overlapping it), charges
+ *    and other enemies cannot enter it; blasts go through.
  *  - Between two centres it keeps going; if the cell ahead stops being enterable
  *    (a charge was laid, the floor collapsed) it turns back.
  *  - Bite: a living enemy and a living, non-invulnerable player closer than
@@ -137,13 +155,15 @@
  *        (next id, appended to the list) starts from the same spot heading the
  *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
  *        enemySplit).
- *      · Any other enemy dies (killedBy = owner of the flame; it does not count
- *        as a kill) and leaves a puddle on its cell.
+ *      · Any other enemy (a sheltered mummy is not hit) dies (killedBy = owner of
+ *        the flame; it does not count as a kill) and leaves a puddle on its cell.
  *  - Puddles: a zombie leaves acid for ENEMY.acidTicks ticks; a newer puddle on
  *    the same cell restarts the timer. Acid turns players into zombies (see
  *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one per cell, until the round
  *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
- *    (event playerSlowed when it turns on). Puddles block nobody and no blast,
+ *    (event playerSlowed when it turns on). A mummy leaves spikes, one per cell,
+ *    until the round ends: they hurt players like a flame (cause 'spikes',
+ *    killedBy null). Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
@@ -347,7 +367,7 @@ export interface GameConfig {
 }
 
 /** A flame, a collapsing ring, an enemy's bite, an acid puddle. */
-export type DeathCause = 'blast' | 'fall' | 'enemy';
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -446,6 +466,10 @@ export interface EnemyState {
   split: boolean;
   /** Ticks left during which flames do not hurt it (a slime that has just split). */
   guardTicks: number;
+  /** Mummy: is it under its pyramid? Flames do not hurt it, it neither moves nor bites, and its cell is solid. */
+  sheltered: boolean;
+  /** Mummy: ticks before it can raise its pyramid again; 0 = ready (its eyes glow). */
+  powerTicks: number;
 }
 
 export interface AcidState {
@@ -461,8 +485,14 @@ export interface GooState {
   cy: number;
 }
 
+/** A floor of spikes left by a mummy: it stays until the round ends, a blast breaks it or its cell collapses. */
+export interface SpikesState {
+  cx: number;
+  cy: number;
+}
+
 /** What a dead enemy leaves on its cell. */
-export type PuddleKind = 'acid' | 'goo';
+export type PuddleKind = 'acid' | 'goo' | 'spikes';
 
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
@@ -508,6 +538,7 @@ export interface GameState {
   acid: AcidState[];
   /** Slime puddles left by the slimes, at most one per cell. */
   goo: GooState[];
+  spikes: SpikesState[];
   collapse: CollapseState;
   /** Next id for charges, pickups and enemies. */
   nextId: number;
@@ -546,6 +577,10 @@ export type GameEvent =
   | { type: 'pickupSpawned'; pickupId: number; kind: PickupKind; cx: number; cy: number }
   | { type: 'pickupCollected'; pickupId: number; kind: PickupKind; player: number; cx: number; cy: number }
   | { type: 'pickupDestroyed'; pickupId: number; kind: PickupKind; cx: number; cy: number }
+  /** A mummy raised its pyramid over itself. */
+  | { type: 'mummySheltered'; enemyId: number; cx: number; cy: number }
+  /** A mummy came out of its pyramid. */
+  | { type: 'mummyUncovered'; enemyId: number; cx: number; cy: number }
   /** A player stepped into acid and became a zombie. */
   | { type: 'playerZombified'; player: number; cx: number; cy: number }
   /** A zombie player is itself again. */

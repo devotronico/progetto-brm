@@ -266,7 +266,7 @@ describe('enemies placed by hand', () => {
 
   it('are read back with the map, and left out when there are none', () => {
     expect(readCustomMap(raw(WITH_ZOMBIES))?.enemies).toEqual(WITH_ZOMBIES.enemies);
-    const mixed = [zombie(5, 3), { cx: 5, cy: 5, kind: 'slime' as const }];
+    const mixed = [zombie(5, 3), { cx: 5, cy: 5, kind: 'slime' as const }, { cx: 7, cy: 5, kind: 'mummy' as const }];
     expect(readCustomMap(raw({ ...BASE, enemies: mixed }))?.enemies).toEqual(mixed);
     expect(readCustomMap(raw({ ...BASE, enemies: [] }))).not.toHaveProperty('enemies');
     expect(readCustomMap(raw(BASE))).not.toHaveProperty('enemies');

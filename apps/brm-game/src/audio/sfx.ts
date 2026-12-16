@@ -3,6 +3,7 @@
  * filtered noise bursts (see synth.ts). Nothing here keeps state.
  */
 import type { SoundName } from '../contracts';
+import type { EnemyKind } from '../config';
 import type { DeathCause, PickupKind, PuddleKind } from '../sim/types';
 import { arpeggio, midiToHz, noise, tone, type Voice } from './synth';
 
@@ -80,10 +81,26 @@ export function shieldBroken(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 4200, q: 3, duration: 0.09, gain: 0.2, pan });
 }
 
-/** A zombie has seen somebody: a low, wobbling groan. */
-export function enemySpotted(v: Voice, pan: number): void {
+/** An enemy has seen somebody: a low, wobbling groan from a zombie, a dry, hollow moan from a mummy. */
+export function enemySpotted(v: Voice, pan: number, kind: EnemyKind): void {
+  if (kind === 'mummy') {
+    tone(v, { type: 'triangle', from: 92, via: [128, 0.4], to: 70, duration: 0.8, gain: 0.16, pan, vibrato: [5, 9] });
+    noise(v, { filter: 'bandpass', from: 900, to: 500, q: 2, duration: 0.7, gain: 0.08, pan, attack: 0.12 });
+    return;
+  }
   tone(v, { type: 'sawtooth', from: 110, via: [150, 0.35], to: 82, duration: 0.6, gain: 0.12, pan, vibrato: [7, 14] });
   noise(v, { filter: 'bandpass', from: 420, to: 260, q: 5, duration: 0.5, gain: 0.1, pan, attack: 0.06 });
+}
+
+/** A mummy raising its pyramid: stone grinding up out of the floor, then a thud. */
+export function mummySheltered(v: Voice, pan: number): void {
+  noise(v, { filter: 'lowpass', from: 500, to: 1400, duration: 0.25, gain: 0.22, pan, attack: 0.05 });
+  tone(v, { type: 'triangle', from: 70, to: 48, duration: 0.25, gain: 0.32, pan, at: 0.22 });
+}
+
+/** A mummy coming out of its pyramid: the stone sinking back with a soft hiss of sand. */
+export function mummyUncovered(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 1600, to: 600, q: 1.2, duration: 0.35, gain: 0.1, pan });
 }
 
 /** An enemy bursting: a wet splat, then the hiss of acid or the glop of goo it leaves behind. */
@@ -94,6 +111,11 @@ export function enemyDied(v: Voice, pan: number, puddle: PuddleKind | null): voi
     noise(v, { filter: 'highpass', from: 3800, to: 6000, duration: 0.7, gain: 0.07, pan, at: 0.12, attack: 0.1 });
   if (puddle === 'goo')
     tone(v, { type: 'sine', from: 140, via: [90, 0.5], to: 60, duration: 0.35, gain: 0.22, pan, at: 0.1 });
+  if (puddle === 'spikes') {
+    // A ring of blades springing up out of the floor.
+    tone(v, { type: 'square', from: 1300, to: 1700, duration: 0.12, gain: 0.07, pan, at: 0.12 });
+    noise(v, { filter: 'bandpass', from: 5200, q: 4, duration: 0.14, gain: 0.12, pan, at: 0.12 });
+  }
 }
 
 /** A slime splitting in two: a rubbery boing that splits into two notes. */
@@ -103,10 +125,16 @@ export function enemySplit(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 300, to: 220, duration: 0.18, gain: 0.16, pan: pan + 0.25, at: 0.22 });
 }
 
-/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop. */
+/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap. */
 export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   if (kind === 'acid') {
     noise(v, { filter: 'highpass', from: 5000, to: 2500, duration: 0.4, gain: 0.08, pan, at: 0.05, attack: 0.04 });
+    return;
+  }
+  if (kind === 'spikes') {
+    // Metal snapping.
+    noise(v, { filter: 'bandpass', from: 3600, to: 2400, q: 3, duration: 0.12, gain: 0.14, pan, at: 0.05 });
+    tone(v, { type: 'square', from: 900, to: 400, duration: 0.1, gain: 0.06, pan, at: 0.06 });
     return;
   }
   tone(v, { type: 'sine', from: 90, via: [260, 0.4], to: 160, duration: 0.16, gain: 0.14, pan, at: 0.05 });
@@ -141,6 +169,9 @@ export function playerSlowed(v: Voice, pan: number): void {
 }
 
 export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
+  if (cause === 'spikes') {
+    noise(v, { filter: 'highpass', from: 3000, to: 6000, duration: 0.08, gain: 0.2, pan });
+  }
   if (cause === 'fall') {
     tone(v, { from: 1500, to: 180, duration: 0.75, gain: 0.26, pan });
     return;

@@ -28,6 +28,7 @@ import {
   type GameEvent,
   type GameState,
   type PickupState,
+  type SpikesState,
   type PlayerInput,
   type PlayerState,
   type PuddleKind,
@@ -83,6 +84,21 @@ export function acidAtCell(state: GameState, cx: number, cy: number): AcidState 
   return null;
 }
 
+export function spikesAtCell(state: GameState, cx: number, cy: number): SpikesState | null {
+  for (const s of state.spikes) {
+    if (s.cx === cx && s.cy === cy) return s;
+  }
+  return null;
+}
+
+/** The mummy sheltering under its pyramid on cell (cx, cy), if any: that cell is solid. */
+export function pyramidAtCell(state: GameState, cx: number, cy: number): EnemyState | null {
+  for (const e of state.enemies) {
+    if (e.sheltered && e.x === cx && e.y === cy) return e;
+  }
+  return null;
+}
+
 export function gooAtCell(state: GameState, cx: number, cy: number): GooState | null {
   for (const g of state.goo) {
     if (g.cx === cx && g.cy === cy) return g;
@@ -119,6 +135,8 @@ export function canPlayerEnter(state: GameState, p: PlayerState, cx: number, cy:
   for (const b of state.bombs) {
     if (Math.round(b.x) === cx && Math.round(b.y) === cy && !b.passThrough.includes(p.index)) return false;
   }
+  // A pyramid is solid, except for a player already overlapping it, who may walk out.
+  if (state.enemies.length > 0 && pyramidAtCell(state, cx, cy) && !overlapsCell(p.x, p.y, cx, cy)) return false;
   return true;
 }
 
@@ -149,12 +167,13 @@ export function canBombEnter(state: GameState, bomb: BombState, cx: number, cy: 
 export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean {
   if (!inBounds(state, cx, cy)) return false;
   if (state.grid[cy * state.cols + cx] !== CELL.Empty) return false;
-  return bombAtCell(state, cx, cy) === null;
+  return bombAtCell(state, cx, cy) === null && pyramidAtCell(state, cx, cy) === null;
 }
 
 /** Walking speed of an enemy in tiles per second. */
 export function enemySpeed(e: EnemyState): number {
   if (e.kind === 'slime') return ENEMY.slime.speed;
+  if (e.kind === 'mummy') return e.chasing ? ENEMY.mummy.chaseSpeed : ENEMY.mummy.speed;
   return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
 }
 
@@ -344,6 +363,8 @@ export function createGame(config: GameConfig): GameState {
     targetY: cy,
     split: false,
     guardTicks: 0,
+    sheltered: false,
+    powerTicks: 0,
   }));
 
   const usedSpawns = new Set<number>();
@@ -404,6 +425,7 @@ export function createGame(config: GameConfig): GameState {
     enemies,
     acid: [],
     goo: [],
+    spikes: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
@@ -510,6 +532,7 @@ function tryPlaceBomb(state: GameState, p: PlayerState, events: GameEvent[]): vo
   const cy = Math.round(p.y);
   if (getCell(state, cx, cy) !== CELL.Empty) return;
   if (bombAtCell(state, cx, cy)) return;
+  if (state.enemies.length > 0 && pyramidAtCell(state, cx, cy)) return;
   const passThrough: number[] = [];
   for (const other of state.players) {
     if (other.alive && overlapsCell(other.x, other.y, cx, cy)) passThrough.push(other.index);
@@ -580,22 +603,24 @@ interface Sighting {
 
 /**
  * What an enemy on a cell centre sees: the nearest living player in a straight
- * line ahead or to its sides, within ENEMY.zombie.sight cells, before the view
- * is stopped by a cell that is not floor or holds a charge.
+ * line ahead or to its sides, within its sight, before the view is stopped by a
+ * cell that is not floor or holds a charge. Zombies do not see zombie players.
  */
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
   let best: Sighting | null = null;
   // Ahead, then to the right, then to the left: never behind.
+  const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : ENEMY.zombie.sight;
+  const blind = e.kind === 'zombie';
   for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
     let cx = e.x;
     let cy = e.y;
-    for (let distance = 1; distance <= ENEMY.zombie.sight; distance++) {
+    for (let distance = 1; distance <= sight; distance++) {
       if (best !== null && distance >= best.distance) break;
       cx += DIR_DX[dir]!;
       cy += DIR_DY[dir]!;
       if (!canEnemyEnter(state, cx, cy)) break;
       const player = state.players.find(
-        (p) => p.alive && p.zombieTicks === 0 && Math.round(p.x) === cx && Math.round(p.y) === cy,
+        (p) => p.alive && (!blind || p.zombieTicks === 0) && Math.round(p.x) === cx && Math.round(p.y) === cy,
       );
       if (player) {
         best = { player, dir, distance };
@@ -609,7 +634,7 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
 /** The heading of an enemy standing on a cell centre (see ENEMIES in types.ts); null when it has to wait. */
 function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null {
   const open = (dir: Dir): boolean => canEnemyEnter(state, e.x + DIR_DX[dir]!, e.y + DIR_DY[dir]!);
-  const seen = e.kind === 'zombie' ? lookAround(state, e) : null;
+  const seen = e.kind === 'slime' ? null : lookAround(state, e);
   if (seen !== null) {
     if (!e.chasing) {
       events.push({ type: 'enemySpotted', enemyId: e.id, kind: e.kind, player: seen.player.index, x: e.x, y: e.y });
@@ -673,11 +698,56 @@ function moveEnemy(state: GameState, e: EnemyState, events: GameEvent[]): void {
   e.moving = e.x !== startX || e.y !== startY;
 }
 
-/** What an enemy leaves where it dies: a zombie acid, a slime goo. */
+/**
+ * The cells a blast will reach soon (see the mummy's pyramid in types.ts): from
+ * every charge whose timer is at most ENEMY.mummy.shelterLeadTicks or which
+ * stands on a flame. As cell indices.
+ */
+function threatenedCells(state: GameState): Set<number> {
+  const cells = new Set<number>();
+  for (const b of state.bombs) {
+    const cx = Math.round(b.x);
+    const cy = Math.round(b.y);
+    if (b.timer > ENEMY.mummy.shelterLeadTicks && !flameAtCell(state, cx, cy)) continue;
+    for (const c of computeBlast(state, cx, cy, b.range, b.pierce, b.id).cells) cells.add(c.cy * state.cols + c.cx);
+  }
+  return cells;
+}
+
+/** Mummies: under the pyramid when a blast is coming, out of it once it has passed. */
+function shelterMummies(state: GameState, events: GameEvent[]): void {
+  let threats: Set<number> | null = null;
+  for (const e of state.enemies) {
+    if (e.kind !== 'mummy' || (!e.sheltered && e.powerTicks > 0)) continue;
+    const cx = Math.round(e.x);
+    const cy = Math.round(e.y);
+    threats ??= threatenedCells(state);
+    const threatened = threats.has(cy * state.cols + cx);
+    if (e.sheltered) {
+      if (threatened || flameAtCell(state, cx, cy)) continue;
+      e.sheltered = false;
+      events.push({ type: 'mummyUncovered', enemyId: e.id, cx, cy });
+    } else if (threatened) {
+      e.x = cx;
+      e.y = cy;
+      e.sheltered = true;
+      e.chasing = false;
+      e.moving = false;
+      e.powerTicks = ENEMY.mummy.powerTicks;
+      events.push({ type: 'mummySheltered', enemyId: e.id, cx, cy });
+    }
+  }
+}
+
+/** What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes. */
 function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): PuddleKind {
   if (kind === 'slime') {
     if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
     return 'goo';
+  }
+  if (kind === 'mummy') {
+    if (!spikesAtCell(state, cx, cy)) state.spikes.push({ cx, cy });
+    return 'spikes';
   }
   // A newer acid puddle on the same cell starts over.
   const existing = acidAtCell(state, cx, cy);
@@ -696,7 +766,7 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
   for (const e of state.enemies) {
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    const flame = e.guardTicks > 0 ? null : flameAtCell(state, cx, cy);
+    const flame = e.guardTicks > 0 || e.sheltered ? null : flameAtCell(state, cx, cy);
     if (!flame) {
       still.push(e);
       continue;
@@ -777,7 +847,7 @@ function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
   }
 }
 
-/** An explosion wipes the acid and the goo on a cell it reaches. */
+/** An explosion wipes the acid, the goo and the spikes on a cell it reaches. */
 function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
   if (state.acid.length > 0) {
     const acid = acidAtCell(state, cx, cy);
@@ -791,6 +861,13 @@ function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEv
     if (goo) {
       state.goo.splice(state.goo.indexOf(goo), 1);
       events.push({ type: 'puddleCleared', kind: 'goo', cx, cy });
+    }
+  }
+  if (state.spikes.length > 0) {
+    const spikes = spikesAtCell(state, cx, cy);
+    if (spikes) {
+      state.spikes.splice(state.spikes.indexOf(spikes), 1);
+      events.push({ type: 'puddleCleared', kind: 'spikes', cx, cy });
     }
   }
 }
@@ -869,6 +946,7 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.pickups = state.pickups.filter((pk) => !inRing(pk.cx, pk.cy));
   state.acid = state.acid.filter((a) => !inRing(a.cx, a.cy));
   state.goo = state.goo.filter((g) => !inRing(g.cx, g.cy));
+  state.spikes = state.spikes.filter((s) => !inRing(s.cx, s.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -948,8 +1026,12 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
 
   // 3b. enemies: steering and moving, then bites
   if (state.enemies.length > 0) {
-    for (const e of state.enemies) moveEnemy(state, e, events);
+    shelterMummies(state, events);
     for (const e of state.enemies) {
+      if (!e.sheltered) moveEnemy(state, e, events);
+    }
+    for (const e of state.enemies) {
+      if (e.sheltered) continue;
       for (const p of state.players) {
         if (!p.alive || p.invulnTicks > 0 || (p.zombieTicks > 0 && e.kind === 'zombie')) continue;
         if (Math.abs(p.x - e.x) < ENEMY.reach && Math.abs(p.y - e.y) < ENEMY.reach) {
@@ -979,6 +1061,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   }
   for (const e of state.enemies) {
     if (e.guardTicks > 0) e.guardTicks -= 1;
+    if (e.powerTicks > 0) e.powerTicks -= 1;
   }
   if (state.burning.length > 0) {
     const still: typeof state.burning = [];
@@ -1015,7 +1098,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const b of exploding) explode(state, b, events);
   }
 
-  // 7. blast damage, then acid, then zombie bites, then goo
+  // 7. blast damage, then acid, then zombie bites, then spikes, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
@@ -1046,6 +1129,12 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       if (Math.abs(p.x - z.x) < ENEMY.reach && Math.abs(p.y - z.y) < ENEMY.reach) {
         hurtPlayer(state, p, 'enemy', z.index, events);
       }
+    }
+  }
+  if (state.spikes.length > 0) {
+    for (const p of state.players) {
+      if (!p.alive || p.invulnTicks > 0) continue;
+      if (spikesAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'spikes', null, events);
     }
   }
   for (const p of state.players) {

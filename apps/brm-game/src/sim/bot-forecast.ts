@@ -293,7 +293,8 @@ export class BlastForecast {
   }
 
   /**
-   * Acid is as bad as lethal until it dries: a zombie lays no charges. An enemy
+   * Acid is as bad as lethal until it dries: a zombie lays no charges. Spikes are
+   * lethal for good (only a blast breaks them, which the bot does not count on). An enemy
    * is lethal around itself: every cell it could walk to within ENEMY_REACH_CELLS
    * steps, from the moment it could get there at its fastest pace until a while
    * later - and further down the lane it is heading along, where a zombie runs
@@ -307,10 +308,15 @@ export class BlastForecast {
     const me = state.players[viewer];
     const spared = me && me.alive ? me.zombieTicks : 0;
     for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, spared, a.timer - 1);
+    for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
     for (const e of state.enemies) {
-      // Ticks per cell at its fastest: a zombie may break into a chase at any moment.
-      const perCell = TICK_RATE / (e.kind === 'slime' ? ENEMY.slime.speed : ENEMY.zombie.chaseSpeed);
-      this.addHunter(state, e.x, e.y, e.dir, perCell, ENEMY.zombie.sight, e.kind === 'zombie' ? spared : 0, NEVER);
+      // Ticks per cell at its fastest: a zombie or a mummy may break into a chase at any moment.
+      const fastest =
+        e.kind === 'slime' ? ENEMY.slime.speed : e.kind === 'mummy' ? ENEMY.mummy.chaseSpeed : ENEMY.zombie.chaseSpeed;
+      const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : ENEMY.zombie.sight;
+      // A pyramid is solid for as long as the bot can tell.
+      if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
+      this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, e.kind === 'zombie' ? spared : 0, NEVER);
     }
     for (const p of state.players) {
       if (!p.alive || p.index === viewer || p.zombieTicks === 0) continue;

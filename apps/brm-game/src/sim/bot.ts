@@ -28,6 +28,7 @@ import {
   DIR_DY,
   NO_INPUT,
   type Dir,
+  type EnemyState,
   type GameState,
   type PlayerInput,
   type PlayerState,
@@ -605,6 +606,7 @@ class Brain {
 
   private enemyWithin(state: GameState, me: PlayerState, cells: number): boolean {
     for (const e of state.enemies) {
+      if (!blastable(e)) continue;
       if (Math.abs(e.x - me.x) + Math.abs(e.y - me.y) <= cells) return true;
     }
     return false;
@@ -664,6 +666,7 @@ class Brain {
     const blast = computeBlast(state, cx, cy, me.range, me.pierce);
     let rating = 0;
     for (const e of state.enemies) {
+      if (!blastable(e)) continue;
       const ex = Math.round(e.x);
       const ey = Math.round(e.y);
       if (!blast.cells.some((c) => c.cx === ex && c.cy === ey)) continue;
@@ -1117,9 +1120,12 @@ class Brain {
 
   /** Last check before stepping towards a cell: will a flame still be there when the walker gets onto it? */
   private wouldBurn(state: GameState, me: PlayerState, cx: number, cy: number): boolean {
-    // Acid outlasts any walk onto it; a shield's invulnerability may not.
+    // Acid and spikes outlast any walk onto them; a shield's invulnerability may not.
     for (const a of state.acid) {
-      if (a.cx === cx && a.cy === cy && a.timer > me.invulnTicks) return true;
+      if (a.cx === cx && a.cy === cy && a.timer > me.invulnTicks && me.zombieTicks === 0) return true;
+    }
+    for (const s of state.spikes) {
+      if (s.cx === cx && s.cy === cy) return true;
     }
     for (const f of state.flames) {
       if (f.cx !== cx || f.cy !== cy) continue;
@@ -1130,6 +1136,11 @@ class Brain {
     }
     return false;
   }
+}
+
+/** Could a charge laid now take this enemy out? Not a mummy that will be under its pyramid by then. */
+function blastable(e: EnemyState): boolean {
+  return e.kind !== 'mummy' || (!e.sheltered && e.powerTicks > SIM.bombFuseTicks);
 }
 
 /** Steps onto the centre of the bot's own cell, then stands still. */

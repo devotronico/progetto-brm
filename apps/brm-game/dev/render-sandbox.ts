@@ -91,6 +91,10 @@ interface StageTools {
   slime(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A slime puddle on (cx, cy). */
   goo(cx: number, cy: number): void;
+  /** Puts a mummy on (cx, cy); `patch` sets its heading, pyramid and so on. */
+  mummy(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** A floor of spikes on (cx, cy). */
+  spikes(cx: number, cy: number): void;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
 }
@@ -469,6 +473,7 @@ function boot(): void {
       target.enemies = target.enemies.filter((e) => !inside(Math.round(e.x), Math.round(e.y)));
       target.acid = target.acid.filter((a) => !inside(a.cx, a.cy));
       target.goo = target.goo.filter((g) => !inside(g.cx, g.cy));
+      target.spikes = target.spikes.filter((g) => !inside(g.cx, g.cy));
     },
     cell(cx, cy, value) {
       target.grid[cy * target.cols + cx] = value;
@@ -518,6 +523,8 @@ function boot(): void {
         targetY: cy,
         split: false,
         guardTicks: 0,
+        sheltered: false,
+        powerTicks: 0,
         ...patch,
       };
       target.enemies.push(enemy);
@@ -528,6 +535,12 @@ function boot(): void {
     },
     goo(cx, cy) {
       target.goo.push({ cx, cy });
+    },
+    mummy(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'mummy', ...patch });
+    },
+    spikes(cx, cy) {
+      target.spikes.push({ cx, cy });
     },
   });
 

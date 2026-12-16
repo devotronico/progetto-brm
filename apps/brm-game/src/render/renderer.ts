@@ -16,6 +16,7 @@ import type { GameEvent, GameState, ThemeId } from '../sim/types';
 import { ChargesView } from './actors/charges';
 import { AcidPuddles, EnemiesView } from './actors/enemies';
 import { GooPuddles, SlimesView } from './actors/slimes';
+import { MummiesView, SpikeFloors } from './actors/mummies';
 import { FlameField } from './actors/flames';
 import { PickupsView } from './actors/pickups';
 import { PlayersView } from './actors/players';
@@ -109,6 +110,8 @@ export interface StageProbe {
   acid: ReturnType<AcidPuddles['probe']>;
   slimes: ReturnType<SlimesView['probe']>;
   goo: ReturnType<GooPuddles['probe']>;
+  mummies: ReturnType<MummiesView['probe']>;
+  spikes: ReturnType<SpikeFloors['probe']>;
   frame: ReturnType<CameraRig['frameOf']>;
   /** Reduced motion in effect, and the current screen shake (trauma units). */
   motion: { calm: boolean; shake: number };
@@ -138,6 +141,8 @@ export class StageRenderer implements GameRenderer {
   private readonly acid: AcidPuddles;
   private readonly slimes: SlimesView;
   private readonly goo: GooPuddles;
+  private readonly mummies: MummiesView;
+  private readonly spikes: SpikeFloors;
   private readonly flames: FlameField;
   private readonly tags: NameTags;
   private readonly rng = new Rng(1);
@@ -207,6 +212,8 @@ export class StageRenderer implements GameRenderer {
     this.acid = new AcidPuddles(this.scene, this.effects, this.rng);
     this.slimes = new SlimesView(this.scene, this.effects, this.rng);
     this.goo = new GooPuddles(this.scene, this.effects);
+    this.mummies = new MummiesView(this.scene, this.effects, this.rng);
+    this.spikes = new SpikeFloors(this.scene, this.effects);
     this.flames = new FlameField(this.scene, this.effects, this.rng);
     this.tags = new NameTags(this.scene);
 
@@ -272,6 +279,8 @@ export class StageRenderer implements GameRenderer {
     this.pickups.setShadows(profile.shadows);
     this.enemies.setShadows(profile.shadows);
     this.slimes.setShadows(profile.shadows);
+    this.mummies.setShadows(profile.shadows);
+    this.spikes.setShadows(profile.shadows);
     const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
     if (wantGlow && !this.glow) {
       this.glow = new GlowPipeline(this.gl);
@@ -313,13 +322,16 @@ export class StageRenderer implements GameRenderer {
     this.pickups.reset(state.cols, state.rows);
     this.acid.reset(state.cols, state.rows);
     this.goo.reset(state.cols, state.rows);
+    this.spikes.reset(state.cols, state.rows);
     this.flames.reset(state.cols, state.rows);
     this.charges.sync(state, NO_EVENTS, this.seats, arena);
     this.pickups.sync(state, NO_EVENTS, this.seats, arena);
     this.enemies.startRound(state);
     this.slimes.startRound(state);
+    this.mummies.startRound(state);
     this.acid.sync(state);
     this.goo.sync(state, NO_EVENTS, null, true);
+    this.spikes.sync(state, NO_EVENTS, null, true);
     this.flames.sync(state, this.colorOf, this.liftOf, true);
     this.tags.startRound(state, info, this.seats);
     this.alpha = 0;
@@ -329,7 +341,7 @@ export class StageRenderer implements GameRenderer {
   /**
    * Hands every shader the round can need to the driver now, while the round is
    * being set up: flames, sparks, smoke, debris, pickups, the shield bubble, the
-   * acid and goo puddles and a spare charge (charges join the scene only when laid). Compiled at first use
+   * acid and goo puddles, the spikes and a spare charge (charges join the scene only when laid). Compiled at first use
    * instead, they froze the frame of the first charge and of the first blast of
    * a session (up to a fifth of a second on an integrated GPU).
    */
@@ -339,6 +351,7 @@ export class StageRenderer implements GameRenderer {
     if (spare) this.scene.add(spare);
     const hideAcid = this.acid.prepare();
     const hideGoo = this.goo.prepare();
+    const hideSpikes = this.spikes.prepare();
     try {
       this.gl.compile(this.scene, this.rig.camera);
       this.glow?.compile(this.scene, this.rig.camera);
@@ -346,6 +359,7 @@ export class StageRenderer implements GameRenderer {
       if (spare) this.scene.remove(spare);
       hideAcid();
       hideGoo();
+      hideSpikes();
     }
   }
 
@@ -358,8 +372,10 @@ export class StageRenderer implements GameRenderer {
     this.pickups.sync(state, events, this.seats, arena);
     this.enemies.sync(state, events, arena);
     this.slimes.sync(state, events, arena);
+    this.mummies.sync(state, events, arena);
     this.acid.sync(state);
     this.goo.sync(state, events, arena);
+    this.spikes.sync(state, events, arena);
     this.flames.sync(state, this.colorOf, this.liftOf, false);
     this.tags.sync(state);
     for (const event of events) this.playEvent(event, arena);
@@ -414,6 +430,8 @@ export class StageRenderer implements GameRenderer {
       acid: this.acid.probe(),
       slimes: this.slimes.probe(),
       goo: this.goo.probe(),
+      mummies: this.mummies.probe(),
+      spikes: this.spikes.probe(),
       frame: this.rig.frameOf(),
       motion: { calm: this.calm, shake: this.rig.shakeLevel },
     };
@@ -492,6 +510,8 @@ export class StageRenderer implements GameRenderer {
       this.acid.update(alpha, dt, time);
       this.slimes.update(alpha, dt, time, arena);
       this.goo.update(dt, time);
+      this.mummies.update(alpha, dt, time, arena);
+      this.spikes.update(dt);
       this.flames.update(dt, this.colorOf);
       this.tags.update(alpha, dt, this.players);
       this.festival?.update(time);
@@ -578,6 +598,8 @@ export class StageRenderer implements GameRenderer {
     this.enemies.dispose();
     this.slimes.dispose();
     this.goo.dispose();
+    this.mummies.dispose();
+    this.spikes.dispose();
     this.acid.dispose();
     this.charges.dispose();
     this.players.dispose();
