@@ -112,6 +112,28 @@ export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   tone(v, { type: 'sine', from: 90, via: [260, 0.4], to: 160, duration: 0.16, gain: 0.14, pan, at: 0.05 });
 }
 
+/** A player turned zombie by acid: a hiss, then a low groan that bends down. */
+export function playerZombified(v: Voice, pan: number): void {
+  noise(v, { filter: 'highpass', from: 2600, to: 7000, duration: 0.4, gain: 0.12, pan });
+  tone(v, {
+    type: 'sawtooth',
+    from: 150,
+    via: [190, 0.3],
+    to: 95,
+    duration: 0.7,
+    gain: 0.16,
+    pan,
+    at: 0.12,
+    vibrato: [7, 12],
+  });
+}
+
+/** A zombie player back to itself: a rising tin chime. */
+export function playerCured(v: Voice, pan: number): void {
+  tone(v, { type: 'triangle', from: 520, to: 1040, duration: 0.22, gain: 0.2, pan });
+  tone(v, { type: 'sine', from: 1040, to: 1560, duration: 0.2, gain: 0.12, pan, at: 0.12 });
+}
+
 /** A player stepping into slime: a sticky squelch. */
 export function playerSlowed(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 700, to: 300, q: 4, duration: 0.22, gain: 0.16, pan });
@@ -119,9 +141,6 @@ export function playerSlowed(v: Voice, pan: number): void {
 }
 
 export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
-  if (cause === 'acid') {
-    noise(v, { filter: 'highpass', from: 2600, to: 7000, duration: 0.45, gain: 0.14, pan });
-  }
   if (cause === 'fall') {
     tone(v, { from: 1500, to: 180, duration: 0.75, gain: 0.26, pan });
     return;

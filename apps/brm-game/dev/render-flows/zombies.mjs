@@ -1,7 +1,8 @@
 /**
  * The zombies and their acid: a wandering zombie and a chasing one next to the
  * automata, a blast that bursts one and leaves its puddle, the puddle drying up
- * and a zombie riding a collapsing slab down. Checks the stage against the state.
+ * an automaton turned zombie by the acid and back to itself, and a zombie riding
+ * a collapsing slab down. Checks the stage against the state.
  *
  *   node scripts/shot.mjs --url "dev/render-sandbox.html?paused=1" --script dev/render-flows/zombies.mjs --out .shots/qa-stage/zombies
  */
@@ -82,6 +83,32 @@ export default async function (ctx) {
     'it rides its slab down',
   );
   await snap(ctx, 'falling');
+
+  // An automaton walks into acid: green tin, red eyes, arms out; then it is itself again.
+  const turned = await run(ctx, (s) => {
+    s.restart({ size: { cols: 7, rows: 7 }, roundSeconds: 0 });
+    s.stage((state, t) => {
+      t.clear(1, 1, 5, 5);
+      t.player(0, { x: 3, y: 1, facing: 2 });
+      t.player(1, { x: 5, y: 5 });
+      t.acid(3, 2);
+    });
+    const events = s.play(0.5, [{ move: 2, alt: null, bomb: false }]);
+    s.play(0.4);
+    return { turned: events.filter((e) => e.type === 'playerZombified').length, probe: s.probe() };
+  });
+  assert(turned.turned === 1, 'the acid turns the automaton');
+  assert(turned.probe.players[0].zombie > 0.9, `it looks like a zombie (${turned.probe.players[0].zombie})`);
+  await snap(ctx, 'turned');
+  const cured = await run(ctx, (s) => {
+    s.stage((state) => {
+      state.players[0].zombieTicks = 2;
+    });
+    const events = s.play(0.6);
+    return { cured: events.filter((e) => e.type === 'playerCured').length, probe: s.probe() };
+  });
+  assert(cured.cured === 1, 'the spell ends');
+  assert(cured.probe.players[0].zombie < 0.05, 'it looks like itself again');
 
   // Close up: one wandering, one chasing (red eyes), facing the camera.
   await run(ctx, (s) => {

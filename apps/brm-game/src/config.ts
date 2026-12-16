@@ -76,8 +76,13 @@ export const ENEMY = {
   },
   /** An enemy and a player touch when they are closer than this along both axes (tile units). */
   reach: 0.6,
-  /** Ticks the acid puddle left by a zombie stays on its cell — and stays lethal (10 s). */
+  /** Ticks the acid puddle left by a zombie stays on its cell (10 s). */
   acidTicks: 600,
+  /**
+   * Ticks a player who steps into acid stays a zombie (10 s): it cannot lay charges,
+   * the zombies leave it alone and its touch takes out the other automata.
+   */
+  zombifyTicks: 600,
   /**
    * Ticks a slime that has just split is not hurt by flames: as long as the flames
    * of the blast that split it (SIM.flameTicks), so both halves get away from it.

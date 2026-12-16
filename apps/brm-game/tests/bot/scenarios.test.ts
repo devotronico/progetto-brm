@@ -124,6 +124,34 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(Math.round(player(state, 0).x)).toBeLessThan(5);
   });
 
+  it('gets away from a player turned zombie', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 5, 5);
+    teleport(state, 1, 8, 5);
+    player(state, 1).zombieTicks = 400;
+    const bot1 = createBot(1, difficulty, 11);
+    const bot0 = createBot(0, difficulty, 7);
+    const log: GameEvent[] = [];
+    for (let i = 0; i < 300 && state.phase !== 'over'; i++) {
+      log.push(...stepGame(state, [bot0.update(state), bot1.update(state)]));
+    }
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('turned zombie, it lays no charges and goes for the others', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 2, 1);
+    teleport(state, 1, 9, 9);
+    player(state, 0).zombieTicks = 600;
+    const start = Math.abs(2 - 9) + Math.abs(1 - 9);
+    const log = drive(state, difficulty, 240);
+    expect(chargesLaidBy(log, 0)).toBe(0);
+    const me = player(state, 0);
+    const near =
+      log.some((e) => e.type === 'playerDied' && e.player === 1) || Math.abs(me.x - 9) + Math.abs(me.y - 9) < start / 2;
+    expect(near).toBe(true);
+  });
+
   it('gets away from a slime coming its way', () => {
     const state = newGame({ ...FIELD, enemies: [{ cx: 8, cy: 5, kind: 'slime' }] }, { players: 2 });
     teleport(state, 0, 6, 5);

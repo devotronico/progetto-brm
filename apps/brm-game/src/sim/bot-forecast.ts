@@ -3,14 +3,15 @@
  *
  * Replays the fuse of every charge on the field — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
- * about to collapse, acid puddles and the enemies walking about — and records for each cell when it will be lethal ("spans",
+ * about to collapse, acid puddles, the enemies walking about and the players
+ * turned zombie — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
  * forecast is rebuilt without allocating.
  */
 import { ENEMY, SIM, TICK_RATE } from '../config';
-import { bombAtCell, overlapsCell, ringOf } from './game';
-import { CELL, DIR_DX, DIR_DY, type BombState, type GameState } from './types';
+import { bombAtCell, overlapsCell, playerSpeed, ringOf } from './game';
+import { CELL, DIR_DX, DIR_DY, type BombState, type Dir, type GameState } from './types';
 
 /** Lethal spans kept per cell; any further one is merged into its neighbour (the cautious way round). */
 export const MAX_SPANS = 3;
@@ -178,7 +179,7 @@ export class BlastForecast {
     }
 
     this.addCollapses(state, view.collapseLead);
-    this.addEnemies(state);
+    this.addEnemies(state, view.viewer);
   }
 
   /** Will anything lethal happen on this cell from now on? */
@@ -292,61 +293,87 @@ export class BlastForecast {
   }
 
   /**
-   * Acid is lethal until it dries. An enemy is lethal around itself: every cell
-   * it could walk to within ENEMY_REACH_CELLS steps, from the moment it could get
-   * there at its chasing pace until a while later - and further down the lane it
-   * is heading along, where it runs once it has seen somebody. A cell it would
-   * reach "right away" still leaves the time it takes to close the gap to a bite.
+   * Acid is as bad as lethal until it dries: a zombie lays no charges. An enemy
+   * is lethal around itself: every cell it could walk to within ENEMY_REACH_CELLS
+   * steps, from the moment it could get there at its fastest pace until a while
+   * later - and further down the lane it is heading along, where a zombie runs
+   * once it has seen somebody. A cell it would reach "right away" still leaves the
+   * time it takes to close the gap to a bite. A player turned zombie is a hunter
+   * too, for as long as it stays one; while the viewer is a zombie itself, acid,
+   * zombies and zombie players leave it alone.
    */
-  private addEnemies(state: GameState): void {
-    const { cols, grid } = state;
-    for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, 0, a.timer - 1);
-    if (state.enemies.length === 0) return;
-    const { enemyQueue: queue, enemySteps: steps, enemyFirst: first } = this;
+  private addEnemies(state: GameState, viewer: number): void {
+    const { cols } = state;
+    const me = state.players[viewer];
+    const spared = me && me.alive ? me.zombieTicks : 0;
+    for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, spared, a.timer - 1);
     for (const e of state.enemies) {
       // Ticks per cell at its fastest: a zombie may break into a chase at any moment.
       const perCell = TICK_RATE / (e.kind === 'slime' ? ENEMY.slime.speed : ENEMY.zombie.chaseSpeed);
-      const linger = Math.ceil(perCell * 3);
-      const rx = Math.round(e.x);
-      const ry = Math.round(e.y);
-      const here = ry * cols + rx;
-      // How far it already is from its cell centre, and which way.
-      const offset = Math.abs(e.x - rx) + Math.abs(e.y - ry);
-      const leaning = e.x > rx ? 1 : e.x < rx ? 3 : e.y > ry ? 2 : e.y < ry ? 0 : -1;
-      const lethalFrom = (distance: number): number => Math.max(0, Math.floor((distance - ENEMY.reach) * perCell));
-      this.enemyStamp += 1;
-      const stamp = this.enemyStamp;
-      steps[here] = 0;
-      first[here] = -1;
-      this.enemySeen[here] = stamp;
-      this.addSpan(here, 0, linger);
-      let tail = 0;
-      queue[tail++] = here;
-      for (let head = 0; head < tail; head++) {
-        const cell = queue[head];
-        if (steps[cell] >= ENEMY_REACH_CELLS) continue;
-        for (let d = 0; d < 4; d++) {
-          const next = cell + DIR_DX[d] + DIR_DY[d] * cols;
-          if (this.enemySeen[next] === stamp || grid[next] !== CELL.Empty || this.chargeAt[next] >= 0) continue;
-          this.enemySeen[next] = stamp;
-          steps[next] = steps[cell] + 1;
-          first[next] = cell === here ? d : first[cell];
-          queue[tail++] = next;
-          const distance = steps[next] + (first[next] === leaning ? -offset : offset);
-          const from = lethalFrom(distance);
-          this.addSpan(next, from, from + linger);
-        }
+      this.addHunter(state, e.x, e.y, e.dir, perCell, ENEMY.zombie.sight, e.kind === 'zombie' ? spared : 0, NEVER);
+    }
+    for (const p of state.players) {
+      if (!p.alive || p.index === viewer || p.zombieTicks === 0) continue;
+      this.addHunter(state, p.x, p.y, p.facing, TICK_RATE / playerSpeed(p), 0, spared, p.zombieTicks);
+    }
+  }
+
+  /** Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative ticks `floor` and `until`. */
+  private addHunter(
+    state: GameState,
+    x: number,
+    y: number,
+    dir: Dir,
+    perCell: number,
+    lane: number,
+    floor: number,
+    until: number,
+  ): void {
+    const { cols, grid } = state;
+    const { enemyQueue: queue, enemySteps: steps, enemyFirst: first } = this;
+    const span = (cell: number, from: number, to: number): void => {
+      this.addSpan(cell, Math.max(from, floor), Math.min(to, until));
+    };
+    const linger = Math.ceil(perCell * 3);
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const here = ry * cols + rx;
+    // How far it already is from its cell centre, and which way.
+    const offset = Math.abs(x - rx) + Math.abs(y - ry);
+    const leaning = x > rx ? 1 : x < rx ? 3 : y > ry ? 2 : y < ry ? 0 : -1;
+    const lethalFrom = (distance: number): number => Math.max(0, Math.floor((distance - ENEMY.reach) * perCell));
+    this.enemyStamp += 1;
+    const stamp = this.enemyStamp;
+    steps[here] = 0;
+    first[here] = -1;
+    this.enemySeen[here] = stamp;
+    span(here, 0, linger);
+    let tail = 0;
+    queue[tail++] = here;
+    for (let head = 0; head < tail; head++) {
+      const cell = queue[head];
+      if (steps[cell] >= ENEMY_REACH_CELLS) continue;
+      for (let d = 0; d < 4; d++) {
+        const next = cell + DIR_DX[d] + DIR_DY[d] * cols;
+        if (this.enemySeen[next] === stamp || grid[next] !== CELL.Empty || this.chargeAt[next] >= 0) continue;
+        this.enemySeen[next] = stamp;
+        steps[next] = steps[cell] + 1;
+        first[next] = cell === here ? d : first[cell];
+        queue[tail++] = next;
+        const distance = steps[next] + (first[next] === leaning ? -offset : offset);
+        const from = lethalFrom(distance);
+        span(next, from, from + linger);
       }
-      // Down the lane ahead, where it is heading (as far as a zombie sees).
-      const stride = DIR_DX[e.dir] + DIR_DY[e.dir] * cols;
-      let cell = here + stride;
-      for (let k = 1; k <= ENEMY.zombie.sight && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
-        if (k > ENEMY_REACH_CELLS) {
-          const from = lethalFrom(k + (e.dir === leaning ? -offset : offset));
-          this.addSpan(cell, from, from + linger);
-        }
-        cell += stride;
+    }
+    // Down the lane ahead, where it is heading.
+    const stride = DIR_DX[dir] + DIR_DY[dir] * cols;
+    let cell = here + stride;
+    for (let k = 1; k <= lane && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+      if (k > ENEMY_REACH_CELLS) {
+        const from = lethalFrom(k + (dir === leaning ? -offset : offset));
+        span(cell, from, from + linger);
       }
+      cell += stride;
     }
   }
 

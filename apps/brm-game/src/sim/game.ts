@@ -373,6 +373,7 @@ export function createGame(config: GameConfig): GameState {
       shield: false,
       invulnTicks: 0,
       slowed: false,
+      zombieTicks: 0,
       kills: 0,
       deathTick: -1,
       deathCause: null,
@@ -593,7 +594,9 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
       cx += DIR_DX[dir]!;
       cy += DIR_DY[dir]!;
       if (!canEnemyEnter(state, cx, cy)) break;
-      const player = state.players.find((p) => p.alive && Math.round(p.x) === cx && Math.round(p.y) === cy);
+      const player = state.players.find(
+        (p) => p.alive && p.zombieTicks === 0 && Math.round(p.x) === cx && Math.round(p.y) === cy,
+      );
       if (player) {
         best = { player, dir, distance };
         break;
@@ -801,6 +804,7 @@ function killPlayer(
 ): void {
   p.alive = false;
   p.moving = false;
+  p.zombieTicks = 0;
   p.deathTick = state.tick;
   p.deathCause = cause;
   p.killedBy = killedBy;
@@ -912,6 +916,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   state.tick += 1;
   for (const p of state.players) {
     if (p.invulnTicks > 0) p.invulnTicks -= 1;
+    if (p.zombieTicks > 0 && p.alive) {
+      p.zombieTicks -= 1;
+      if (p.zombieTicks === 0) events.push({ type: 'playerCured', player: p.index });
+    }
   }
 
   // 2. players: movement, then charge placement
@@ -930,7 +938,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       }
       p.moving = result === MOVED;
     }
-    if (input.bomb) tryPlaceBomb(state, p, events);
+    if (input.bomb && p.zombieTicks === 0) tryPlaceBomb(state, p, events);
   }
 
   // 3. sliding charges
@@ -943,7 +951,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const e of state.enemies) moveEnemy(state, e, events);
     for (const e of state.enemies) {
       for (const p of state.players) {
-        if (!p.alive || p.invulnTicks > 0) continue;
+        if (!p.alive || p.invulnTicks > 0 || (p.zombieTicks > 0 && e.kind === 'zombie')) continue;
         if (Math.abs(p.x - e.x) < ENEMY.reach && Math.abs(p.y - e.y) < ENEMY.reach) {
           hurtPlayer(state, p, 'enemy', null, events);
         }
@@ -1007,7 +1015,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const b of exploding) explode(state, b, events);
   }
 
-  // 7. blast damage, then acid, then goo
+  // 7. blast damage, then acid, then zombie bites, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
@@ -1019,7 +1027,25 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   if (state.acid.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
-      if (acidAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'acid', null, events);
+      if (p.zombieTicks > 0) continue;
+      const cx = Math.round(p.x);
+      const cy = Math.round(p.y);
+      if (!acidAtCell(state, cx, cy)) continue;
+      if (p.shield) {
+        hurtPlayer(state, p, 'enemy', null, events);
+        continue;
+      }
+      p.zombieTicks = ENEMY.zombifyTicks;
+      events.push({ type: 'playerZombified', player: p.index, cx, cy });
+    }
+  }
+  for (const z of state.players) {
+    if (!z.alive || z.zombieTicks === 0) continue;
+    for (const p of state.players) {
+      if (!p.alive || p.zombieTicks > 0 || p.invulnTicks > 0) continue;
+      if (Math.abs(p.x - z.x) < ENEMY.reach && Math.abs(p.y - z.y) < ENEMY.reach) {
+        hurtPlayer(state, p, 'enemy', z.index, events);
+      }
     }
   }
   for (const p of state.players) {

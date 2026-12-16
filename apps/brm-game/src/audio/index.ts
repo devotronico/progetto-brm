@@ -122,6 +122,12 @@ class WebAudioManager implements AudioManager {
         case 'enemySplit':
           sfx.enemySplit(voice, panOf(event.x));
           break;
+        case 'playerZombified':
+          sfx.playerZombified(voice, panOf(event.cx));
+          break;
+        case 'playerCured':
+          sfx.playerCured(voice, panOf(state.players[event.player]?.x ?? span / 2));
+          break;
         case 'puddleCleared':
           sfx.puddleCleared(voice, panOf(event.cx), event.kind);
           break;

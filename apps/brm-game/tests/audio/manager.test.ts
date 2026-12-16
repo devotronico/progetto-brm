@@ -71,6 +71,8 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemyDied', enemyId: 4, kind: 'zombie', cause: 'fall', killedBy: null, x: 1, y: 2, puddle: null },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
+  playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],
+  playerCured: [{ type: 'playerCured', player: 2 }],
   puddleCleared: [
     { type: 'puddleCleared', kind: 'acid', cx: 2, cy: 4 },
     { type: 'puddleCleared', kind: 'goo', cx: 5, cy: 4 },
@@ -79,7 +81,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'playerDied', player: 2, cause: 'blast', killedBy: 0, x: 3.2, y: 4 },
     { type: 'playerDied', player: 3, cause: 'fall', killedBy: null, x: 0.5, y: 4 },
     { type: 'playerDied', player: 1, cause: 'enemy', killedBy: null, x: 2, y: 4 },
-    { type: 'playerDied', player: 0, cause: 'acid', killedBy: null, x: 5, y: 4 },
+    { type: 'playerDied', player: 0, cause: 'enemy', killedBy: 1, x: 5, y: 4 },
   ],
   suddenDeathStarted: [{ type: 'suddenDeathStarted' }],
   ringWarning: [{ type: 'ringWarning', ring: 0, cells: [] }],

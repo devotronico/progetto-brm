@@ -414,6 +414,11 @@ class Brain {
       return;
     }
 
+    if (me.zombieTicks > 0) {
+      this.hunt(state, me, tick, calm, cover);
+      return;
+    }
+
     // Would a charge laid right here be survivable, and what would it achieve?
     let wayOut = -1;
     let hereYield = 0;
@@ -477,6 +482,39 @@ class Brain {
       }
     }
     this.follow(tick, this.routes, this.routes.havenNode(this.base, target));
+  }
+
+  /**
+   * Turned zombie, it lays no charges: it goes for the nearest automaton it could
+   * bite, over the cells where it can stay safe; with nobody to bite, it takes cover.
+   */
+  private hunt(state: GameState, me: PlayerState, tick: number, calm: boolean, cover: number): void {
+    const { routes, base, cols } = this;
+    const { havens, havenCount } = routes;
+    let best = -1;
+    let bestScore = Infinity;
+    for (let i = 0; i < havenCount; i++) {
+      const cell = havens[i]!;
+      const cx = cell % cols;
+      const cy = (cell - cx) / cols;
+      let near = Infinity;
+      for (const r of state.players) {
+        if (!r.alive || r.index === me.index || r.zombieTicks > 0) continue;
+        near = Math.min(near, Math.abs(r.x - cx) + Math.abs(r.y - cy));
+      }
+      if (near === Infinity) break;
+      const score = near * 1000 + routes.havenArrival(base, cell);
+      if (score < bestScore) {
+        bestScore = score;
+        best = cell;
+      }
+    }
+    if (best < 0) {
+      this.takeCover(state, me, tick, calm, cover);
+      return;
+    }
+    this.goal = best;
+    this.follow(tick, routes, routes.havenNode(base, best));
   }
 
   /** Nothing to gain: just get out of harm's way (or stay put when there is none). */

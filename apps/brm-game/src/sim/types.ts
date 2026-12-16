@@ -18,8 +18,10 @@
  *  - An entity at (x, y) OVERLAPS cell (cx, cy) when |x - cx| < 1 and |y - cy| < 1.
  *
  * TICK ORDER — one call to stepGame, while phase !== 'over':
- *   1. tick += 1; the event list is cleared; invulnerability timers tick down.
- *   2. Players, in index order: movement, then charge placement.
+ *   1. tick += 1; the event list is cleared; invulnerability timers tick down;
+ *      zombie timers of the living players tick down (event playerCured at 0).
+ *   2. Players, in index order: movement, then charge placement (never while
+ *      the player is a zombie).
  *   3. Sliding charges advance; then enemies, in id order, look around and move
  *      (see ENEMIES), and every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
@@ -36,9 +38,10 @@
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
  *      cell loses the shield (if any) or dies; every enemy standing on a flame
  *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits).
- *      Then acid: every living, non-invulnerable player standing on an acid cell
- *      loses the shield or dies. Then goo: every living player's `slowed` becomes
- *      "a slime puddle on its cell".
+ *      Then acid: every living, non-invulnerable player who is not a zombie and
+ *      stands on an acid cell loses the shield or becomes a zombie (see ZOMBIE
+ *      PLAYERS). Then zombie players bite. Then goo: every living player's
+ *      `slowed` becomes "a slime puddle on its cell".
  *   8. Pickups: a living player standing on a pickup's cell collects it.
  *   9. Sudden death (ring warnings / collapses).
  *  10. Round end bookkeeping.
@@ -127,6 +130,7 @@
  *  - Bite: a living enemy and a living, non-invulnerable player closer than
  *    ENEMY.reach along both axes: the player loses the shield
  *    (invulnTicks = SIM.shieldInvulnTicks) or dies (cause 'enemy', killedBy null).
+ *    A zombie neither sees nor bites a player who is a zombie; a slime bites it.
  *  - Hit: an enemy standing on a flame cell with guardTicks === 0 is hit.
  *      · A slime that has not split yet splits instead of dying: it becomes
  *        `split`, keeps its id, position and heading, and a second split slime
@@ -136,8 +140,8 @@
  *      · Any other enemy dies (killedBy = owner of the flame; it does not count
  *        as a kill) and leaves a puddle on its cell.
  *  - Puddles: a zombie leaves acid for ENEMY.acidTicks ticks; a newer puddle on
- *    the same cell restarts the timer. Acid hurts players like a flame (cause
- *    'acid', killedBy null). A slime leaves goo, one per cell, until the round
+ *    the same cell restarts the timer. Acid turns players into zombies (see
+ *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one per cell, until the round
  *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
  *    (event playerSlowed when it turns on). Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
@@ -147,6 +151,19 @@
  *  - Sudden death: an enemy on a collapsing ring falls (no puddle); puddles on it
  *    are removed.
  *  - Enemies do not count for the end of the round: only players do.
+ *
+ * ZOMBIE PLAYERS
+ *  - A player who steps into acid without a shield becomes a zombie for
+ *    ENEMY.zombifyTicks ticks (`zombieTicks`, event playerZombified); acid does
+ *    nothing more to it meanwhile. Its owner keeps moving it, at its own speed,
+ *    and it still collects pickups, but it lays no charges.
+ *  - Bite: a living zombie player and a living, non-invulnerable player who is
+ *    not a zombie, closer than ENEMY.reach along both axes, in index order: the
+ *    other loses the shield or dies (cause 'enemy', killedBy = the zombie
+ *    player, which counts as a kill).
+ *  - Flames, falls and slimes hurt it like any player. When the timer runs out
+ *    it is itself again (event playerCured); a dead player is no zombie.
+ *  - It counts as a living player for the end of the round.
  *
  * PICKUPS
  *  - bomb: maxBombs +1 (≤ SIM.maxBombs) · range: range +1 (≤ SIM.maxRange) ·
@@ -330,7 +347,7 @@ export interface GameConfig {
 }
 
 /** A flame, a collapsing ring, an enemy's bite, an acid puddle. */
-export type DeathCause = 'blast' | 'fall' | 'enemy' | 'acid';
+export type DeathCause = 'blast' | 'fall' | 'enemy';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -355,6 +372,8 @@ export interface PlayerState {
   invulnTicks: number;
   /** Is the player standing in a slime puddle (as of the end of the latest tick)? It walks slower. */
   slowed: boolean;
+  /** Ticks left as a zombie, after stepping into acid; 0 = itself. */
+  zombieTicks: number;
   kills: number;
   /** Tick of death, -1 while alive. */
   deathTick: number;
@@ -527,6 +546,10 @@ export type GameEvent =
   | { type: 'pickupSpawned'; pickupId: number; kind: PickupKind; cx: number; cy: number }
   | { type: 'pickupCollected'; pickupId: number; kind: PickupKind; player: number; cx: number; cy: number }
   | { type: 'pickupDestroyed'; pickupId: number; kind: PickupKind; cx: number; cy: number }
+  /** A player stepped into acid and became a zombie. */
+  | { type: 'playerZombified'; player: number; cx: number; cy: number }
+  /** A zombie player is itself again. */
+  | { type: 'playerCured'; player: number }
   /** An explosion wiped a puddle (one event per puddle). */
   | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }

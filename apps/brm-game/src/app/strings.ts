@@ -319,7 +319,7 @@ export const T = {
   enemies: {
     zombie: {
       name: 'Zombie',
-      effect: 'Ti insegue, morde, lascia acido.',
+      effect: 'Ti insegue; il suo acido ti trasforma.',
     },
     slime: {
       name: 'Slime',

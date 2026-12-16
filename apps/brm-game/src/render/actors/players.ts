@@ -1,6 +1,6 @@
 /**
  * The players: one tin automaton per participant, animated from the state
- * (position, facing, shield, invulnerability, death) and from visual time
+ * (position, facing, shield, invulnerability, zombie spell, death) and from visual time
  * (walk cycle, idle bob, blinking, squash, tumbling, the victory dance).
  */
 import {
@@ -63,6 +63,13 @@ void main() {
 `;
 
 const _white = new Color(1, 1, 1);
+/** A zombie automaton: sickly green tin and red lamps for eyes. */
+const ZOMBIE_SKIN = new Color(0.5, 0.95, 0.38);
+const ZOMBIE_GLOW = new Color(0.16, 0.36, 0.04);
+const _black = new Color(0, 0, 0);
+const ZOMBIE_EYES = new Color(2.2, 0.25, 0.15);
+/** Ticks before the spell ends from which the automaton flickers back to itself. */
+const CURE_WARNING_TICKS = 120;
 const _axis = new Vector3();
 const _quat = new Quaternion();
 
@@ -79,6 +86,8 @@ class Puppet {
   readonly bubble: Mesh;
   readonly skin = new MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x4a4a5c });
   readonly glow: MeshBasicMaterial;
+  /** The colour of the eye lamps when the automaton is itself. */
+  readonly glowColor: Color;
   private readonly model: AutomatonModel;
   private readonly solid: Mesh[];
 
@@ -91,7 +100,8 @@ class Puppet {
     const model = buildAutomaton(seat.look);
     this.model = model;
     // Eyes are brighter than white so that they bloom and read as little lamps.
-    this.glow = new MeshBasicMaterial({ color: new Color(seat.look.light).lerp(_white, 0.55).multiplyScalar(1.7) });
+    this.glowColor = new Color(seat.look.light).lerp(_white, 0.55).multiplyScalar(1.7);
+    this.glow = new MeshBasicMaterial({ color: this.glowColor.clone() });
 
     this.body = new Mesh(model.body, this.skin);
     this.body.position.y = AUTOMATON.hipY;
@@ -169,6 +179,10 @@ interface Actor {
   shield: boolean;
   bubble: number;
   invuln: number;
+  /** Ticks left as a zombie (state), and how much of one it looks right now (0..1). */
+  zombie: number;
+  ghoul: number;
+  dripIn: number;
   seed: number;
   dancing: boolean;
   danceTime: number;
@@ -233,6 +247,8 @@ export class PlayersView {
         this.scene.add(puppet.root);
       }
       puppet.skin.color.copy(_white);
+      puppet.glow.color.copy(puppet.glowColor);
+      puppet.skin.emissive.setRGB(0, 0, 0);
       puppet.rig.position.set(0, 0, 0);
       puppet.rig.quaternion.identity();
       puppet.rig.scale.setScalar(1);
@@ -258,6 +274,9 @@ export class PlayersView {
         shield: p.shield,
         bubble: p.shield ? 1 : 0,
         invuln: p.invulnTicks,
+        zombie: p.zombieTicks,
+        ghoul: p.zombieTicks > 0 ? 1 : 0,
+        dripIn: 0,
         seed: this.rng.next() * 10,
         dancing: false,
         danceTime: 0,
@@ -283,6 +302,7 @@ export class PlayersView {
       actor.moving = p.moving;
       actor.speed = Math.min(7, Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY) * TICK_RATE);
       actor.invuln = p.invulnTicks;
+      actor.zombie = p.zombieTicks;
       if (actor.phase === 'alive') {
         if (actor.shield && !p.shield && p.alive) {
           actor.bubble = 0;
@@ -293,14 +313,23 @@ export class PlayersView {
       }
     }
     for (const event of events) {
-      if (event.type !== 'bombPlaced') continue;
-      const actor = this.actors[event.owner];
-      if (actor) actor.squash = 0;
+      if (event.type === 'bombPlaced') {
+        const actor = this.actors[event.owner];
+        if (actor) actor.squash = 0;
+      } else if (event.type === 'playerZombified') {
+        this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), false);
+      } else if (event.type === 'playerCured') {
+        const actor = this.actors[event.player];
+        if (actor && actor.phase === 'alive') {
+          this.effects.shieldPop(arena.cellX(actor.x), AUTOMATON.centerY, arena.cellZ(actor.y), actor.seat.light);
+        }
+      }
     }
   }
 
   private die(actor: Actor, fell: boolean, arena: ArenaView): void {
     actor.dancing = false;
+    actor.puppet.skin.emissive.setRGB(0, 0, 0);
     actor.shield = false;
     actor.puppet.bubble.visible = false;
     const wx = arena.cellX(actor.x);
@@ -346,14 +375,15 @@ export class PlayersView {
   }
 
   /** How every automaton is drawn right now (for the sandbox checks): world position, visibility, shield. */
-  probe(): { phase: string; shown: boolean; x: number; y: number; z: number; shield: boolean }[] {
-    return this.actors.map(({ phase, puppet }) => ({
+  probe(): { phase: string; shown: boolean; x: number; y: number; z: number; shield: boolean; zombie: number }[] {
+    return this.actors.map(({ phase, puppet, ghoul }) => ({
       phase,
       shown: puppet.root.visible && puppet.rig.visible,
       x: puppet.root.position.x,
       y: puppet.rig.position.y,
       z: puppet.root.position.z,
       shield: puppet.bubble.visible,
+      zombie: ghoul,
     }));
   }
 
@@ -401,10 +431,27 @@ export class PlayersView {
       }
     }
 
+    // Turned zombie by acid: green tin, red eyes, arms held out; it flickers back to itself just before the spell ends.
+    const spell =
+      actor.zombie === 0 ? 0 : actor.zombie < CURE_WARNING_TICKS && ((actor.zombie >> 3) & 1) === 1 ? 0.3 : 1;
+    actor.ghoul = damp(actor.ghoul, spell, 10, dt);
+    const ghoul = actor.ghoul;
+    puppet.skin.color.copy(_white).lerp(ZOMBIE_SKIN, ghoul);
+    puppet.skin.emissive.copy(_black).lerp(ZOMBIE_GLOW, ghoul);
+    puppet.glow.color.copy(puppet.glowColor).lerp(ZOMBIE_EYES, ghoul);
+    lean += 0.18 * ghoul;
+    if (ghoul > 0.5) {
+      actor.dripIn -= dt;
+      if (actor.dripIn <= 0) {
+        actor.dripIn = 0.25 + this.rng.next() * 0.35;
+        this.effects.acidBubble(wx, wz);
+      }
+    }
+
     puppet.root.position.set(wx, 0, wz);
     puppet.root.rotation.y = actor.yaw;
     rig.position.y = hop;
-    rig.rotation.set(lean, 0, step * 0.055 * stride);
+    rig.rotation.set(lean, 0, step * 0.055 * stride + Math.sin(time * 2.1 + actor.seed) * 0.09 * ghoul);
     rig.scale.set(1 + 0.2 * q, 1 - 0.3 * q, 1 + 0.2 * q);
 
     feet[0].position.z = step * 0.1 * stride;
@@ -412,8 +459,10 @@ export class PlayersView {
     feet[1].position.z = -step * 0.1 * stride;
     feet[1].position.y = Math.max(0, -lift) * 0.055 * stride;
     const wave = dancing ? Math.sin(actor.danceTime * 10.8) * 0.35 : 0;
-    arms[0].rotation.set(-step * 0.75 * stride, 0, -raise * (2.5 + wave));
-    arms[1].rotation.set(step * 0.75 * stride, 0, raise * (2.5 - wave));
+    const reach = -1.45 * ghoul;
+    const swing = 0.75 * stride * (1 - 0.8 * ghoul);
+    arms[0].rotation.set(reach - step * swing, 0, -raise * (2.5 + wave));
+    arms[1].rotation.set(reach + step * swing, 0, raise * (2.5 - wave));
 
     // The head is tipped back a little so that the face shows from the high camera.
     head.rotation.set(

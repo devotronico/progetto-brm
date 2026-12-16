@@ -229,7 +229,8 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
         ctx.stroke();
       }
       ctx.fillStyle = look.color;
-      ctx.strokeStyle = look.dark;
+      // A player turned zombie by acid wears a green rim.
+      ctx.strokeStyle = player.zombieTicks > 0 ? '#86d94a' : look.dark;
       ctx.lineWidth = Math.max(2, cell * 0.09);
       ctx.beginPath();
       ctx.arc(x, y, cell * 0.36, 0, Math.PI * 2);
