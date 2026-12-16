@@ -2,7 +2,9 @@
  * Black-box tests of the ENEMIES rules (header of src/sim/types.ts): the zombie
  * that wanders until it hits a wall, chases the players it sees, bites the ones
  * it touches, dies in a blast and leaves an acid puddle behind; the slime that
- * splits in two at the first blast and leaves slowing goo at the second.
+ * splits in two at the first blast and leaves slowing goo at the second; the
+ * mummy under its pyramid and its spikes; the alien, its laser, its teleport and
+ * its portal.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -11,6 +13,9 @@ import { CELL, DIR, type ArenaDef, type EnemyState, type GameState, type PlacedE
 import {
   BOMB,
   arena,
+  openArena,
+  dropPickup,
+  setCrate,
   eventsOf,
   go,
   jsonRoundTrip,
@@ -40,6 +45,7 @@ const zombie = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'zombie
 const slime = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'slime' });
 const SLIME_STEP = ENEMY.slime.speed / TICK_RATE;
 const mummy = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'mummy' });
+const alien = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'alien' });
 
 function enemy(state: GameState, index = 0): EnemyState {
   const e = state.enemies[index];
@@ -90,6 +96,8 @@ describe('enemies · creation', () => {
         guardTicks: 0,
         sheltered: false,
         powerTicks: 0,
+        aimTicks: 0,
+        reloadTicks: 0,
       },
       {
         id: 3,
@@ -105,10 +113,13 @@ describe('enemies · creation', () => {
         guardTicks: 0,
         sheltered: false,
         powerTicks: 0,
+        aimTicks: 0,
+        reloadTicks: 0,
       },
     ]);
     expect(s.acid).toEqual([]);
     expect(s.spikes).toEqual([]);
+    expect(s.portals).toEqual([]);
     expect(s.nextId).toBe(4);
   });
 
@@ -646,6 +657,174 @@ describe('enemies · mummy', () => {
   });
 });
 
+describe('enemies · alien', () => {
+  /** A hall with the players out of the way, in the corners of rows 1 and 7. */
+  function hall(enemies: PlacedEnemy[], players = 2): GameState {
+    const s = newGame(withEnemies(HALL, enemies), { players });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 11, 7);
+    if (players > 2) teleport(s, 2, 1, 7);
+    return s;
+  }
+
+  it('wanders and never chases: seeing a player it stops, aims, and its laser takes the player out', () => {
+    const s = hall([alien(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    run(s, 10);
+    expect(enemy(s).x).toBeCloseTo(9 - (10 * ENEMY.alien.speed) / TICK_RATE, 9);
+    enemy(s).x = 9;
+    teleport(s, 0, 3, 4);
+    let log = step(s);
+    expect(theEvent(log, 'alienAiming')).toMatchObject({ dir: DIR.Left, cx: 9, cy: 4 });
+    expect(eventsOf(log, 'enemySpotted')).toEqual([]);
+    expect(enemy(s)).toMatchObject({ aimTicks: ENEMY.alien.aimTicks, chasing: false, moving: false });
+    log = run(s, ENEMY.alien.aimTicks - 1);
+    expect(eventsOf(log, 'laserFired')).toEqual([]);
+    expect(enemy(s).x).toBe(9);
+    log = step(s);
+    expect(theEvent(log, 'laserFired')).toMatchObject({ dir: DIR.Left, cx: 9, cy: 4, length: 6, player: 0 });
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 0, cause: 'laser', killedBy: null });
+    expect(enemy(s).aimTicks).toBe(0);
+  });
+
+  it('the shield takes the shot; it shoots at most once every ENEMY.alien.reloadTicks ticks', () => {
+    const s = hall([alien(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    teleport(s, 0, 4, 4);
+    player(s, 0).shield = true;
+    const log: ReturnType<typeof step> = [];
+    while (eventsOf(log, 'laserFired').length < 2 && s.tick < 400) log.push(...step(s));
+    const aims = eventsOf(log, 'alienAiming');
+    const shots = eventsOf(log, 'laserFired');
+    expect(shots[0]).toMatchObject({ player: 0, length: 5 });
+    expect(shots[0]!.tick - aims[0]!.tick).toBe(ENEMY.alien.aimTicks);
+    expect(theEvent(log, 'shieldBroken')).toMatchObject({ player: 0, tick: shots[0]!.tick });
+    // Meanwhile it walked on towards player 0: it aims again on the first cell centre once reloaded.
+    const gap = aims[1]!.tick - aims[0]!.tick;
+    expect(gap).toBeGreaterThanOrEqual(ENEMY.alien.reloadTicks);
+    expect(gap).toBeLessThanOrEqual(ENEMY.alien.reloadTicks + ticksPerCell(ENEMY.alien.speed / TICK_RATE));
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 0, cause: 'laser', tick: shots[1]!.tick });
+  });
+
+  it('a player who leaves the line while it aims is spared; crates and charges stop the beam', () => {
+    const s = newGame(withEnemies(openArena(11, 9), [alien(6, 4)]));
+    teleport(s, 0, 2, 4);
+    teleport(s, 1, 9, 7);
+    enemy(s).dir = DIR.Left;
+    let log = step(s);
+    expect(theEvent(log, 'alienAiming')).toMatchObject({ dir: DIR.Left });
+    log = run(s, ENEMY.alien.aimTicks, only(0, go(DIR.Down)));
+    expect(theEvent(log, 'laserFired')).toMatchObject({ length: 5, player: null });
+    expect(player(s, 0).alive).toBe(true);
+    // Aiming again at player 0, now on row 5 below it... a crate rises in between.
+    teleport(s, 0, 2, 4);
+    enemy(s).reloadTicks = 0;
+    log = step(s);
+    expect(theEvent(log, 'alienAiming')).toMatchObject({ dir: DIR.Left });
+    setCrate(s, 4, 4);
+    log = run(s, ENEMY.alien.aimTicks);
+    expect(theEvent(log, 'laserFired')).toMatchObject({ length: 1, player: null });
+    expect(player(s, 0).alive).toBe(true);
+  });
+
+  it('teleports away from a coming blast, to the free cell farthest from the players, and outlives it', () => {
+    const s = hall([alien(6, 4)]);
+    stageCharge(s, 0, 4, 4, { timer: ENEMY.alien.dodgeLeadTicks + 10, range: 3 });
+    let log = run(s, 10);
+    expect(eventsOf(log, 'alienTeleported')).toEqual([]);
+    log = step(s);
+    // (9, 1) and (3, 7) are both 8 steps from the nearest player and 16 from both: row order picks (9, 1).
+    expect(theEvent(log, 'alienTeleported')).toMatchObject({ cx: 9, cy: 1 });
+    expect(enemy(s)).toMatchObject({ x: 9, y: 1, aimTicks: 0, powerTicks: ENEMY.alien.powerTicks - 1 });
+    log = run(s, ENEMY.alien.dodgeLeadTicks + SIM.flameTicks);
+    expect(eventsOf(log, 'explosion')).toHaveLength(1);
+    expect(eventsOf(log, 'enemyDied')).toEqual([]);
+    expect(eventsOf(log, 'alienTeleported')).toEqual([]);
+  });
+
+  it('a jump cuts its aim short', () => {
+    const s = hall([alien(9, 4)]);
+    enemy(s).dir = DIR.Left;
+    teleport(s, 0, 4, 4);
+    player(s, 0).invulnTicks = 600;
+    step(s);
+    expect(enemy(s).aimTicks).toBe(ENEMY.alien.aimTicks);
+    stageCharge(s, 1, 10, 4, { timer: 20, range: 2 });
+    const log = run(s, ENEMY.alien.aimTicks);
+    expect(eventsOf(log, 'alienTeleported')).toHaveLength(1);
+    expect(eventsOf(log, 'laserFired')).toEqual([]);
+  });
+
+  it('with its power spent a blast takes it out and it leaves a portal, which sends players elsewhere until a blast breaks it', () => {
+    const s = hall([alien(8, 4)], 3);
+    enemy(s).powerTicks = 500;
+    stageFlame(s, Math.round(enemy(s).x), 4, 1, 1);
+    let log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'alien', cause: 'blast', killedBy: 1, puddle: 'portal' });
+    expect(s.portals).toEqual([{ cx: 8, cy: 4 }]);
+    run(s, SIM.flameTicks + 1);
+    teleport(s, 0, 6, 4);
+    log = run(s, 30, only(0, go(DIR.Right)));
+    const jump = theEvent(log, 'playerTeleported');
+    expect(jump).toMatchObject({ player: 0 });
+    expect(Math.round(jump.fromX)).toBe(8);
+    const p = player(s, 0);
+    expect(p.alive).toBe(true);
+    expect(Number.isInteger(p.x) && Number.isInteger(p.y)).toBe(true);
+    expect(s.grid[p.y * s.cols + p.x]).toBe(CELL.Empty);
+    expect(p.x === 8 && p.y === 4).toBe(false);
+    expect(s.portals).toHaveLength(1);
+    // A player that walks back in goes through again.
+    teleport(s, 2, 9, 4);
+    log = run(s, 30, [null, null, go(DIR.Left)]);
+    expect(theEvent(log, 'playerTeleported')).toMatchObject({ player: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 2, 1, 7);
+    stageCharge(s, 1, 6, 4, { timer: 1, range: 3 });
+    log = step(s);
+    expect(theEvent(log, 'puddleCleared')).toMatchObject({ kind: 'portal', cx: 8, cy: 4 });
+    expect(s.portals).toEqual([]);
+  });
+
+  it('a portal drops a player only on safe floor: no flame, puddle, pickup or charge, and away from enemies', () => {
+    const s = newGame(arena(['#######', '#1--3-#', '#-----#', '#4--2-#', '#######', '#######', '#######']));
+    // Every cell but (5, 3) is taken by something to keep clear of.
+    s.portals.push({ cx: 2, cy: 1 });
+    s.acid.push({ cx: 1, cy: 1, timer: 900 }, { cx: 3, cy: 3, timer: 900 });
+    s.goo.push({ cx: 3, cy: 1 }, { cx: 2, cy: 2 }, { cx: 4, cy: 3 });
+    s.spikes.push({ cx: 1, cy: 2 }, { cx: 4, cy: 2 });
+    stageFlame(s, 3, 2, 1, 900);
+    dropPickup(s, 'bomb', 1, 3);
+    stageCharge(s, 1, 2, 3, { timer: 900 });
+    // A mummy kept under its pyramid on (5, 1) by a flame: its cell and the ones next to it, (4, 1) and (5, 2).
+    s.enemies.push({
+      id: s.nextId++,
+      kind: 'mummy',
+      x: 5,
+      y: 1,
+      dir: DIR.Down,
+      moving: false,
+      chasing: false,
+      targetX: 5,
+      targetY: 1,
+      split: false,
+      guardTicks: 0,
+      sheltered: true,
+      powerTicks: 900,
+      aimTicks: 0,
+      reloadTicks: 0,
+    });
+    stageFlame(s, 5, 1, 1, 900);
+    teleport(s, 0, 2, 2);
+    teleport(s, 1, 5, 3);
+    player(s, 0).invulnTicks = 900;
+    const log = step(s, only(0, go(DIR.Up)));
+    expect(eventsOf(log, 'playerTeleported')).toEqual([]);
+    const all = run(s, 20, only(0, go(DIR.Up)));
+    expect(theEvent(all, 'playerTeleported')).toMatchObject({ player: 0, cx: 5, cy: 3 });
+  });
+});
+
 describe('zombie players', () => {
   /** Player 0 turned zombie by a puddle at (cx, cy); returns the tick it happened. */
   function zombify(s: GameState, cx: number, cy: number): number {
@@ -830,7 +1009,15 @@ describe('enemies · rounds', () => {
       }
       return hashes;
     };
-    const def = withEnemies(HALL, [zombie(4, 4), zombie(8, 4), zombie(6, 4), slime(10, 4), slime(2, 4), mummy(6, 1)]);
+    const def = withEnemies(HALL, [
+      zombie(4, 4),
+      zombie(8, 4),
+      zombie(6, 4),
+      slime(10, 4),
+      slime(2, 4),
+      mummy(6, 1),
+      alien(6, 7),
+    ]);
     const a = newGame(def, { seed: 9 });
     const b = jsonRoundTrip(newGame(def, { seed: 9 }));
     expect(play(a)).toEqual(play(b));

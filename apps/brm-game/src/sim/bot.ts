@@ -1127,6 +1127,9 @@ class Brain {
     for (const s of state.spikes) {
       if (s.cx === cx && s.cy === cy) return true;
     }
+    for (const p of state.portals) {
+      if (p.cx === cx && p.cy === cy) return true;
+    }
     for (const f of state.flames) {
       if (f.cx !== cx || f.cy !== cy) continue;
       const toEdge = Math.abs(me.x - cx) + Math.abs(me.y - cy) - 0.5;
@@ -1138,9 +1141,13 @@ class Brain {
   }
 }
 
-/** Could a charge laid now take this enemy out? Not a mummy that will be under its pyramid by then. */
+/**
+ * Could a charge laid now take this enemy out? Not a mummy that will be under its
+ * pyramid by then, nor an alien that will have teleported away.
+ */
 function blastable(e: EnemyState): boolean {
-  return e.kind !== 'mummy' || (!e.sheltered && e.powerTicks > SIM.bombFuseTicks);
+  if (e.kind !== 'mummy' && e.kind !== 'alien') return true;
+  return !e.sheltered && e.powerTicks > SIM.bombFuseTicks;
 }
 
 /** Steps onto the centre of the bot's own cell, then stands still. */

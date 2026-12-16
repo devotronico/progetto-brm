@@ -95,6 +95,10 @@ interface StageTools {
   mummy(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A floor of spikes on (cx, cy). */
   spikes(cx: number, cy: number): void;
+  /** Puts an alien on (cx, cy); `patch` sets its heading, aim, power and so on. */
+  alien(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** A portal on (cx, cy). */
+  portal(cx: number, cy: number): void;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
 }
@@ -474,6 +478,7 @@ function boot(): void {
       target.acid = target.acid.filter((a) => !inside(a.cx, a.cy));
       target.goo = target.goo.filter((g) => !inside(g.cx, g.cy));
       target.spikes = target.spikes.filter((g) => !inside(g.cx, g.cy));
+      target.portals = target.portals.filter((g) => !inside(g.cx, g.cy));
     },
     cell(cx, cy, value) {
       target.grid[cy * target.cols + cx] = value;
@@ -525,6 +530,8 @@ function boot(): void {
         guardTicks: 0,
         sheltered: false,
         powerTicks: 0,
+        aimTicks: 0,
+        reloadTicks: 0,
         ...patch,
       };
       target.enemies.push(enemy);
@@ -541,6 +548,12 @@ function boot(): void {
     },
     spikes(cx, cy) {
       target.spikes.push({ cx, cy });
+    },
+    alien(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'alien', ...patch });
+    },
+    portal(cx, cy) {
+      target.portals.push({ cx, cy });
     },
   });
 

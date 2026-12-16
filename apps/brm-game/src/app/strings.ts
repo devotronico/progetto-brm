@@ -329,6 +329,10 @@ export const T = {
       name: 'Mummia',
       effect: 'Ti insegue, si ripara, lascia spine.',
     },
+    alien: {
+      name: 'Alieno',
+      effect: 'Spara laser, sparisce, lascia un portale.',
+    },
   } satisfies Record<EnemyKind, { name: string; effect: string }>,
 
   settings: {

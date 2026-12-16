@@ -134,6 +134,11 @@ const LINEN = new Color(0.91, 0.86, 0.72);
 const LINEN_DARK = new Color(0.72, 0.66, 0.52);
 const BLADE = new Color(0.82, 0.85, 0.92);
 const MUMMY_GLOW = new Color(1, 0.75, 0.3);
+const WARP = new Color(0.37, 0.9, 1);
+const WARP_PINK = new Color(1, 0.36, 0.7);
+const ALIEN_SKIN = new Color(0.5, 0.88, 0.84);
+const SUIT = new Color(0.72, 0.76, 0.84);
+const LASER = new Color(1, 0.3, 0.64);
 const SLIME = new Color(0.95, 0.37, 0.82);
 const SLIME_DARK = new Color(0.62, 0.17, 0.55);
 const SLIME_GLOW = new Color(1, 0.55, 0.9);
@@ -710,6 +715,100 @@ export class Effects {
         0.7,
       );
     }
+  }
+
+  /**
+   * Something blinking out of one place or into another (an alien teleporting, a
+   * player through a portal): a column of cyan and pink stars and a flash.
+   */
+  warp(x: number, z: number, arriving: boolean): void {
+    const r = this.rng;
+    for (let i = this.n(arriving ? 16 : 12); i > 0; i--) {
+      const a = r.next() * TAU;
+      const radius = 0.15 + r.next() * 0.3;
+      this.sparks.emit(
+        STAR,
+        x + Math.cos(a) * radius,
+        0.1 + r.next() * 0.9,
+        z + Math.sin(a) * radius,
+        -Math.sin(a) * 1.6,
+        arriving ? -0.6 - r.next() : 1.6 + r.next() * 2.4,
+        Math.cos(a) * 1.6,
+        r.next() < 0.6 ? WARP : WARP_PINK,
+        0.7 + r.next() * 0.4,
+      );
+    }
+    this.lights.flash(x, 0.8, z, WARP, 5 * this.flashScale, 0.25);
+  }
+
+  /** An alien taken out by a blast: bits of its silver suit, a puff of cyan and a pink flash. */
+  alienBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 12; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.4 + r.next() * 3;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        0.35 + r.next() * 0.5,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        3.2 + r.next() * 3.4,
+        Math.sin(a) * speed,
+        r.next() < 0.5 ? SUIT : ALIEN_SKIN,
+        0.9 + r.next() * 0.6,
+        1.2 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(14); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2.4;
+      this.sparks.emit(
+        STAR,
+        x,
+        0.5,
+        z,
+        Math.cos(a) * speed,
+        1 + r.next() * 3,
+        Math.sin(a) * speed,
+        r.next() < 0.5 ? WARP : WARP_PINK,
+        0.8,
+      );
+    }
+    this.lights.flash(x, 1, z, WARP_PINK, 8 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /** The end of a laser shot, where the beam struck: hot pink sparks and a flash. */
+  laserHit(x: number, y: number, z: number, hit: boolean): void {
+    const r = this.rng;
+    for (let i = this.n(hit ? 12 : 6); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 2.6;
+      this.sparks.emit(GLINT, x, y, z, Math.cos(a) * speed, 0.6 + r.next() * 2.4, Math.sin(a) * speed, LASER, 0.9);
+    }
+    this.lights.flash(x, y + 0.3, z, LASER, (hit ? 6 : 3) * this.flashScale, 0.18);
+  }
+
+  /** A portal broken by a blast: the swirl collapses inwards in a burst of stars. */
+  portalCollapse(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(14); i > 0; i--) {
+      const a = r.next() * TAU;
+      const radius = 0.45;
+      this.sparks.emit(
+        STAR,
+        x + Math.cos(a) * radius,
+        0.1,
+        z + Math.sin(a) * radius,
+        -Math.cos(a) * 2.2,
+        1.5 + r.next() * 2,
+        -Math.sin(a) * 2.2,
+        r.next() < 0.5 ? WARP : WARP_PINK,
+        0.7,
+      );
+    }
+    this.lights.flash(x, 0.5, z, WARP, 4 * this.flashScale, 0.2);
   }
 
   /** A player squelching into a slime puddle. */

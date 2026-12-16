@@ -23,12 +23,13 @@
  *   2. Players, in index order: movement, then charge placement (never while
  *      the player is a zombie).
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
- *      under its pyramid or comes out of it, then each one looks around and
- *      moves (see ENEMIES); then every living enemy that touches a player bites it.
+ *      under its pyramid or comes out of it, an alien teleports away; then each
+ *      one, in id order, looks around and moves, or an aiming alien counts down
+ *      and shoots (see ENEMIES); then every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it).
- *   5. Flames, burning crates, acid puddles, the flame guard of split slimes
- *      and the pyramid power of the mummies:
+ *   5. Flames, burning crates, acid puddles, the flame guard of split slimes,
+ *      the power of mummies and aliens and the reload of the aliens:
  *      timers tick down, expired ones are removed (a crate that finishes burning
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
@@ -44,7 +45,8 @@
  *      stands on an acid cell loses the shield or becomes a zombie (see ZOMBIE
  *      PLAYERS). Then zombie players bite. Then spikes: every living,
  *      non-invulnerable player standing on a spikes cell loses the shield or
- *      dies (cause 'spikes', killedBy null). Then goo: every living player's
+ *      dies (cause 'spikes', killedBy null). Then portals: every living player
+ *      on a portal cell is teleported (see ENEMIES). Then goo: every living player's
  *      `slowed` becomes "a slime puddle on its cell".
  *   8. Pickups: a living player standing on a pickup's cell collects it.
  *   9. Sudden death (ring warnings / collapses).
@@ -143,6 +145,25 @@
  *    A sheltered mummy does not move, does not bite and is not hurt by flames.
  *    Its cell is solid: players (except one already overlapping it), charges
  *    and other enemies cannot enter it; blasts go through.
+ *  - Alien: wanders at ENEMY.alien.speed and never chases. On a cell centre with
+ *    reloadTicks === 0 it looks around like a zombie (ENEMY.alien.sight, zombie
+ *    players included); seeing somebody it turns that way, stops and aims:
+ *    aimTicks = ENEMY.alien.aimTicks, reloadTicks = ENEMY.alien.reloadTicks
+ *    (event alienAiming). While aiming it does not move; its aimTicks count down
+ *    in step 3 and at 0 it shoots along its heading (event laserFired): the beam
+ *    covers up to ENEMY.alien.sight cells, stops before the first cell that is
+ *    not Empty, holds a charge or a pyramid, and at the first living player whose
+ *    cell it covers, who loses the shield or dies (cause 'laser', killedBy null;
+ *    an invulnerable player stops the beam unharmed).
+ *  - Alien's teleport. With powerTicks === 0, an alien whose rounded cell is
+ *    threatened (as for the pyramid, with ENEMY.alien.dodgeLeadTicks) jumps,
+ *    before moving, to the free cell farthest from the automata: an Empty cell
+ *    with no charge, flame, pyramid or other enemy on it, not threatened; the
+ *    one with the largest distance (|dx| + |dy|) to the nearest living player,
+ *    then the largest sum of distances, then the first in row order. It lands on
+ *    the centre, stops aiming, does not move again on that tick and
+ *    powerTicks = ENEMY.alien.powerTicks (event alienTeleported). With no such
+ *    cell it stays.
  *  - Between two centres it keeps going; if the cell ahead stops being enterable
  *    (a charge was laid, the floor collapsed) it turns back.
  *  - Bite: a living enemy and a living, non-invulnerable player closer than
@@ -163,7 +184,12 @@
  *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
  *    (event playerSlowed when it turns on). A mummy leaves spikes, one per cell,
  *    until the round ends: they hurt players like a flame (cause 'spikes',
- *    killedBy null). Puddles block nobody and no blast,
+ *    killedBy null). An alien leaves a portal, one per cell, until the round
+ *    ends: a living player on it is moved to the centre of a free floor cell
+ *    picked with the round's random generator (event playerTeleported): Empty,
+ *    with no charge, flame, puddle, portal, pyramid or pickup, not threatened
+ *    (ENEMY.alien.dodgeLeadTicks), not on the ring flashing its warning, with no
+ *    enemy on it or next to it. With no such cell nothing happens. Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
@@ -366,8 +392,8 @@ export interface GameConfig {
   loot?: boolean;
 }
 
-/** A flame, a collapsing ring, an enemy's bite, an acid puddle. */
-export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes';
+/** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser. */
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -468,8 +494,12 @@ export interface EnemyState {
   guardTicks: number;
   /** Mummy: is it under its pyramid? Flames do not hurt it, it neither moves nor bites, and its cell is solid. */
   sheltered: boolean;
-  /** Mummy: ticks before it can raise its pyramid again; 0 = ready (its eyes glow). */
+  /** Mummy and alien: ticks before it can raise its pyramid or teleport again; 0 = ready (its eyes glow). */
   powerTicks: number;
+  /** Alien: ticks left aiming before the shot, standing still; 0 = not aiming. */
+  aimTicks: number;
+  /** Alien: ticks before it may start aiming again. */
+  reloadTicks: number;
 }
 
 export interface AcidState {
@@ -491,8 +521,14 @@ export interface SpikesState {
   cy: number;
 }
 
+/** A portal left by an alien: it stays until the round ends, a blast breaks it or its cell collapses. */
+export interface PortalState {
+  cx: number;
+  cy: number;
+}
+
 /** What a dead enemy leaves on its cell. */
-export type PuddleKind = 'acid' | 'goo' | 'spikes';
+export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal';
 
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
@@ -539,6 +575,7 @@ export interface GameState {
   /** Slime puddles left by the slimes, at most one per cell. */
   goo: GooState[];
   spikes: SpikesState[];
+  portals: PortalState[];
   collapse: CollapseState;
   /** Next id for charges, pickups and enemies. */
   nextId: number;
@@ -581,6 +618,14 @@ export type GameEvent =
   | { type: 'mummySheltered'; enemyId: number; cx: number; cy: number }
   /** A mummy came out of its pyramid. */
   | { type: 'mummyUncovered'; enemyId: number; cx: number; cy: number }
+  /** An alien saw somebody, stopped and started aiming along `dir` from its cell. */
+  | { type: 'alienAiming'; enemyId: number; dir: Dir; cx: number; cy: number }
+  /** An alien shot: the beam covers `length` cells from (cx, cy) along `dir`; `player` is who it hit. */
+  | { type: 'laserFired'; enemyId: number; dir: Dir; cx: number; cy: number; length: number; player: number | null }
+  /** An alien teleported away from (fromX, fromY) to the centre of (cx, cy). */
+  | { type: 'alienTeleported'; enemyId: number; fromX: number; fromY: number; cx: number; cy: number }
+  /** A player stepped into a portal and came out at the centre of (cx, cy). */
+  | { type: 'playerTeleported'; player: number; fromX: number; fromY: number; cx: number; cy: number }
   /** A player stepped into acid and became a zombie. */
   | { type: 'playerZombified'; player: number; cx: number; cy: number }
   /** A zombie player is itself again. */

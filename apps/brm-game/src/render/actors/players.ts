@@ -318,6 +318,16 @@ export class PlayersView {
         if (actor) actor.squash = 0;
       } else if (event.type === 'playerZombified') {
         this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), false);
+      } else if (event.type === 'playerTeleported') {
+        const actor = this.actors[event.player];
+        if (actor) {
+          // Out of the portal, onto its landing cell: no frames in between.
+          actor.prevX = actor.x;
+          actor.prevY = actor.y;
+          actor.speed = 0;
+        }
+        this.effects.warp(arena.cellX(event.fromX), arena.cellZ(event.fromY), false);
+        this.effects.warp(arena.cellX(event.cx), arena.cellZ(event.cy), true);
       } else if (event.type === 'playerCured') {
         const actor = this.actors[event.player];
         if (actor && actor.phase === 'alive') {

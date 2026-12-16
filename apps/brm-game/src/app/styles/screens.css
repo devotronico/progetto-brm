@@ -1080,11 +1080,11 @@
 }
 
 /* The tools, as the cells they paint: two rows of swatches under the Strumento row. */
-/* Two rows of nine: terrain, spawn points and the eraser; then pickups and enemies. */
+/* Two rows of ten: terrain, spawn points and, at the end, the eraser; then pickups and enemies. */
 .mc-editor__palette {
   --cell: 2.25rem;
   display: grid;
-  grid-template-columns: repeat(9, var(--cell));
+  grid-template-columns: repeat(10, var(--cell));
   justify-content: center;
   gap: 0.4rem;
   margin: 0.55rem 0 0.2rem;
@@ -1109,7 +1109,12 @@
 
 .mc-editor__tool--erase {
   grid-row: 1;
-  grid-column: 9;
+  grid-column: 10;
+}
+
+/* The pickups start the second row, leaving a gap before the eraser. */
+.mc-editor__tool--second-row {
+  grid-column-start: 1;
 }
 
 .mc-editor__tool .mc-cell {
@@ -1324,11 +1329,11 @@
   margin-top: 0.02em;
 }
 
-/* Six pickups and three enemies: tight rows, so that the sheet stays within a 16:9 window. */
+/* Six pickups and four enemies: tight rows, so that the sheet stays within a 16:9 window. */
 .mc-legend {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.18rem;
   margin: 0;
   padding: 0;
   list-style: none;

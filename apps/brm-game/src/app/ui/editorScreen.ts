@@ -266,7 +266,12 @@ export function createEditorScreen(options: EditorScreenOptions): EditorScreen {
       const swatch = h(
         'button',
         {
-          class: tool === 'erase' ? 'mc-editor__tool mc-editor__tool--erase' : 'mc-editor__tool',
+          class:
+            tool === 'erase'
+              ? 'mc-editor__tool mc-editor__tool--erase'
+              : tool === PICKUP_KINDS[0]
+                ? 'mc-editor__tool mc-editor__tool--second-row'
+                : 'mc-editor__tool',
           type: 'button',
           tabindex: -1,
           title: toolName(tool),

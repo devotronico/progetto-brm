@@ -57,7 +57,7 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'slime', 'mummy'] as const;
+export const ENEMY_KINDS = ['zombie', 'slime', 'mummy', 'alien'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
@@ -80,6 +80,20 @@ export const ENEMY = {
     /** It shelters under its pyramid when a blast would reach it within this many ticks (1 s). */
     shelterLeadTicks: 60,
     /** Ticks before the pyramid can be raised again, counted from when it was raised (15 s). */
+    powerTicks: 900,
+  },
+  alien: {
+    /** Tiles per second: it wanders and never chases, it shoots. */
+    speed: 1.5,
+    /** How many cells far it sees and its laser reaches, ahead and to its sides. */
+    sight: 6,
+    /** Ticks it stands still aiming, its warning beam on, before the shot (0.5 s). */
+    aimTicks: 30,
+    /** Ticks between the start of one aim and the next: one shot every 2 s at most. */
+    reloadTicks: 120,
+    /** It teleports away when a blast would reach it within this many ticks (1 s), like the mummy's pyramid. */
+    dodgeLeadTicks: 60,
+    /** Ticks before it can teleport again, counted from the jump (15 s). */
     powerTicks: 900,
   },
   slime: {

@@ -92,6 +92,32 @@ export function enemySpotted(v: Voice, pan: number, kind: EnemyKind): void {
   noise(v, { filter: 'bandpass', from: 420, to: 260, q: 5, duration: 0.5, gain: 0.1, pan, attack: 0.06 });
 }
 
+/** An alien taking aim: a thin whine charging up. */
+export function alienAiming(v: Voice, pan: number): void {
+  tone(v, { type: 'sine', from: 600, to: 2400, duration: 0.5, gain: 0.08, pan, vibrato: [24, 40] });
+  tone(v, { type: 'square', from: 300, to: 1200, duration: 0.5, gain: 0.03, pan });
+}
+
+/** An alien's laser: a sharp falling zap, with a crackle when it hits somebody. */
+export function laserFired(v: Voice, pan: number, hit: boolean): void {
+  tone(v, { type: 'sawtooth', from: 2600, to: 220, duration: 0.22, gain: 0.16, pan });
+  tone(v, { type: 'square', from: 1800, to: 160, duration: 0.18, gain: 0.06, pan, at: 0.01 });
+  if (hit) noise(v, { filter: 'highpass', from: 2500, to: 5000, duration: 0.16, gain: 0.14, pan, at: 0.04 });
+}
+
+/** An alien teleporting: a warble sliding up and away, then back down where it lands. */
+export function alienTeleported(v: Voice, panFrom: number, panTo: number): void {
+  tone(v, { type: 'sine', from: 300, to: 1800, duration: 0.22, gain: 0.16, pan: panFrom, vibrato: [30, 80] });
+  tone(v, { type: 'sine', from: 1800, to: 500, duration: 0.24, gain: 0.14, pan: panTo, at: 0.18, vibrato: [30, 80] });
+}
+
+/** A player through a portal: a swirling whoosh, then a pop on the other side. */
+export function playerTeleported(v: Voice, panFrom: number, panTo: number): void {
+  noise(v, { filter: 'bandpass', from: 400, to: 2600, q: 3, duration: 0.3, gain: 0.14, pan: panFrom });
+  tone(v, { type: 'triangle', from: 220, via: [880, 0.6], to: 660, duration: 0.3, gain: 0.14, pan: panFrom });
+  tone(v, { type: 'sine', from: 900, to: 1400, duration: 0.08, gain: 0.16, pan: panTo, at: 0.28 });
+}
+
 /** A mummy raising its pyramid: stone grinding up out of the floor, then a thud. */
 export function mummySheltered(v: Voice, pan: number): void {
   noise(v, { filter: 'lowpass', from: 500, to: 1400, duration: 0.25, gain: 0.22, pan, attack: 0.05 });
@@ -111,6 +137,20 @@ export function enemyDied(v: Voice, pan: number, puddle: PuddleKind | null): voi
     noise(v, { filter: 'highpass', from: 3800, to: 6000, duration: 0.7, gain: 0.07, pan, at: 0.12, attack: 0.1 });
   if (puddle === 'goo')
     tone(v, { type: 'sine', from: 140, via: [90, 0.5], to: 60, duration: 0.35, gain: 0.22, pan, at: 0.1 });
+  if (puddle === 'portal') {
+    // A hole in space opening with a hum.
+    tone(v, {
+      type: 'sine',
+      from: 120,
+      via: [360, 0.5],
+      to: 240,
+      duration: 0.6,
+      gain: 0.16,
+      pan,
+      at: 0.1,
+      vibrato: [6, 20],
+    });
+  }
   if (puddle === 'spikes') {
     // A ring of blades springing up out of the floor.
     tone(v, { type: 'square', from: 1300, to: 1700, duration: 0.12, gain: 0.07, pan, at: 0.12 });
@@ -125,10 +165,14 @@ export function enemySplit(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 300, to: 220, duration: 0.18, gain: 0.16, pan: pan + 0.25, at: 0.22 });
 }
 
-/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap. */
+/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap, a portal implodes. */
 export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   if (kind === 'acid') {
     noise(v, { filter: 'highpass', from: 5000, to: 2500, duration: 0.4, gain: 0.08, pan, at: 0.05, attack: 0.04 });
+    return;
+  }
+  if (kind === 'portal') {
+    tone(v, { type: 'sine', from: 700, to: 90, duration: 0.3, gain: 0.16, pan, at: 0.04, vibrato: [20, 40] });
     return;
   }
   if (kind === 'spikes') {
@@ -171,6 +215,9 @@ export function playerSlowed(v: Voice, pan: number): void {
 export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
   if (cause === 'spikes') {
     noise(v, { filter: 'highpass', from: 3000, to: 6000, duration: 0.08, gain: 0.2, pan });
+  }
+  if (cause === 'laser') {
+    noise(v, { filter: 'bandpass', from: 4000, to: 1500, q: 2, duration: 0.18, gain: 0.16, pan });
   }
   if (cause === 'fall') {
     tone(v, { from: 1500, to: 180, duration: 0.75, gain: 0.26, pan });

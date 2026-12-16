@@ -23,7 +23,7 @@ import type { ArenaDef, Dir, PlayerInput } from '../sim/types';
  * 2: the 'device' message (a player switches controls on a seat) and seats waiting for a controller.
  * 3: voices - the 'mic' message, the microphone of every computer of the room, voice packets.
  * 4: custom maps - the options of a room and the settings of a match may carry the map itself.
- * 5: enemies - a custom map may carry zombies, slimes and mummies, which every computer of the room simulates.
+ * 5: enemies - a custom map may carry zombies, slimes, mummies and aliens, which every computer of the room simulates.
  */
 export const PROTOCOL_VERSION = 5;
 

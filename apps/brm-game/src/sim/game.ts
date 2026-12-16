@@ -28,6 +28,7 @@ import {
   type GameEvent,
   type GameState,
   type PickupState,
+  type PortalState,
   type SpikesState,
   type PlayerInput,
   type PlayerState,
@@ -87,6 +88,13 @@ export function acidAtCell(state: GameState, cx: number, cy: number): AcidState 
 export function spikesAtCell(state: GameState, cx: number, cy: number): SpikesState | null {
   for (const s of state.spikes) {
     if (s.cx === cx && s.cy === cy) return s;
+  }
+  return null;
+}
+
+export function portalAtCell(state: GameState, cx: number, cy: number): PortalState | null {
+  for (const p of state.portals) {
+    if (p.cx === cx && p.cy === cy) return p;
   }
   return null;
 }
@@ -173,6 +181,7 @@ export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean
 /** Walking speed of an enemy in tiles per second. */
 export function enemySpeed(e: EnemyState): number {
   if (e.kind === 'slime') return ENEMY.slime.speed;
+  if (e.kind === 'alien') return ENEMY.alien.speed;
   if (e.kind === 'mummy') return e.chasing ? ENEMY.mummy.chaseSpeed : ENEMY.mummy.speed;
   return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
 }
@@ -365,6 +374,8 @@ export function createGame(config: GameConfig): GameState {
     guardTicks: 0,
     sheltered: false,
     powerTicks: 0,
+    aimTicks: 0,
+    reloadTicks: 0,
   }));
 
   const usedSpawns = new Set<number>();
@@ -426,6 +437,7 @@ export function createGame(config: GameConfig): GameState {
     acid: [],
     goo: [],
     spikes: [],
+    portals: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
@@ -609,7 +621,7 @@ interface Sighting {
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
   let best: Sighting | null = null;
   // Ahead, then to the right, then to the left: never behind.
-  const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : ENEMY.zombie.sight;
+  const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' ? ENEMY.alien.sight : ENEMY.zombie.sight;
   const blind = e.kind === 'zombie';
   for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
     let cx = e.x;
@@ -634,7 +646,18 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
 /** The heading of an enemy standing on a cell centre (see ENEMIES in types.ts); null when it has to wait. */
 function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null {
   const open = (dir: Dir): boolean => canEnemyEnter(state, e.x + DIR_DX[dir]!, e.y + DIR_DY[dir]!);
-  const seen = e.kind === 'slime' ? null : lookAround(state, e);
+  if (e.kind === 'alien') {
+    // It does not chase: it stops and takes aim.
+    const target = e.reloadTicks === 0 ? lookAround(state, e) : null;
+    if (target !== null) {
+      e.dir = target.dir;
+      e.aimTicks = ENEMY.alien.aimTicks;
+      e.reloadTicks = ENEMY.alien.reloadTicks;
+      events.push({ type: 'alienAiming', enemyId: e.id, dir: target.dir, cx: e.x, cy: e.y });
+      return null;
+    }
+  }
+  const seen = e.kind === 'slime' || e.kind === 'alien' ? null : lookAround(state, e);
   if (seen !== null) {
     if (!e.chasing) {
       events.push({ type: 'enemySpotted', enemyId: e.id, kind: e.kind, player: seen.player.index, x: e.x, y: e.y });
@@ -698,17 +721,42 @@ function moveEnemy(state: GameState, e: EnemyState, events: GameEvent[]): void {
   e.moving = e.x !== startX || e.y !== startY;
 }
 
+/** An aiming alien shoots along its heading (see Alien in types.ts). */
+function fireLaser(state: GameState, e: EnemyState, events: GameEvent[]): void {
+  let cx = e.x;
+  let cy = e.y;
+  let length = 0;
+  let hit: PlayerState | null = null;
+  for (let distance = 1; distance <= ENEMY.alien.sight && hit === null; distance++) {
+    cx += DIR_DX[e.dir]!;
+    cy += DIR_DY[e.dir]!;
+    if (!canEnemyEnter(state, cx, cy)) break;
+    length = distance;
+    hit = state.players.find((p) => p.alive && Math.round(p.x) === cx && Math.round(p.y) === cy) ?? null;
+  }
+  events.push({
+    type: 'laserFired',
+    enemyId: e.id,
+    dir: e.dir,
+    cx: e.x,
+    cy: e.y,
+    length,
+    player: hit === null ? null : hit.index,
+  });
+  if (hit !== null && hit.invulnTicks === 0) hurtPlayer(state, hit, 'laser', null, events);
+}
+
 /**
- * The cells a blast will reach soon (see the mummy's pyramid in types.ts): from
- * every charge whose timer is at most ENEMY.mummy.shelterLeadTicks or which
- * stands on a flame. As cell indices.
+ * The cells a blast will reach within `lead` ticks (see the mummy's pyramid in
+ * types.ts): from every charge whose timer is at most `lead` or which stands on
+ * a flame. As cell indices.
  */
-function threatenedCells(state: GameState): Set<number> {
+function threatenedCells(state: GameState, lead: number): Set<number> {
   const cells = new Set<number>();
   for (const b of state.bombs) {
     const cx = Math.round(b.x);
     const cy = Math.round(b.y);
-    if (b.timer > ENEMY.mummy.shelterLeadTicks && !flameAtCell(state, cx, cy)) continue;
+    if (b.timer > lead && !flameAtCell(state, cx, cy)) continue;
     for (const c of computeBlast(state, cx, cy, b.range, b.pierce, b.id).cells) cells.add(c.cy * state.cols + c.cx);
   }
   return cells;
@@ -721,7 +769,7 @@ function shelterMummies(state: GameState, events: GameEvent[]): void {
     if (e.kind !== 'mummy' || (!e.sheltered && e.powerTicks > 0)) continue;
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    threats ??= threatenedCells(state);
+    threats ??= threatenedCells(state, ENEMY.mummy.shelterLeadTicks);
     const threatened = threats.has(cy * state.cols + cx);
     if (e.sheltered) {
       if (threatened || flameAtCell(state, cx, cy)) continue;
@@ -739,7 +787,82 @@ function shelterMummies(state: GameState, events: GameEvent[]): void {
   }
 }
 
-/** What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes. */
+/** Aliens: away from a blast that is coming, as far from the automata as they can get. Returns who jumped. */
+function teleportAliens(state: GameState, events: GameEvent[]): EnemyState[] | null {
+  let threats: Set<number> | null = null;
+  let jumped: EnemyState[] | null = null;
+  for (const e of state.enemies) {
+    if (e.kind !== 'alien' || e.powerTicks > 0) continue;
+    const fromX = e.x;
+    const fromY = e.y;
+    threats ??= threatenedCells(state, ENEMY.alien.dodgeLeadTicks);
+    if (!threats.has(Math.round(fromY) * state.cols + Math.round(fromX))) continue;
+    const landing = farthestCell(state, e, threats);
+    if (landing === null) continue;
+    e.x = landing % state.cols;
+    e.y = (landing - e.x) / state.cols;
+    e.aimTicks = 0;
+    e.chasing = false;
+    e.moving = false;
+    e.powerTicks = ENEMY.alien.powerTicks;
+    events.push({ type: 'alienTeleported', enemyId: e.id, fromX, fromY, cx: e.x, cy: e.y });
+    (jumped ??= []).push(e);
+  }
+  return jumped;
+}
+
+/** Where a teleporting alien lands (see Alien's teleport in types.ts), as a cell index; null when nowhere. */
+function farthestCell(state: GameState, alien: EnemyState, threats: Set<number>): number | null {
+  const { cols, rows } = state;
+  const living = state.players.filter((p) => p.alive);
+  let best: number | null = null;
+  let bestNear = -1;
+  let bestSum = -1;
+  for (let cy = 1; cy < rows - 1; cy++) {
+    for (let cx = 1; cx < cols - 1; cx++) {
+      const cell = cy * cols + cx;
+      if (threats.has(cell) || !canEnemyEnter(state, cx, cy) || flameAtCell(state, cx, cy)) continue;
+      if (state.enemies.some((o) => o !== alien && overlapsCell(o.x, o.y, cx, cy))) continue;
+      let near = Infinity;
+      let sum = 0;
+      for (const p of living) {
+        const d = Math.abs(Math.round(p.x) - cx) + Math.abs(Math.round(p.y) - cy);
+        near = Math.min(near, d);
+        sum += d;
+      }
+      if (near > bestNear || (near === bestNear && sum > bestSum)) {
+        best = cell;
+        bestNear = near;
+        bestSum = sum;
+      }
+    }
+  }
+  return best;
+}
+
+/** Where a portal sends a player (see Puddles in types.ts), as a cell index; null when nowhere. */
+function portalLanding(state: GameState): number | null {
+  const { cols, rows } = state;
+  const threats = threatenedCells(state, ENEMY.alien.dodgeLeadTicks);
+  const warning = state.collapse.warningRing;
+  const free: number[] = [];
+  for (let cy = 1; cy < rows - 1; cy++) {
+    for (let cx = 1; cx < cols - 1; cx++) {
+      const cell = cy * cols + cx;
+      if (threats.has(cell) || !canEnemyEnter(state, cx, cy)) continue;
+      if (warning >= 0 && ringOf(cols, rows, cx, cy) === warning) continue;
+      if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
+      if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
+      if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy)) continue;
+      // Neither on an enemy nor right next to one.
+      if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
+      free.push(cell);
+    }
+  }
+  return free.length > 0 ? free[randomInt(state, free.length)]! : null;
+}
+
+/** What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes, an alien a portal. */
 function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): PuddleKind {
   if (kind === 'slime') {
     if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
@@ -748,6 +871,10 @@ function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy:
   if (kind === 'mummy') {
     if (!spikesAtCell(state, cx, cy)) state.spikes.push({ cx, cy });
     return 'spikes';
+  }
+  if (kind === 'alien') {
+    if (!portalAtCell(state, cx, cy)) state.portals.push({ cx, cy });
+    return 'portal';
   }
   // A newer acid puddle on the same cell starts over.
   const existing = acidAtCell(state, cx, cy);
@@ -847,7 +974,7 @@ function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
   }
 }
 
-/** An explosion wipes the acid, the goo and the spikes on a cell it reaches. */
+/** An explosion wipes the acid, the goo, the spikes and the portal on a cell it reaches. */
 function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
   if (state.acid.length > 0) {
     const acid = acidAtCell(state, cx, cy);
@@ -868,6 +995,13 @@ function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEv
     if (spikes) {
       state.spikes.splice(state.spikes.indexOf(spikes), 1);
       events.push({ type: 'puddleCleared', kind: 'spikes', cx, cy });
+    }
+  }
+  if (state.portals.length > 0) {
+    const portal = portalAtCell(state, cx, cy);
+    if (portal) {
+      state.portals.splice(state.portals.indexOf(portal), 1);
+      events.push({ type: 'puddleCleared', kind: 'portal', cx, cy });
     }
   }
 }
@@ -947,6 +1081,7 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.acid = state.acid.filter((a) => !inRing(a.cx, a.cy));
   state.goo = state.goo.filter((g) => !inRing(g.cx, g.cy));
   state.spikes = state.spikes.filter((s) => !inRing(s.cx, s.cy));
+  state.portals = state.portals.filter((p) => !inRing(p.cx, p.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -1027,8 +1162,17 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   // 3b. enemies: steering and moving, then bites
   if (state.enemies.length > 0) {
     shelterMummies(state, events);
+    const jumped = teleportAliens(state, events);
     for (const e of state.enemies) {
-      if (!e.sheltered) moveEnemy(state, e, events);
+      // An alien that has just landed stays put until the next tick.
+      if (e.sheltered || jumped?.includes(e)) continue;
+      if (e.aimTicks > 0) {
+        e.moving = false;
+        e.aimTicks -= 1;
+        if (e.aimTicks === 0) fireLaser(state, e, events);
+        continue;
+      }
+      moveEnemy(state, e, events);
     }
     for (const e of state.enemies) {
       if (e.sheltered) continue;
@@ -1062,6 +1206,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   for (const e of state.enemies) {
     if (e.guardTicks > 0) e.guardTicks -= 1;
     if (e.powerTicks > 0) e.powerTicks -= 1;
+    if (e.reloadTicks > 0) e.reloadTicks -= 1;
   }
   if (state.burning.length > 0) {
     const still: typeof state.burning = [];
@@ -1098,7 +1243,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const b of exploding) explode(state, b, events);
   }
 
-  // 7. blast damage, then acid, then zombie bites, then spikes, then goo
+  // 7. blast damage, then acid, then zombie bites, then spikes, then portals, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
@@ -1135,6 +1280,18 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
       if (spikesAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'spikes', null, events);
+    }
+  }
+  if (state.portals.length > 0) {
+    for (const p of state.players) {
+      if (!p.alive || !portalAtCell(state, Math.round(p.x), Math.round(p.y))) continue;
+      const landing = portalLanding(state);
+      if (landing === null) continue;
+      const fromX = p.x;
+      const fromY = p.y;
+      p.x = landing % state.cols;
+      p.y = (landing - p.x) / state.cols;
+      events.push({ type: 'playerTeleported', player: p.index, fromX, fromY, cx: p.x, cy: p.y });
     }
   }
   for (const p of state.players) {

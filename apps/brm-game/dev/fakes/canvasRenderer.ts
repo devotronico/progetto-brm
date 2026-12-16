@@ -197,7 +197,27 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       }
     }
 
+    for (const portal of current.portals) {
+      ctx.strokeStyle = '#5fe3f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px(portal.cx) + cell / 2, py(portal.cy) + cell / 2, cell * 0.36, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     for (const enemy of current.enemies) {
+      if (enemy.aimTicks > 0) {
+        // The warning beam, straight ahead.
+        ctx.strokeStyle = '#ff4fa3';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2);
+        ctx.lineTo(
+          px(enemy.x + [0, 1, 0, -1][enemy.dir]! * 6) + cell / 2,
+          py(enemy.y + [-1, 0, 1, 0][enemy.dir]! * 6) + cell / 2,
+        );
+        ctx.stroke();
+      }
       if (enemy.sheltered) {
         // The pyramid.
         ctx.fillStyle = '#e0b46a';
@@ -209,7 +229,14 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
         continue;
       }
       ctx.fillStyle = enemy.chasing ? '#e5484d' : '#2a1f3d';
-      ctx.strokeStyle = enemy.kind === 'slime' ? '#f25fd0' : enemy.kind === 'mummy' ? '#e6c98a' : '#86d94a';
+      ctx.strokeStyle =
+        enemy.kind === 'slime'
+          ? '#f25fd0'
+          : enemy.kind === 'mummy'
+            ? '#e6c98a'
+            : enemy.kind === 'alien'
+              ? '#5fe3f0'
+              : '#86d94a';
       ctx.lineWidth = Math.max(2, cell * 0.09);
       ctx.beginPath();
       ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);

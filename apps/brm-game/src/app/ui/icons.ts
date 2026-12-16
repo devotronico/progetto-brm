@@ -41,6 +41,7 @@ export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   zombie: '#86d94a',
   slime: '#f25fd0',
   mummy: '#e6c98a',
+  alien: '#5fe3f0',
 };
 
 const ICONS: Readonly<Record<IconName, string>> = {
@@ -72,6 +73,17 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <path d="M5 9.4h14v3.4H5z" fill="${INK}"/>
     <circle cx="9.3" cy="11.1" r="1.3" fill="#ffd34d"/>
     <circle cx="14.7" cy="11.1" r="1.3" fill="#ffd34d"/>`,
+
+  // A big bulb of a head on antennae, two huge slanted eyes with a glint.
+  alien: `
+    <path d="M8.4 5.6L6.6 1.9M15.6 5.6l1.8-3.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="6.4" cy="1.9" r="1.4" fill="currentColor"/>
+    <circle cx="17.6" cy="1.9" r="1.4" fill="currentColor"/>
+    <path d="M12 4.2c4.7 0 8 3 8 7.1 0 4.6-4.4 10.2-8 10.2s-8-5.6-8-10.2c0-4.1 3.3-7.1 8-7.1z" fill="currentColor"/>
+    <path d="M6.5 11.4c.3-1.5 2.4-1.9 3.9-.8 1 .8 1.2 2.6.4 3.4-1.4.8-3.6-.6-4.3-2.6zM17.5 11.4c-.3-1.5-2.4-1.9-3.9-.8-1 .8-1.2 2.6-.4 3.4 1.4.8 3.6-.6 4.3-2.6z" fill="${INK}"/>
+    <circle cx="8.6" cy="11.7" r=".7" fill="${CREAM}"/>
+    <circle cx="15.4" cy="11.7" r=".7" fill="${CREAM}"/>
+    <path d="M11 18.1h2" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round"/>`,
 
   // A stubby firecracker with its fuse lit.
   bomb: `

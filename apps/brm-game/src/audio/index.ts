@@ -128,6 +128,18 @@ class WebAudioManager implements AudioManager {
         case 'mummyUncovered':
           sfx.mummyUncovered(voice, panOf(event.cx));
           break;
+        case 'alienAiming':
+          sfx.alienAiming(voice, panOf(event.cx));
+          break;
+        case 'laserFired':
+          sfx.laserFired(voice, panOf(event.cx), event.player !== null);
+          break;
+        case 'alienTeleported':
+          sfx.alienTeleported(voice, panOf(event.fromX), panOf(event.cx));
+          break;
+        case 'playerTeleported':
+          sfx.playerTeleported(voice, panOf(event.fromX), panOf(event.cx));
+          break;
         case 'playerZombified':
           sfx.playerZombified(voice, panOf(event.cx));
           break;

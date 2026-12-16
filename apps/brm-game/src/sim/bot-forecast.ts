@@ -11,7 +11,7 @@
  */
 import { ENEMY, SIM, TICK_RATE } from '../config';
 import { bombAtCell, overlapsCell, playerSpeed, ringOf } from './game';
-import { CELL, DIR_DX, DIR_DY, type BombState, type Dir, type GameState } from './types';
+import { CELL, DIR_DX, DIR_DY, type BombState, type Dir, type EnemyState, type GameState } from './types';
 
 /** Lethal spans kept per cell; any further one is merged into its neighbour (the cautious way round). */
 export const MAX_SPANS = 3;
@@ -301,7 +301,10 @@ export class BlastForecast {
    * once it has seen somebody. A cell it would reach "right away" still leaves the
    * time it takes to close the gap to a bite. A player turned zombie is a hunter
    * too, for as long as it stays one; while the viewer is a zombie itself, acid,
-   * zombies and zombie players leave it alone.
+   * zombies and zombie players leave it alone. Portals are kept off like spikes:
+   * nobody wants to land who knows where. An alien's laser is lethal down the
+   * line it aims along when it shoots, and down the lines it looks along once it
+   * may take aim again, for a while: the time to aim and shoot.
    */
   private addEnemies(state: GameState, viewer: number): void {
     const { cols } = state;
@@ -309,11 +312,20 @@ export class BlastForecast {
     const spared = me && me.alive ? me.zombieTicks : 0;
     for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, spared, a.timer - 1);
     for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
+    for (const p of state.portals) this.addSpan(p.cy * cols + p.cx, 0, NEVER);
     for (const e of state.enemies) {
       // Ticks per cell at its fastest: a zombie or a mummy may break into a chase at any moment.
       const fastest =
-        e.kind === 'slime' ? ENEMY.slime.speed : e.kind === 'mummy' ? ENEMY.mummy.chaseSpeed : ENEMY.zombie.chaseSpeed;
-      const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : ENEMY.zombie.sight;
+        e.kind === 'slime'
+          ? ENEMY.slime.speed
+          : e.kind === 'mummy'
+            ? ENEMY.mummy.chaseSpeed
+            : e.kind === 'alien'
+              ? ENEMY.alien.speed
+              : ENEMY.zombie.chaseSpeed;
+      // How far down the lane ahead it may run after somebody: an alien never does.
+      const sight = e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' ? 0 : ENEMY.zombie.sight;
+      if (e.kind === 'alien') this.addLaser(state, e);
       // A pyramid is solid for as long as the bot can tell.
       if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
       this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, e.kind === 'zombie' ? spared : 0, NEVER);
@@ -322,6 +334,26 @@ export class BlastForecast {
       if (!p.alive || p.index === viewer || p.zombieTicks === 0) continue;
       this.addHunter(state, p.x, p.y, p.facing, TICK_RATE / playerSpeed(p), 0, spared, p.zombieTicks);
     }
+  }
+
+  /** The lines an alien's laser may sweep (see addEnemies). */
+  private addLaser(state: GameState, e: EnemyState): void {
+    const { cols, grid } = state;
+    const here = Math.round(e.y) * cols + Math.round(e.x);
+    const sweep = (dir: number, from: number, to: number): void => {
+      const stride = DIR_DX[dir]! + DIR_DY[dir]! * cols;
+      let cell = here + stride;
+      for (let k = 1; k <= ENEMY.alien.sight && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+        this.addSpan(cell, from, to);
+        cell += stride;
+      }
+    };
+    if (e.aimTicks > 0) {
+      sweep(e.dir, Math.max(0, e.aimTicks - 3), e.aimTicks + 1);
+      return;
+    }
+    const from = e.reloadTicks + ENEMY.alien.aimTicks;
+    for (const dir of [e.dir, (e.dir + 1) % 4, (e.dir + 3) % 4]) sweep(dir, from, from + ENEMY.alien.aimTicks * 2);
   }
 
   /** Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative ticks `floor` and `until`. */
