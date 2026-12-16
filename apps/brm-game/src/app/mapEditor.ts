@@ -7,10 +7,18 @@
  * The draft is an ArenaDef from the start (customMaps.ts): what the grid shows is
  * what a round will be made of, and mapIssue() says whether it can be played yet.
  */
-import { PICKUP_KINDS, type PickupKind } from '../config';
+import { ENEMY_KINDS, PICKUP_KINDS, type EnemyKind, type PickupKind } from '../config';
 import type { MenuAction, SoundName } from '../contracts';
 import { MAP_LIMITS, mapIssue, type MapProblem } from '../sim/customMaps';
-import { THEME_IDS, type ArenaDef, type CellPos, type LootMode, type PlacedPickup, type SpawnMode } from '../sim/types';
+import {
+  THEME_IDS,
+  type ArenaDef,
+  type CellPos,
+  type LootMode,
+  type PlacedEnemy,
+  type PlacedPickup,
+  type SpawnMode,
+} from '../sim/types';
 import { stepFocus } from './focus';
 import { stepOption } from './lobby';
 
@@ -41,8 +49,8 @@ export type EditorButton = Extract<EditorRow, 'save' | 'play' | 'remove'>;
 
 export type TerrainTool = 'maybe' | 'crate' | 'floor' | 'wall';
 export type SpawnTool = 'spawn1' | 'spawn2' | 'spawn3' | 'spawn4';
-/** Terrain, a spawn point, a pickup, or the eraser (takes pickups and spawn points off). */
-export type EditorTool = TerrainTool | SpawnTool | PickupKind | 'erase';
+/** Terrain, a spawn point, a pickup, an enemy, or the eraser (takes pickups, enemies and spawn points off). */
+export type EditorTool = TerrainTool | SpawnTool | PickupKind | EnemyKind | 'erase';
 
 export const SPAWN_TOOLS: readonly SpawnTool[] = ['spawn1', 'spawn2', 'spawn3', 'spawn4'];
 export const EDITOR_TOOLS: readonly EditorTool[] = [
@@ -52,6 +60,7 @@ export const EDITOR_TOOLS: readonly EditorTool[] = [
   'wall',
   ...SPAWN_TOOLS,
   ...PICKUP_KINDS,
+  ...ENEMY_KINDS,
   'erase',
 ];
 
@@ -66,6 +75,7 @@ const LOOT_MODES: readonly LootMode[] = ['random', 'placed'];
 const isSpawnTool = (tool: EditorTool): tool is SpawnTool => (SPAWN_TOOLS as readonly string[]).includes(tool);
 const isPickupTool = (tool: EditorTool): tool is PickupKind => (PICKUP_KINDS as readonly string[]).includes(tool);
 const isTerrainTool = (tool: EditorTool): tool is TerrainTool => tool in TERRAIN_MARKS;
+export const isEnemyTool = (tool: EditorTool): tool is EnemyKind => (ENEMY_KINDS as readonly string[]).includes(tool);
 
 /** Spawn points are placed only when the map does not pick them, pickups only when they are placed by hand. */
 export function toolEnabled(map: ArenaDef, tool: EditorTool): boolean {
@@ -137,6 +147,12 @@ export function newMap(id: string, name: string): ArenaDef {
   };
 }
 
+/** The map with these enemies: the list is left out while there never were any. */
+function withEnemies(map: ArenaDef, enemies: readonly PlacedEnemy[]): ArenaDef {
+  if (enemies.length > 0 || map.enemies !== undefined) return { ...map, enemies };
+  return map;
+}
+
 /**
  * Puts every spawn point missing from the layout in its corner - or, when another spawn point
  * is there, on the floor cell nearest to it - and frees the two cells beside it towards the
@@ -145,6 +161,7 @@ export function newMap(id: string, name: string): ArenaDef {
 function placeMissingSpawns(map: ArenaDef): ArenaDef {
   const grid = map.layout.map((row) => [...row]);
   let pickups = map.pickups ?? [];
+  let enemies = map.enemies ?? [];
   let changed = false;
   for (let n = 0; n < 4; n++) {
     const mark = String(n + 1);
@@ -167,6 +184,7 @@ function placeMissingSpawns(map: ArenaDef): ArenaDef {
     const spot = best;
     grid[spot.cy]![spot.cx] = mark;
     pickups = pickups.filter((p) => p.cx !== spot.cx || p.cy !== spot.cy);
+    enemies = enemies.filter((e) => e.cx !== spot.cx || e.cy !== spot.cy);
     const inwards = [
       { cx: spot.cx + (spot.cx < map.cols / 2 ? 1 : -1), cy: spot.cy },
       { cx: spot.cx, cy: spot.cy + (spot.cy < map.rows / 2 ? 1 : -1) },
@@ -180,13 +198,13 @@ function placeMissingSpawns(map: ArenaDef): ArenaDef {
     }
     changed = true;
   }
-  return changed ? { ...map, layout: grid.map((row) => row.join('')), pickups } : map;
+  return changed ? withEnemies({ ...map, layout: grid.map((row) => row.join('')), pickups }, enemies) : map;
 }
 
 /**
  * The map at another size: the border wall moves, the cells that stay inside keep
  * what they had, the new ones are crate cells. A spawn point that sat in its corner
- * follows the corner, one that fell off goes back to it; pickups that fell off are gone.
+ * follows the corner, one that fell off goes back to it; pickups and enemies that fell off are gone.
  */
 export function resizeMap(map: ArenaDef, cols: number, rows: number): ArenaDef {
   const nextCols = Math.min(MAP_LIMITS.maxCols, Math.max(MAP_LIMITS.minCols, cols));
@@ -205,13 +223,11 @@ export function resizeMap(map: ArenaDef, cols: number, rows: number): ArenaDef {
       return cornered.has(cy * map.cols + cx) ? '-' : map.layout[cy]![cx]!;
     }).join(''),
   );
-  const resized: ArenaDef = {
-    ...map,
-    cols: nextCols,
-    rows: nextRows,
-    layout,
-    pickups: (map.pickups ?? []).filter((p) => p.cx <= nextCols - 2 && p.cy <= nextRows - 2),
-  };
+  const inside = (p: CellPos): boolean => p.cx <= nextCols - 2 && p.cy <= nextRows - 2;
+  const resized: ArenaDef = withEnemies(
+    { ...map, cols: nextCols, rows: nextRows, layout, pickups: (map.pickups ?? []).filter(inside) },
+    (map.enemies ?? []).filter(inside),
+  );
   return map.spawnMode === 'auto' ? resized : placeMissingSpawns(resized);
 }
 
@@ -238,18 +254,24 @@ function mirroredCells(map: ArenaDef, cx: number, cy: number, mirror: boolean): 
 /**
  * The map after the tool touched cell (cx, cy) - and its reflections with the
  * mirror on (spawn points are never mirrored). Returns the same object when
- * nothing changed: the border, a tool that does not apply, a pickup over the limit.
- *  - wall: the cell becomes wall, and loses its pickup and spawn point;
- *  - other terrain: never over a spawn point (its cell is always free floor);
+ * nothing changed: the border, a tool that does not apply, a pickup or an enemy over the limit.
+ * A cell holds one thing at most: a spawn point, a pickup or an enemy.
+ *  - wall: the cell becomes wall, and loses what it held;
+ *  - other terrain: never under a spawn point or an enemy (their cell is always free floor);
  *  - spawn N: moves spawn N there, over whatever was there;
- *  - pickup: on floor without a spawn point, in place of the pickup already there;
- *  - erase: takes the pickup and the spawn point off.
+ *  - pickup: on floor without a spawn point, in place of the pickup or the enemy there;
+ *  - enemy: on floor without a spawn point, in place of the pickup or the enemy there;
+ *    the cell becomes free floor;
+ *  - erase: takes the pickup, the enemy and the spawn point off.
  */
 export function paintCell(map: ArenaDef, cx: number, cy: number, tool: EditorTool, mirror = false): ArenaDef {
   if (!isInterior(map, cx, cy) || !toolEnabled(map, tool)) return map;
   const grid = map.layout.map((row) => [...row]);
   let pickups: PlacedPickup[] = [...(map.pickups ?? [])];
+  let enemies: PlacedEnemy[] = [...(map.enemies ?? [])];
   const without = (x: number, y: number): PlacedPickup[] => pickups.filter((p) => p.cx !== x || p.cy !== y);
+  const noEnemy = (x: number, y: number): PlacedEnemy[] => enemies.filter((e) => e.cx !== x || e.cy !== y);
+  const hasEnemy = (x: number, y: number): boolean => enemies.some((e) => e.cx === x && e.cy === y);
 
   if (isSpawnTool(tool)) {
     const mark = tool.slice(-1);
@@ -259,20 +281,35 @@ export function paintCell(map: ArenaDef, cx: number, cy: number, tool: EditorToo
     }
     grid[cy]![cx] = mark;
     pickups = without(cx, cy);
+    enemies = noEnemy(cx, cy);
   } else {
     for (const cell of mirroredCells(map, cx, cy, mirror)) {
       const current = grid[cell.cy]![cell.cx]!;
       if (tool === 'wall') {
         grid[cell.cy]![cell.cx] = '#';
         pickups = without(cell.cx, cell.cy);
+        enemies = noEnemy(cell.cx, cell.cy);
       } else if (isTerrainTool(tool)) {
-        if (!isSpawnMark(current)) grid[cell.cy]![cell.cx] = TERRAIN_MARKS[tool];
+        if (!isSpawnMark(current) && !hasEnemy(cell.cx, cell.cy)) grid[cell.cy]![cell.cx] = TERRAIN_MARKS[tool];
       } else if (tool === 'erase') {
         pickups = without(cell.cx, cell.cy);
+        enemies = noEnemy(cell.cx, cell.cy);
         if (isSpawnMark(current)) grid[cell.cy]![cell.cx] = '-';
-      } else if (current !== '#' && !isSpawnMark(current)) {
+      } else if (current === '#' || isSpawnMark(current)) {
+        continue;
+      } else if (isEnemyTool(tool)) {
+        const others = noEnemy(cell.cx, cell.cy);
+        if (others.length < MAP_LIMITS.maxEnemies) {
+          enemies = [...others, { cx: cell.cx, cy: cell.cy, kind: tool }];
+          pickups = without(cell.cx, cell.cy);
+          grid[cell.cy]![cell.cx] = TERRAIN_MARKS.floor;
+        }
+      } else {
         const others = without(cell.cx, cell.cy);
-        if (others.length < MAP_LIMITS.maxPickups) pickups = [...others, { cx: cell.cx, cy: cell.cy, kind: tool }];
+        if (others.length < MAP_LIMITS.maxPickups) {
+          pickups = [...others, { cx: cell.cx, cy: cell.cy, kind: tool }];
+          enemies = noEnemy(cell.cx, cell.cy);
+        }
       }
     }
   }
@@ -280,8 +317,9 @@ export function paintCell(map: ArenaDef, cx: number, cy: number, tool: EditorToo
   const layout = grid.map((row) => row.join(''));
   const same =
     layout.every((row, index) => row === map.layout[index]) &&
-    JSON.stringify(pickups) === JSON.stringify(map.pickups ?? []);
-  return same ? map : { ...map, layout, pickups };
+    JSON.stringify(pickups) === JSON.stringify(map.pickups ?? []) &&
+    JSON.stringify(enemies) === JSON.stringify(map.enemies ?? []);
+  return same ? map : withEnemies({ ...map, layout, pickups }, enemies);
 }
 
 // ───────────────────────────── state ─────────────────────────────

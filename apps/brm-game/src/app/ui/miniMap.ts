@@ -1,6 +1,6 @@
 import type { ArenaDef } from '../../sim/types';
 import { svg } from './dom';
-import { PICKUP_COLORS } from './icons';
+import { ENEMY_COLORS, PICKUP_COLORS } from './icons';
 
 export interface MapTint {
   floor: string;
@@ -31,8 +31,8 @@ function square(cx: number, cy: number, inset: number): string {
 /**
  * A small top-down plan of an arena, drawn straight from its layout: walls,
  * the crates that are always there, the cells where a crate may appear, the
- * four spawn points - unless the map picks them every round - and the pickups
- * placed by hand, as dots of their colour.
+ * four spawn points - unless the map picks them every round - the pickups
+ * placed by hand, as dots of their colour, and the enemies, as dark dots ringed in theirs.
  */
 export function miniMap(arena: ArenaDef): SVGSVGElement {
   const tint = mapTint(arena.theme);
@@ -57,6 +57,12 @@ export function miniMap(arena: ArenaDef): SVGSVGElement {
           )
           .join('')
       : '';
+  const enemies = (arena.enemies ?? [])
+    .map(
+      ({ cx, cy, kind }) =>
+        `<circle cx="${cx + 0.5}" cy="${cy + 0.5}" r=".3" fill="#2a1f3d" stroke="${ENEMY_COLORS[kind]}" stroke-width=".16"/>`,
+    )
+    .join('');
   return svg(
     `<svg viewBox="0 0 ${arena.cols} ${arena.rows}" preserveAspectRatio="xMidYMid meet">
       <rect width="${arena.cols}" height="${arena.rows}" fill="${tint.floor}"/>
@@ -65,6 +71,7 @@ export function miniMap(arena: ArenaDef): SVGSVGElement {
       <path d="${walls}" fill="${tint.wall}" shape-rendering="crispEdges"/>
       <g fill="#fff4dc" stroke="#2a1f3d" stroke-width=".14">${spawns}</g>
       <g stroke="#2a1f3d" stroke-width=".1">${pickups}</g>
+      ${enemies}
     </svg>`,
     'mc-minimap',
   );

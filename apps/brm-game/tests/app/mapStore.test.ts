@@ -82,6 +82,13 @@ describe('saved maps', () => {
     expect(finalizeMap({ ...draft, lootMode: 'placed' })?.pickups).toEqual(draft.pickups);
   });
 
+  it('keep their zombies, and leave the list out when there are none', () => {
+    const zombies = paintCell(map('mappa-a1'), 7, 5, 'zombie');
+    expect(finalizeMap(zombies)?.enemies).toEqual([{ cx: 7, cy: 5, kind: 'zombie' }]);
+    expect(parseMaps(serializeMaps([zombies]))[0]?.enemies).toEqual(zombies.enemies);
+    expect(finalizeMap(paintCell(zombies, 7, 5, 'erase'))).not.toHaveProperty('enemies');
+  });
+
   it('get fresh ids, even from a generator that repeats itself', () => {
     const first = newMapId([], () => 0.5);
     expect(isCustomMapId(first)).toBe(true);

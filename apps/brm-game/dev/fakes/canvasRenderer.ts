@@ -170,6 +170,30 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.fillText(style.letter, px(pickup.cx) + cell / 2, py(pickup.cy) + cell / 2 + 1);
     }
 
+    for (const acid of current.acid) {
+      ctx.fillStyle = 'rgba(134, 217, 74, 0.75)';
+      ctx.beginPath();
+      ctx.arc(px(acid.cx) + cell / 2, py(acid.cy) + cell / 2, cell * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const goo of current.goo) {
+      ctx.fillStyle = 'rgba(242, 95, 208, 0.6)';
+      ctx.beginPath();
+      ctx.arc(px(goo.cx) + cell / 2, py(goo.cy) + cell / 2, cell * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const enemy of current.enemies) {
+      ctx.fillStyle = enemy.chasing ? '#e5484d' : '#2a1f3d';
+      ctx.strokeStyle = enemy.kind === 'slime' ? '#f25fd0' : '#86d94a';
+      ctx.lineWidth = Math.max(2, cell * 0.09);
+      ctx.beginPath();
+      ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     for (const flame of current.flames) {
       ctx.fillStyle = `rgba(255, ${140 + flame.timer * 3}, 40, ${0.45 + flame.timer / 60})`;
       ctx.fillRect(px(flame.cx) + cell * 0.06, py(flame.cy) + cell * 0.06, cell * 0.88, cell * 0.88);

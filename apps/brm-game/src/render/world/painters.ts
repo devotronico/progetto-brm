@@ -472,6 +472,98 @@ export function paintSoftDot(size: number, hardness: number): Painting {
   return p;
 }
 
+/** A puddle of zombie acid seen from above: lumpy, glossy, bubbling, on transparent. */
+export function paintAcidPuddle(size: number): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(11);
+  const c = size / 2;
+  const lobes: [number, number, number][] = [[c, c, size * 0.24]];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + rng.next() * 0.5;
+    const d = size * (0.12 + rng.next() * 0.1);
+    lobes.push([c + Math.cos(a) * d, c + Math.sin(a) * d, size * (0.13 + rng.next() * 0.07)]);
+  }
+  const blob = (grow: number): void => {
+    for (const [x, y, r] of lobes) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + grow, 0, TAU);
+      ctx.fill();
+    }
+  };
+  ctx.fillStyle = 'rgba(38, 92, 16, 0.85)';
+  blob(size * 0.025);
+  const body = ctx.createRadialGradient(c, c, 0, c, c, size * 0.46);
+  body.addColorStop(0, '#e2ff7a');
+  body.addColorStop(0.55, '#9cf03c');
+  body.addColorStop(1, '#4fb21e');
+  ctx.fillStyle = body;
+  blob(0);
+  ctx.lineWidth = size * 0.012;
+  ctx.strokeStyle = 'rgba(246, 255, 214, 0.85)';
+  for (let i = 0; i < 7; i++) {
+    const a = rng.next() * TAU;
+    const d = rng.next() * size * 0.22;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, size * (0.014 + rng.next() * 0.026), 0, TAU);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(c - size * 0.09, c - size * 0.1, size * 0.08, size * 0.035, -0.6, 0, TAU);
+  ctx.fill();
+  return p;
+}
+
+/** A slime puddle: a flat, glossy pink smear with thick rims and a few strings of goo. */
+export function paintGooPuddle(size: number): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(23);
+  const c = size / 2;
+  const lobes: [number, number, number][] = [[c, c, size * 0.26]];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + rng.next() * 0.7;
+    const d = size * (0.1 + rng.next() * 0.12);
+    lobes.push([c + Math.cos(a) * d, c + Math.sin(a) * d, size * (0.12 + rng.next() * 0.08)]);
+  }
+  const blob = (grow: number): void => {
+    for (const [x, y, r] of lobes) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + grow, 0, TAU);
+      ctx.fill();
+    }
+  };
+  ctx.fillStyle = 'rgba(112, 24, 96, 0.9)';
+  blob(size * 0.03);
+  const body = ctx.createRadialGradient(c - size * 0.05, c - size * 0.05, 0, c, c, size * 0.46);
+  body.addColorStop(0, '#ffc2f0');
+  body.addColorStop(0.45, '#f46fd6');
+  body.addColorStop(1, '#b8329f');
+  ctx.fillStyle = body;
+  blob(0);
+  // Darker strings stretched across the smear.
+  ctx.strokeStyle = 'rgba(140, 30, 120, 0.55)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const a = rng.next() * TAU;
+    const d = size * (0.08 + rng.next() * 0.12);
+    ctx.lineWidth = size * (0.012 + rng.next() * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * d, c + Math.sin(a) * d);
+    ctx.quadraticCurveTo(c, c, c - Math.cos(a + 0.6) * d, c - Math.sin(a + 0.6) * d);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.beginPath();
+  ctx.ellipse(c - size * 0.1, c - size * 0.12, size * 0.1, size * 0.04, -0.5, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(c + size * 0.12, c + size * 0.08, size * 0.035, size * 0.018, -0.5, 0, TAU);
+  ctx.fill();
+  return p;
+}
+
 /** Paper wrap of a charge: white with soft diagonal stripes (tinted with the owner's colour). */
 export function paintPaperWrap(size: number): Painting {
   const p = createPainting(size);

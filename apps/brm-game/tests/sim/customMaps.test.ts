@@ -259,3 +259,85 @@ describe('pickups placed by hand', () => {
     expect(state.pickups).toEqual([]);
   });
 });
+
+describe('enemies placed by hand', () => {
+  const zombie = (cx: number, cy: number) => ({ cx, cy, kind: 'zombie' as const });
+  const WITH_ZOMBIES: ArenaDef = { ...BASE, enemies: [zombie(5, 3), zombie(5, 5)] };
+
+  it('are read back with the map, and left out when there are none', () => {
+    expect(readCustomMap(raw(WITH_ZOMBIES))?.enemies).toEqual(WITH_ZOMBIES.enemies);
+    const mixed = [zombie(5, 3), { cx: 5, cy: 5, kind: 'slime' as const }];
+    expect(readCustomMap(raw({ ...BASE, enemies: mixed }))?.enemies).toEqual(mixed);
+    expect(readCustomMap(raw({ ...BASE, enemies: [] }))).not.toHaveProperty('enemies');
+    expect(readCustomMap(raw(BASE))).not.toHaveProperty('enemies');
+  });
+
+  it('make the map unreadable when they are off: unknown kind, too many, on a wall, on a spawn, two on a cell', () => {
+    expect(
+      readCustomMap(raw({ ...BASE, enemies: [{ cx: 5, cy: 3, kind: 'ghost' }] } as unknown as ArenaDef)),
+    ).toBeNull();
+    const many = Array.from({ length: MAP_LIMITS.maxEnemies + 1 }, (_, i) => zombie(1 + (i % 9), 3 + 2 * (i % 2)));
+    expect(readCustomMap(raw({ ...BASE, enemies: many }))).toBeNull();
+    expect(readCustomMap(raw({ ...BASE, enemies: [zombie(2, 2)] }))).toBeNull();
+    expect(readCustomMap(raw({ ...BASE, enemies: [zombie(1, 1)] }))).toBeNull();
+    expect(readCustomMap(raw({ ...BASE, enemies: [zombie(5, 3), zombie(5, 3)] }))).toBeNull();
+    expect(readCustomMap(raw({ ...BASE, enemies: 'zombie' } as unknown as ArenaDef))).toBeNull();
+  });
+
+  it('may not start too close to a spawn point: mapIssue points at them', () => {
+    expect(mapIssue(WITH_ZOMBIES)).toBeNull();
+    expect(mapIssue({ ...BASE, enemies: [zombie(3, 1), zombie(5, 3)] })).toEqual({
+      problem: 'enemyNearSpawn',
+      cells: [{ cx: 3, cy: 1 }],
+    });
+    // Four steps away is far enough.
+    expect(mapIssue({ ...BASE, enemies: [zombie(5, 1)] })).toBeNull();
+    expect(readPlayableMap(raw({ ...BASE, enemies: [zombie(3, 1)] }))).toBeNull();
+  });
+
+  it('keep the spawn points that a map picks every round away from them', () => {
+    const auto: ArenaDef = {
+      ...BASE,
+      spawnMode: 'auto',
+      layout: BASE.layout.map((row) => row.replace(/[1234]/g, '-')),
+      enemies: [zombie(5, 3)],
+    };
+    const parsed = parseArena(auto);
+    const candidates = spawnCandidates(parsed);
+    for (const cell of candidates) {
+      const cx = cell % parsed.cols;
+      const cy = Math.floor(cell / parsed.cols);
+      expect(Math.abs(cx - 5) + Math.abs(cy - 3)).toBeGreaterThanOrEqual(4);
+    }
+    for (let seed = 0; seed < 20; seed++) {
+      for (const s of chooseSpawns(parsed, { rng: seedRng(seed) })) {
+        expect(Math.abs(s.cx - 5) + Math.abs(s.cy - 3)).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+
+  it('start the round on their cells, which never get a crate', () => {
+    const state = createGame({
+      arena: { ...WITH_ZOMBIES, crateDensity: 1 },
+      players: [{ slot: 0 }, { slot: 1 }],
+      seed: 5,
+      roundSeconds: 0,
+    });
+    expect(state.enemies.map((e) => [e.x, e.y])).toEqual([
+      [5, 3],
+      [5, 5],
+    ]);
+    expect(state.grid[3 * state.cols + 5]).toBe(CELL.Empty);
+    expect(state.grid[5 * state.cols + 5]).toBe(CELL.Empty);
+    expect(hashState(state)).toBe(
+      hashState(
+        createGame({
+          arena: { ...WITH_ZOMBIES, crateDensity: 1 },
+          players: [{ slot: 0 }, { slot: 1 }],
+          seed: 5,
+          roundSeconds: 0,
+        }),
+      ),
+    );
+  });
+});

@@ -66,7 +66,7 @@ Ogni app ha il proprio `PRD.md`.
 
 Struttura di `brm-game`:
 
-- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene e mappe personalizzate, avversari controllati dal computer)
+- `src/sim` — simulazione deterministica a 60 passi al secondo (regole, arene e mappe personalizzate, nemici delle mappe, avversari controllati dal computer)
 - `src/render` — scena 3D (three.js)
 - `src/input` — tastiere e controller
 - `src/audio` — effetti e musiche sintetizzati con Web Audio, senza file audio

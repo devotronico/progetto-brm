@@ -20,18 +20,24 @@
  * TICK ORDER — one call to stepGame, while phase !== 'over':
  *   1. tick += 1; the event list is cleared; invulnerability timers tick down.
  *   2. Players, in index order: movement, then charge placement.
- *   3. Sliding charges advance.
+ *   3. Sliding charges advance; then enemies, in id order, look around and move
+ *      (see ENEMIES), and every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it).
- *   5. Flames and burning crates: timers tick down, expired ones are removed
- *      (a crate that finishes burning becomes Empty and reveals its loot).
+ *   5. Flames, burning crates, acid puddles and the flame guard of split slimes:
+ *      timers tick down, expired ones are removed (a crate that finishes burning
+ *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks; then every timer ticks down; charges at 0 explode in
  *      ascending id order. (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
  *      that reached it.)
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
- *      cell loses the shield (if any) or dies.
+ *      cell loses the shield (if any) or dies; every enemy standing on a flame
+ *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits).
+ *      Then acid: every living, non-invulnerable player standing on an acid cell
+ *      loses the shield or dies. Then goo: every living player's `slowed` becomes
+ *      "a slime puddle on its cell".
  *   8. Pickups: a living player standing on a pickup's cell collects it.
  *   9. Sudden death (ring warnings / collapses).
  *  10. Round end bookkeeping.
@@ -93,6 +99,51 @@
  *      · otherwise → dies (cause 'blast', killedBy = owner of the flame). The
  *        killer's `kills` grows by one unless it is a self-kill.
  *
+ * ENEMIES (custom maps only: `ArenaDef.enemies`)
+ *  - Each placed enemy starts on the centre of its cell, heading Down. An enemy
+ *    cell never receives a crate. Enemies never collide with players nor with
+ *    each other; charges, crates, walls and pits block them, and a sliding
+ *    charge stops before a cell a living enemy overlaps.
+ *  - Every enemy moves from cell centre to cell centre and decides where to go on
+ *    centres only. Wandering (the slime always wanders): it keeps its heading
+ *    while the next cell is enterable; when it is not ("hits a wall") it turns to
+ *    an open direction picked with the round's random generator (`GameState.rng`)
+ *    — back where it came from only when there is no other. With no open
+ *    direction at all it waits.
+ *  - Zombie: walks at ENEMY.zombie.speed while it wanders and
+ *    ENEMY.zombie.chaseSpeed while it chases. On every cell centre:
+ *      · it looks ahead and to its sides (never behind), up to ENEMY.zombie.sight
+ *        cells; the view stops at the first cell that is not Empty or holds a
+ *        charge. A living player whose cell (rounded position) is in view is
+ *        seen; the nearest one wins (ties: ahead, then right, then left). The
+ *        zombie turns that way and chases, with the player's cell as target;
+ *      · nobody in view but still chasing: it keeps heading for the target cell,
+ *        and stops chasing once there or when the way ahead is blocked;
+ *      · otherwise it wanders.
+ *  - Slime: wanders at ENEMY.slime.speed and never looks for anyone.
+ *  - Between two centres it keeps going; if the cell ahead stops being enterable
+ *    (a charge was laid, the floor collapsed) it turns back.
+ *  - Bite: a living enemy and a living, non-invulnerable player closer than
+ *    ENEMY.reach along both axes: the player loses the shield
+ *    (invulnTicks = SIM.shieldInvulnTicks) or dies (cause 'enemy', killedBy null).
+ *  - Hit: an enemy standing on a flame cell with guardTicks === 0 is hit.
+ *      · A slime that has not split yet splits instead of dying: it becomes
+ *        `split`, keeps its id, position and heading, and a second split slime
+ *        (next id, appended to the list) starts from the same spot heading the
+ *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
+ *        enemySplit).
+ *      · Any other enemy dies (killedBy = owner of the flame; it does not count
+ *        as a kill) and leaves a puddle on its cell.
+ *  - Puddles: a zombie leaves acid for ENEMY.acidTicks ticks; a newer puddle on
+ *    the same cell restarts the timer. Acid hurts players like a flame (cause
+ *    'acid', killedBy null). A slime leaves goo, one per cell, until the round
+ *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
+ *    (event playerSlowed when it turns on). Puddles block nobody and no blast,
+ *    and do not affect enemies.
+ *  - Sudden death: an enemy on a collapsing ring falls (no puddle); puddles on it
+ *    are removed.
+ *  - Enemies do not count for the end of the round: only players do.
+ *
  * PICKUPS
  *  - bomb: maxBombs +1 (≤ SIM.maxBombs) · range: range +1 (≤ SIM.maxRange) ·
  *    speed: speedLevel +1 (≤ SIM.maxSpeedLevel) · kick / pierce / shield: flag on.
@@ -130,9 +181,9 @@
  *    immediately as a draw.
  */
 
-import type { PickupKind } from '../config';
+import type { EnemyKind, PickupKind } from '../config';
 
-export type { PickupKind };
+export type { EnemyKind, PickupKind };
 
 // ───────────────────────────── basics ─────────────────────────────
 
@@ -189,7 +240,8 @@ export const THEME_IDS: readonly ThemeId[] = ['piazza', 'giardino', 'molo', 'tet
  *    round picks its four spawn points from the round's seed;
  *  - `lootMode: 'placed'`: crates hide nothing at random; the pickups are the ones
  *    of `pickups`, each hidden in the crate of its cell when the round puts one
- *    there, lying in sight on the floor otherwise.
+ *    there, lying in sight on the floor otherwise;
+ * and one thing of their own: `enemies`, placed on floor cells (see ENEMIES).
  */
 export interface ArenaDef {
   id: string;
@@ -211,6 +263,8 @@ export interface ArenaDef {
   lootMode?: LootMode;
   /** Pickups placed by hand; used only with `lootMode: 'placed'`. */
   pickups?: readonly PlacedPickup[];
+  /** Enemies placed by hand (custom maps only). */
+  enemies?: readonly PlacedEnemy[];
 }
 
 export type SpawnMode = 'manual' | 'auto';
@@ -221,6 +275,13 @@ export interface PlacedPickup {
   cx: number;
   cy: number;
   kind: PickupKind;
+}
+
+/** An enemy placed by hand on a floor cell of a custom map. */
+export interface PlacedEnemy {
+  cx: number;
+  cy: number;
+  kind: EnemyKind;
 }
 
 /** Result of parsing an ArenaDef layout. */
@@ -240,6 +301,8 @@ export interface ParsedArena {
   spawns: { cx: number; cy: number }[];
   /** Pickups placed by hand (`lootMode: 'placed'`), or null when the crates hide them at random. */
   pickups: PlacedPickup[] | null;
+  /** Enemies placed by hand: on floor cells, one per cell, never on a spawn point. */
+  enemies: PlacedEnemy[];
 }
 
 // ───────────────────────────── state ─────────────────────────────
@@ -262,7 +325,8 @@ export interface GameConfig {
   loot?: boolean;
 }
 
-export type DeathCause = 'blast' | 'fall';
+/** A flame, a collapsing ring, an enemy's bite, an acid puddle. */
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'acid';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -285,6 +349,8 @@ export interface PlayerState {
   shield: boolean;
   /** Ticks of invulnerability left (after a shield broke). */
   invulnTicks: number;
+  /** Is the player standing in a slime puddle (as of the end of the latest tick)? It walks slower. */
+  slowed: boolean;
   kills: number;
   /** Tick of death, -1 while alive. */
   deathTick: number;
@@ -338,6 +404,43 @@ export interface PickupState {
   spawnTick: number;
 }
 
+export interface EnemyState {
+  id: number;
+  kind: EnemyKind;
+  /** Position in tile units, always on a lane (like a player). */
+  x: number;
+  y: number;
+  /** Heading. */
+  dir: Dir;
+  /** Did it change position during the latest tick? */
+  moving: boolean;
+  /** Is it chasing a player it has seen? */
+  chasing: boolean;
+  /** While chasing: the cell where it last saw its prey. */
+  targetX: number;
+  targetY: number;
+  /** Slime: has it split already? The next flame kills it. */
+  split: boolean;
+  /** Ticks left during which flames do not hurt it (a slime that has just split). */
+  guardTicks: number;
+}
+
+export interface AcidState {
+  cx: number;
+  cy: number;
+  /** Ticks left. */
+  timer: number;
+}
+
+/** A slime puddle: it stays until the round ends (or its cell collapses). */
+export interface GooState {
+  cx: number;
+  cy: number;
+}
+
+/** What a dead enemy leaves on its cell. */
+export type PuddleKind = 'acid' | 'goo';
+
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
   totalRings: number;
@@ -376,8 +479,14 @@ export interface GameState {
   flames: FlameState[];
   burning: BurningCrate[];
   pickups: PickupState[];
+  /** Living enemies, ascending id. */
+  enemies: EnemyState[];
+  /** Acid puddles left by the zombies. */
+  acid: AcidState[];
+  /** Slime puddles left by the slimes, at most one per cell. */
+  goo: GooState[];
   collapse: CollapseState;
-  /** Next id for charges and pickups. */
+  /** Next id for charges, pickups and enemies. */
   nextId: number;
   /** PRNG state (uint32). */
   rng: number;
@@ -415,6 +524,24 @@ export type GameEvent =
   | { type: 'pickupCollected'; pickupId: number; kind: PickupKind; player: number; cx: number; cy: number }
   | { type: 'pickupDestroyed'; pickupId: number; kind: PickupKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }
+  /** An enemy saw a player it was not chasing yet. */
+  | { type: 'enemySpotted'; enemyId: number; kind: EnemyKind; player: number; x: number; y: number }
+  /** A slime hit for the first time split in two: `enemyId` goes on, `newId` is the other half. */
+  | { type: 'enemySplit'; enemyId: number; newId: number; kind: EnemyKind; x: number; y: number }
+  /** A player stepped into a slime puddle. */
+  | { type: 'playerSlowed'; player: number; cx: number; cy: number }
+  | {
+      type: 'enemyDied';
+      enemyId: number;
+      kind: EnemyKind;
+      cause: 'blast' | 'fall';
+      /** Owner of the flame; null for a fall. */
+      killedBy: number | null;
+      x: number;
+      y: number;
+      /** What it left on the cell of its rounded position, if anything. */
+      puddle: PuddleKind | null;
+    }
   | { type: 'playerDied'; player: number; cause: DeathCause; killedBy: number | null; x: number; y: number }
   | { type: 'suddenDeathStarted' }
   | { type: 'ringWarning'; ring: number; cells: CellPos[] }

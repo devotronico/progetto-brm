@@ -134,6 +134,77 @@ describe('paintCell', () => {
   });
 });
 
+describe('zombies', () => {
+  const base = newMap(ID, 'x');
+
+  it('are always offered, and go on floor without a spawn point, which becomes free floor', () => {
+    expect(toolEnabled(base, 'zombie')).toBe(true);
+    expect(at(base, 7, 5)).toBe('.');
+    const one = paintCell(base, 7, 5, 'zombie');
+    expect(one.enemies).toEqual([{ cx: 7, cy: 5, kind: 'zombie' }]);
+    expect(at(one, 7, 5)).toBe('-');
+    expect(paintCell(one, 7, 5, 'zombie')).toBe(one);
+    expect(paintCell(one, 2, 2, 'zombie')).toBe(one);
+    expect(paintCell(one, 1, 1, 'zombie')).toBe(one);
+    expect(base.enemies).toBeUndefined();
+  });
+
+  it('keep their cell free: other terrain leaves it alone, a wall, a spawn point or the eraser take them off', () => {
+    const one = paintCell(base, 7, 5, 'zombie');
+    expect(paintCell(one, 7, 5, 'crate')).toBe(one);
+    expect(paintCell(one, 7, 5, 'wall').enemies).toEqual([]);
+    expect(paintCell(one, 7, 5, 'erase').enemies).toEqual([]);
+    const spawned = paintCell(one, 7, 5, 'spawn1');
+    expect(spawned.enemies).toEqual([]);
+    expect(at(spawned, 7, 5)).toBe('1');
+  });
+
+  it('share no cell with a pickup: each takes the place of the other', () => {
+    const placed = { ...base, lootMode: 'placed' as const };
+    const pickup = paintCell(placed, 7, 5, 'shield');
+    const zombie = paintCell(pickup, 7, 5, 'zombie');
+    expect(zombie.pickups).toEqual([]);
+    expect(zombie.enemies).toHaveLength(1);
+    const back = paintCell(zombie, 7, 5, 'kick');
+    expect(back.enemies).toEqual([]);
+    expect(back.pickups).toEqual([{ cx: 7, cy: 5, kind: 'kick' }]);
+  });
+
+  it('are mirrored, up to the limit, and fall off with the cells of a smaller map', () => {
+    const mirrored = paintCell(base, 5, 5, 'zombie', true);
+    expect(mirrored.enemies).toHaveLength(4);
+    let full = base;
+    for (let cy = 3; cy <= 9; cy += 2) for (let cx = 3; cx <= 11; cx++) full = paintCell(full, cx, cy, 'zombie');
+    expect(full.enemies).toHaveLength(MAP_LIMITS.maxEnemies);
+    const smaller = resizeMap(paintCell(base, 13, 6, 'zombie'), 11, 13);
+    expect(smaller.enemies).toEqual([]);
+  });
+
+  it('slimes go the same way, one enemy per cell, and count towards the same limit', () => {
+    expect(toolEnabled(base, 'slime')).toBe(true);
+    const both = paintCell(paintCell(base, 7, 5, 'zombie'), 9, 5, 'slime');
+    expect(both.enemies).toEqual([
+      { cx: 7, cy: 5, kind: 'zombie' },
+      { cx: 9, cy: 5, kind: 'slime' },
+    ]);
+    expect(paintCell(both, 7, 5, 'slime').enemies).toEqual([
+      { cx: 9, cy: 5, kind: 'slime' },
+      { cx: 7, cy: 5, kind: 'slime' },
+    ]);
+    let full = base;
+    for (let cy = 3; cy <= 9; cy += 2) {
+      for (let cx = 3; cx <= 11; cx++) full = paintCell(full, cx, cy, cx % 2 === 0 ? 'zombie' : 'slime');
+    }
+    expect(full.enemies).toHaveLength(MAP_LIMITS.maxEnemies);
+  });
+
+  it('block saving while one is too close to a spawn point', () => {
+    const near = createEditor(paintCell(base, 3, 1, 'zombie'), false);
+    expect(editorIssue(near)?.problem).toBe('enemyNearSpawn');
+    expect(editorIssue(createEditor(paintCell(base, 7, 5, 'zombie'), false))).toBeNull();
+  });
+});
+
 describe('spawn modes', () => {
   it('takes the markers off when the CPU picks, and brings them back to the corners', () => {
     const auto = setSpawnMode(newMap(ID, 'x'), 'auto');

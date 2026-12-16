@@ -38,9 +38,9 @@ export function parseMaps(text: string | null): ArenaDef[] {
   }
 }
 
-/** Only what makes the map: the blurb is written by the interface, and pickups are kept only when used. */
+/** Only what makes the map: the blurb is written by the interface, pickups are kept only when used, enemies only when there are some. */
 function storedForm(map: ArenaDef): object {
-  const { id, name, theme, cols, rows, layout, crateDensity, spawnMode, lootMode, pickups } = map;
+  const { id, name, theme, cols, rows, layout, crateDensity, spawnMode, lootMode, pickups, enemies } = map;
   return {
     id,
     name,
@@ -52,6 +52,7 @@ function storedForm(map: ArenaDef): object {
     spawnMode: spawnMode ?? 'manual',
     lootMode: lootMode ?? 'random',
     ...(lootMode === 'placed' ? { pickups: pickups ?? [] } : {}),
+    ...(enemies !== undefined && enemies.length > 0 ? { enemies } : {}),
   };
 }
 

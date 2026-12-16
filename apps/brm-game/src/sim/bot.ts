@@ -19,7 +19,7 @@ import { SIM, TICK_RATE, type PickupKind } from '../config';
 import type { BotController, BotDifficulty } from '../contracts';
 import { BlastForecast, NEVER, type ForecastView, type PlannedCharge } from './bot-forecast';
 import { MinHeap, RouteSearch } from './bot-search';
-import { bombAtCell, canPlayerEnter, playerSpeed, ringOf } from './game';
+import { bombAtCell, canPlayerEnter, computeBlast, playerSpeed, ringOf, strideSpeed } from './game';
 import { nextRandom, seedRng, type RngHolder } from './rng';
 import {
   CELL,
@@ -419,7 +419,7 @@ class Brain {
     let hereYield = 0;
     if (me.activeBombs < me.maxBombs && bombAtCell(state, Math.round(me.x), Math.round(me.y)) === null) {
       const crates = this.base.crateYield(state.grid, here, me.range, me.pierce, -1);
-      if (crates > 0 || this.rivalWithin(state, me, me.range + 2)) {
+      if (crates > 0 || this.rivalWithin(state, me, me.range + 2) || this.enemyWithin(state, me, me.range)) {
         const mine = this.mine;
         mine.cell = here;
         mine.at = 1;
@@ -527,7 +527,7 @@ class Brain {
       // A rival with every charge on the field gets one back when the first of them goes off.
       const slotAt = r.activeBombs < r.maxBombs ? 0 : base.nextBlastOf[r.index];
       if (slotAt >= NEVER) continue;
-      const pace = TICK_RATE / playerSpeed(r);
+      const pace = TICK_RATE / strideSpeed(r);
       const rx = Math.round(r.x);
       const ry = Math.round(r.y);
       const off = Math.abs(r.x - rx) + Math.abs(r.y - ry);
@@ -563,6 +563,13 @@ class Brain {
     if (state.roundTicks <= 0) return false;
     const rings = Math.min(this.profile.boldRings, state.collapse.totalRings);
     return state.tick >= state.roundTicks + rings * SIM.ringIntervalTicks;
+  }
+
+  private enemyWithin(state: GameState, me: PlayerState, cells: number): boolean {
+    for (const e of state.enemies) {
+      if (Math.abs(e.x - me.x) + Math.abs(e.y - me.y) <= cells) return true;
+    }
+    return false;
   }
 
   private rivalWithin(state: GameState, me: PlayerState, cells: number): boolean {
@@ -604,6 +611,26 @@ class Brain {
       if (already) continue;
       rating += state.tick - this.stillSince[r.index] >= STILL_TICKS ? CORNER : PRESSURE;
     }
+    if (state.enemies.length > 0) rating += this.rateEnemies(state, me);
+    return rating;
+  }
+
+  /**
+   * What a charge laid where the bot stands would do to the enemies in its blast
+   * lines: one coming for the bot, or already close, is worth the charge; one just
+   * wandering by is worth a little pressure.
+   */
+  private rateEnemies(state: GameState, me: PlayerState): number {
+    const cx = Math.round(me.x);
+    const cy = Math.round(me.y);
+    const blast = computeBlast(state, cx, cy, me.range, me.pierce);
+    let rating = 0;
+    for (const e of state.enemies) {
+      const ex = Math.round(e.x);
+      const ey = Math.round(e.y);
+      if (!blast.cells.some((c) => c.cx === ex && c.cy === ey)) continue;
+      rating += e.chasing || Math.abs(ex - cx) + Math.abs(ey - cy) <= 2 ? CORNER : PRESSURE;
+    }
     return rating;
   }
 
@@ -639,7 +666,7 @@ class Brain {
       // A rival with every charge on the field gets one back when the first of them goes off.
       const slotAt = r.activeBombs < r.maxBombs ? 0 : this.base.nextBlastOf[r.index]!;
       if (slotAt > SLOT_SOON) continue;
-      const pace = TICK_RATE / playerSpeed(r);
+      const pace = TICK_RATE / strideSpeed(r);
       const rx = Math.round(r.x);
       const ry = Math.round(r.y);
       const ox = r.x - rx;
@@ -744,7 +771,7 @@ class Brain {
     const { profile, base, routes, worth, farmWorth, cols } = this;
     const { havens, havenCount } = routes;
     const tick = state.tick;
-    const pace = TICK_RATE / playerSpeed(me);
+    const pace = TICK_RATE / strideSpeed(me);
     const progress = Math.min(1, tick / (state.roundTicks > 0 ? state.roundTicks : LONG_ROUND_TICKS));
 
     // Crates: a slot must be free by the time the bot gets there, or it waits for one.
@@ -1052,6 +1079,10 @@ class Brain {
 
   /** Last check before stepping towards a cell: will a flame still be there when the walker gets onto it? */
   private wouldBurn(state: GameState, me: PlayerState, cx: number, cy: number): boolean {
+    // Acid outlasts any walk onto it; a shield's invulnerability may not.
+    for (const a of state.acid) {
+      if (a.cx === cx && a.cy === cy && a.timer > me.invulnTicks) return true;
+    }
     for (const f of state.flames) {
       if (f.cx !== cx || f.cy !== cy) continue;
       const toEdge = Math.abs(me.x - cx) + Math.abs(me.y - cy) - 0.5;

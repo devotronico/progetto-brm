@@ -25,7 +25,7 @@
  */
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
-import { DT, SIM, TICK_RATE, type PickupKind } from '../src/config';
+import { DT, ENEMY, SIM, TICK_RATE, type PickupKind } from '../src/config';
 import type { CameraMode, GameRenderer, GraphicsQuality, RoundRenderInfo, ViewInsets } from '../src/contracts';
 import { createRenderer } from '../src/render';
 import { StageRenderer, type RenderStats, type StageProbe } from '../src/render/renderer';
@@ -51,6 +51,7 @@ import {
   type BombState,
   type Cell,
   type Dir,
+  type EnemyState,
   type GameEvent,
   type GameState,
   type PlayerInput,
@@ -84,6 +85,14 @@ interface StageTools {
   ): BombState;
   pickup(kind: PickupKind, cx: number, cy: number): void;
   player(index: number, patch: Partial<PlayerState>): void;
+  /** Puts a zombie on (cx, cy); `patch` sets its heading, chase and so on. */
+  zombie(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** Puts a slime on (cx, cy); `patch` sets its heading, `split` and so on. */
+  slime(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** A slime puddle on (cx, cy). */
+  goo(cx: number, cy: number): void;
+  /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
+  acid(cx: number, cy: number, timer?: number): void;
 }
 
 interface Sandbox {
@@ -457,6 +466,9 @@ function boot(): void {
       target.flames = target.flames.filter((f) => !inside(f.cx, f.cy));
       target.burning = target.burning.filter((b) => !inside(b.cx, b.cy));
       target.pickups = target.pickups.filter((k) => !inside(k.cx, k.cy));
+      target.enemies = target.enemies.filter((e) => !inside(Math.round(e.x), Math.round(e.y)));
+      target.acid = target.acid.filter((a) => !inside(a.cx, a.cy));
+      target.goo = target.goo.filter((g) => !inside(g.cx, g.cy));
     },
     cell(cx, cy, value) {
       target.grid[cy * target.cols + cx] = value;
@@ -489,6 +501,33 @@ function boot(): void {
     },
     player(index, patch) {
       Object.assign(target.players[index]!, patch);
+    },
+    zombie(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'zombie', ...patch });
+    },
+    slime(cx, cy, patch = {}) {
+      const enemy: EnemyState = {
+        id: target.nextId++,
+        kind: 'slime',
+        x: cx,
+        y: cy,
+        dir: 2,
+        moving: false,
+        chasing: false,
+        targetX: cx,
+        targetY: cy,
+        split: false,
+        guardTicks: 0,
+        ...patch,
+      };
+      target.enemies.push(enemy);
+      return enemy;
+    },
+    acid(cx, cy, timer = ENEMY.acidTicks) {
+      target.acid.push({ cx, cy, timer });
+    },
+    goo(cx, cy) {
+      target.goo.push({ cx, cy });
     },
   });
 

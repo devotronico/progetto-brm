@@ -7,7 +7,7 @@
  * checks the maps of the online rooms through net/protocol.ts), and the spawn
  * points come from the round's seed, so every computer of a room picks the same.
  */
-import { PICKUP_KINDS, SIM, TICK_RATE } from '../config';
+import { ENEMY, ENEMY_KINDS, PICKUP_KINDS, SIM, TICK_RATE } from '../config';
 import { parseArena } from './arenas';
 import { randomInt, type RngHolder } from './rng';
 import {
@@ -15,9 +15,11 @@ import {
   THEME_IDS,
   type ArenaDef,
   type CellPos,
+  type EnemyKind,
   type LootMode,
   type ParsedArena,
   type PickupKind,
+  type PlacedEnemy,
   type PlacedPickup,
   type SpawnMode,
   type ThemeId,
@@ -30,6 +32,7 @@ export const MAP_LIMITS = {
   minRows: 9,
   maxRows: 17,
   maxPickups: 40,
+  maxEnemies: 12,
   maxName: 24,
 } as const;
 
@@ -47,9 +50,10 @@ const LAYOUT_CHARS = /^[#.\-+1234]+$/;
  *  - spawnMissing: spawn points placed by hand, and one of the four is not on the map;
  *  - spawnTrapped: a spawn point from which a player cannot get away from their own first charge;
  *  - fewSpawnCells: spawn points picked every round, and fewer than four cells to pick from;
- *  - disconnected: the floor is split by walls into pieces that cannot reach each other.
+ *  - disconnected: the floor is split by walls into pieces that cannot reach each other;
+ *  - enemyNearSpawn: an enemy starts fewer than ENEMY.spawnDistance steps from a spawn point.
  */
-export type MapProblem = 'spawnMissing' | 'spawnTrapped' | 'fewSpawnCells' | 'disconnected';
+export type MapProblem = 'spawnMissing' | 'spawnTrapped' | 'fewSpawnCells' | 'disconnected' | 'enemyNearSpawn';
 
 export interface MapIssue {
   readonly problem: MapProblem;
@@ -145,12 +149,29 @@ export function canEscapeFrom(parsed: ParsedArena, cx: number, cy: number): bool
   return false;
 }
 
-/** Cells a round may start a player on: floor without a placed pickup, from which the player can get away. */
+/**
+ * The cells fewer than ENEMY.spawnDistance steps from an enemy, walking over floor
+ * (crates included, since they burn away): no player may start there.
+ */
+export function nearEnemies(parsed: ParsedArena): Set<number> {
+  const near = new Set<number>();
+  for (const { cx, cy } of parsed.enemies) {
+    const reached = walk(parsed, cy * parsed.cols + cx, (i) => isFloor(parsed, i), ENEMY.spawnDistance - 1);
+    for (const i of reached.keys()) near.add(i);
+  }
+  return near;
+}
+
+/**
+ * Cells a round may start a player on: floor without a placed pickup, not too close
+ * to an enemy, from which the player can get away.
+ */
 export function spawnCandidates(parsed: ParsedArena): number[] {
   const loot = new Set((parsed.pickups ?? []).map((p) => p.cy * parsed.cols + p.cx));
+  const enemies = nearEnemies(parsed);
   const cells: number[] = [];
   for (let i = 0; i < parsed.walls.length; i++) {
-    if (!isFloor(parsed, i) || loot.has(i)) continue;
+    if (!isFloor(parsed, i) || loot.has(i) || enemies.has(i)) continue;
     const { cx, cy } = toPos(parsed, i);
     if (canEscapeFrom(parsed, cx, cy)) cells.push(i);
   }
@@ -255,7 +276,21 @@ export function mapIssue(def: ArenaDef): MapIssue | null {
     return spawnCandidates(parsed).length < 4 ? { problem: 'fewSpawnCells', cells: [] } : null;
   }
   const trapped = parsed.spawns.filter((s) => !canEscapeFrom(parsed, s.cx, s.cy));
-  return trapped.length > 0 ? { problem: 'spawnTrapped', cells: trapped } : null;
+  if (trapped.length > 0) return { problem: 'spawnTrapped', cells: trapped };
+  // Point at the enemies that start too close to a spawn point.
+  const close = new Set<number>();
+  for (const s of parsed.spawns) {
+    for (const i of walk(
+      parsed,
+      s.cy * parsed.cols + s.cx,
+      (n) => isFloor(parsed, n),
+      ENEMY.spawnDistance - 1,
+    ).keys()) {
+      close.add(i);
+    }
+  }
+  const crowding = parsed.enemies.filter((e) => close.has(e.cy * parsed.cols + e.cx)).map(({ cx, cy }) => ({ cx, cy }));
+  return crowding.length > 0 ? { problem: 'enemyNearSpawn', cells: crowding } : null;
 }
 
 // ───────────────────────────── reading ─────────────────────────────
@@ -268,23 +303,29 @@ const isFields = (value: unknown): value is Fields =>
 const isIntIn = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
-function readPickups(value: unknown): PlacedPickup[] | null {
+/** A list of things placed on cells, each of one of `kinds`; null when anything is off. */
+function readPlaced<K extends string>(
+  value: unknown,
+  kinds: readonly K[],
+  max: number,
+): { cx: number; cy: number; kind: K }[] | null {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > MAP_LIMITS.maxPickups) return null;
-  const pickups: PlacedPickup[] = [];
+  if (!Array.isArray(value) || value.length > max) return null;
+  const placed: { cx: number; cy: number; kind: K }[] = [];
   for (const entry of value) {
     if (!isFields(entry) || !isIntIn(entry.cx, 0, 99) || !isIntIn(entry.cy, 0, 99)) return null;
-    if (!(PICKUP_KINDS as readonly unknown[]).includes(entry.kind)) return null;
-    pickups.push({ cx: entry.cx, cy: entry.cy, kind: entry.kind as PickupKind });
+    if (!(kinds as readonly unknown[]).includes(entry.kind)) return null;
+    placed.push({ cx: entry.cx, cy: entry.cy, kind: entry.kind as K });
   }
-  return pickups;
+  return placed;
 }
 
 /**
  * A custom map out of untrusted data - the storage of this browser, a room of the
  * relay - checked field by field and rebuilt from scratch; null when anything is
  * off. The map may still have a problem the player has to fix (mapIssue).
- * Pickups are kept only when they are used (`lootMode: 'placed'`).
+ * Pickups are kept only when they are used (`lootMode: 'placed'`); enemies only
+ * when there are some.
  */
 export function readCustomMap(raw: unknown): ArenaDef | null {
   if (!isFields(raw)) return null;
@@ -299,8 +340,10 @@ export function readCustomMap(raw: unknown): ArenaDef | null {
   if (typeof crateDensity !== 'number' || !(crateDensity >= 0 && crateDensity <= 1)) return null;
   if (spawnMode !== 'manual' && spawnMode !== 'auto') return null;
   if (lootMode !== 'random' && lootMode !== 'placed') return null;
-  const pickups = readPickups(raw.pickups);
+  const pickups: PlacedPickup[] | null = readPlaced<PickupKind>(raw.pickups, PICKUP_KINDS, MAP_LIMITS.maxPickups);
   if (pickups === null) return null;
+  const enemies: PlacedEnemy[] | null = readPlaced<EnemyKind>(raw.enemies, ENEMY_KINDS, MAP_LIMITS.maxEnemies);
+  if (enemies === null) return null;
   const map: ArenaDef = {
     id,
     name: name.trim(),
@@ -314,6 +357,7 @@ export function readCustomMap(raw: unknown): ArenaDef | null {
     spawnMode: spawnMode as SpawnMode,
     lootMode: lootMode as LootMode,
     ...(lootMode === 'placed' ? { pickups } : {}),
+    ...(enemies.length > 0 ? { enemies } : {}),
   };
   try {
     parseArena(map);

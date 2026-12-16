@@ -1,9 +1,9 @@
-import { PICKUP_KINDS } from '../../config';
+import { ENEMY_KINDS, PICKUP_KINDS } from '../../config';
 import type { DeviceInfo, MenuAction } from '../../contracts';
 import { T } from '../strings';
 import { h, setChildren } from './dom';
 import { createFocusGroup, type UiFeedback } from './focusGroup';
-import { PICKUP_COLORS, icon } from './icons';
+import { ENEMY_COLORS, PICKUP_COLORS, icon } from './icons';
 import { deviceKeys } from './keyHints';
 import { button, garland, keycap } from './widgets';
 
@@ -97,6 +97,22 @@ export function createHowtoScreen(options: HowtoScreenOptions): HowtoScreen {
             { class: 'mc-legend__text' },
             h('strong', {}, T.pickups[kind].name),
             h('span', {}, T.pickups[kind].effect),
+          ),
+        );
+      }),
+      // The enemies of the editor's maps close the legend, on the dark disc the map shows them on.
+      ...ENEMY_KINDS.map((kind) => {
+        const token = h('span', { class: 'mc-token mc-token--enemy' }, icon(kind));
+        token.style.setProperty('--token', ENEMY_COLORS[kind]);
+        return h(
+          'li',
+          { class: 'mc-legend__row' },
+          token,
+          h(
+            'span',
+            { class: 'mc-legend__text' },
+            h('strong', {}, T.enemies[kind].name),
+            h('span', {}, T.enemies[kind].effect),
           ),
         );
       }),

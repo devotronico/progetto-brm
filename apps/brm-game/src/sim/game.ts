@@ -2,10 +2,10 @@
  * The deterministic simulation. The rules implemented here are specified in the
  * header of types.ts — keep the two in sync.
  */
-import { LOOT, PICKUP_KINDS, SIM, TICK_RATE, secondsToTicks, type PickupKind } from '../config';
+import { ENEMY, LOOT, PICKUP_KINDS, SIM, TICK_RATE, secondsToTicks, type PickupKind } from '../config';
 import { parseArena } from './arenas';
 import { chooseSpawns } from './customMaps';
-import { nextRandom, seedRng, shuffle } from './rng';
+import { nextRandom, randomInt, seedRng, shuffle } from './rng';
 import {
   ALL_DIRS,
   CELL,
@@ -13,19 +13,24 @@ import {
   DIR_DX,
   DIR_DY,
   NO_INPUT,
+  oppositeDir,
+  type AcidState,
   type BlastPreview,
   type BombState,
   type Cell,
   type CellPos,
   type DeathCause,
   type Dir,
+  type EnemyState,
   type FlameState,
   type GameConfig,
+  type GooState,
   type GameEvent,
   type GameState,
   type PickupState,
   type PlayerInput,
   type PlayerState,
+  type PuddleKind,
 } from './types';
 
 const EPS = 1e-9;
@@ -71,6 +76,20 @@ export function pickupAtCell(state: GameState, cx: number, cy: number): PickupSt
   return null;
 }
 
+export function acidAtCell(state: GameState, cx: number, cy: number): AcidState | null {
+  for (const a of state.acid) {
+    if (a.cx === cx && a.cy === cy) return a;
+  }
+  return null;
+}
+
+export function gooAtCell(state: GameState, cx: number, cy: number): GooState | null {
+  for (const g of state.goo) {
+    if (g.cx === cx && g.cy === cy) return g;
+  }
+  return null;
+}
+
 export function isCrateBurning(state: GameState, cx: number, cy: number): boolean {
   for (const b of state.burning) {
     if (b.cx === cx && b.cy === cy) return true;
@@ -78,9 +97,14 @@ export function isCrateBurning(state: GameState, cx: number, cy: number): boolea
   return false;
 }
 
-/** Walking speed in tiles per second. */
-export function playerSpeed(p: PlayerState): number {
+/** Walking speed in tiles per second on clean floor, whatever the player stands in. */
+export function strideSpeed(p: PlayerState): number {
   return SIM.baseSpeed + SIM.speedStep * p.speedLevel;
+}
+
+/** Walking speed in tiles per second right now: slower in a slime puddle. */
+export function playerSpeed(p: PlayerState): number {
+  return p.slowed ? strideSpeed(p) * ENEMY.gooSlow : strideSpeed(p);
 }
 
 /** Does an entity at (x, y) overlap cell (cx, cy)? */
@@ -115,7 +139,23 @@ export function canBombEnter(state: GameState, bomb: BombState, cx: number, cy: 
   for (const p of state.players) {
     if (p.alive && overlapsCell(p.x, p.y, cx, cy)) return false;
   }
+  for (const e of state.enemies) {
+    if (overlapsCell(e.x, e.y, cx, cy)) return false;
+  }
   return true;
+}
+
+/** May an enemy advance towards the centre of cell (cx, cy)? Floor without a charge. */
+export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean {
+  if (!inBounds(state, cx, cy)) return false;
+  if (state.grid[cy * state.cols + cx] !== CELL.Empty) return false;
+  return bombAtCell(state, cx, cy) === null;
+}
+
+/** Walking speed of an enemy in tiles per second. */
+export function enemySpeed(e: EnemyState): number {
+  if (e.kind === 'slime') return ENEMY.slime.speed;
+  return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
 }
 
 /** Ring index of an interior cell (0 touches the border wall); -1 for border cells and outside. */
@@ -253,8 +293,8 @@ export function createGame(config: GameConfig): GameState {
   // A map that picks its spawn points does it first, so that their cells stay free like any other spawn.
   const spawns = parsed.spawns.length > 0 ? parsed.spawns : chooseSpawns(parsed, holder);
 
-  // Spawn cells and their orthogonal neighbours always stay free.
-  const keepFree = new Set<number>();
+  // Spawn cells and their orthogonal neighbours always stay free, and so do the cells of the enemies.
+  const keepFree = new Set<number>(parsed.enemies.map((e) => e.cy * cols + e.cx));
   for (const s of spawns) {
     keepFree.add(s.cy * cols + s.cx);
     for (const d of ALL_DIRS) {
@@ -292,6 +332,20 @@ export function createGame(config: GameConfig): GameState {
     for (let i = 0; i < kinds.length; i++) loot[order[i]!] = kinds[i]!;
   }
 
+  const enemies: EnemyState[] = parsed.enemies.map(({ cx, cy, kind }) => ({
+    id: nextId++,
+    kind,
+    x: cx,
+    y: cy,
+    dir: DIR.Down,
+    moving: false,
+    chasing: false,
+    targetX: cx,
+    targetY: cy,
+    split: false,
+    guardTicks: 0,
+  }));
+
   const usedSpawns = new Set<number>();
   const players: PlayerState[] = config.players.map((p, index) => {
     const spawnIndex = p.spawn ?? index;
@@ -318,6 +372,7 @@ export function createGame(config: GameConfig): GameState {
       pierce: false,
       shield: false,
       invulnTicks: 0,
+      slowed: false,
       kills: 0,
       deathTick: -1,
       deathCause: null,
@@ -345,6 +400,9 @@ export function createGame(config: GameConfig): GameState {
     flames: [],
     burning: [],
     pickups,
+    enemies,
+    acid: [],
+    goo: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
@@ -511,6 +569,159 @@ function slideBomb(state: GameState, bomb: BombState, events: GameEvent[]): void
   }
 }
 
+// ───────────────────────────── enemies ─────────────────────────────
+
+interface Sighting {
+  player: PlayerState;
+  dir: Dir;
+  distance: number;
+}
+
+/**
+ * What an enemy on a cell centre sees: the nearest living player in a straight
+ * line ahead or to its sides, within ENEMY.zombie.sight cells, before the view
+ * is stopped by a cell that is not floor or holds a charge.
+ */
+function lookAround(state: GameState, e: EnemyState): Sighting | null {
+  let best: Sighting | null = null;
+  // Ahead, then to the right, then to the left: never behind.
+  for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
+    let cx = e.x;
+    let cy = e.y;
+    for (let distance = 1; distance <= ENEMY.zombie.sight; distance++) {
+      if (best !== null && distance >= best.distance) break;
+      cx += DIR_DX[dir]!;
+      cy += DIR_DY[dir]!;
+      if (!canEnemyEnter(state, cx, cy)) break;
+      const player = state.players.find((p) => p.alive && Math.round(p.x) === cx && Math.round(p.y) === cy);
+      if (player) {
+        best = { player, dir, distance };
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+/** The heading of an enemy standing on a cell centre (see ENEMIES in types.ts); null when it has to wait. */
+function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null {
+  const open = (dir: Dir): boolean => canEnemyEnter(state, e.x + DIR_DX[dir]!, e.y + DIR_DY[dir]!);
+  const seen = e.kind === 'zombie' ? lookAround(state, e) : null;
+  if (seen !== null) {
+    if (!e.chasing) {
+      events.push({ type: 'enemySpotted', enemyId: e.id, kind: e.kind, player: seen.player.index, x: e.x, y: e.y });
+    }
+    e.chasing = true;
+    e.targetX = Math.round(seen.player.x);
+    e.targetY = Math.round(seen.player.y);
+    return seen.dir;
+  }
+  if (e.chasing) {
+    // The target lies straight ahead: the prey was seen that way.
+    if ((e.x !== e.targetX || e.y !== e.targetY) && open(e.dir)) return e.dir;
+    e.chasing = false;
+  }
+  if (open(e.dir)) return e.dir;
+  const back = oppositeDir(e.dir);
+  const turns = ALL_DIRS.filter((dir) => dir !== e.dir && dir !== back && open(dir));
+  if (turns.length > 0) return turns[randomInt(state, turns.length)]!;
+  return open(back) ? back : null;
+}
+
+/** Moves an enemy for one tick: from centre to centre, deciding where to go on every centre. */
+function moveEnemy(state: GameState, e: EnemyState, events: GameEvent[]): void {
+  const startX = e.x;
+  const startY = e.y;
+  const centred = (): boolean => Number.isInteger(e.x) && Number.isInteger(e.y);
+  if (centred()) {
+    const dir = steer(state, e, events);
+    if (dir === null) {
+      e.moving = false;
+      return;
+    }
+    e.dir = dir;
+  }
+  let budget = enemySpeed(e) / TICK_RATE;
+  let turnedBack = false;
+  while (budget > EPS) {
+    const horizontal = DIR_DX[e.dir] !== 0;
+    const sign = horizontal ? DIR_DX[e.dir]! : DIR_DY[e.dir]!;
+    const pos = horizontal ? e.x : e.y;
+    const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
+    if (!canEnemyEnter(state, horizontal ? next : e.x, horizontal ? e.y : next)) {
+      // On a centre, steer() only picks open ways; between two, the way ahead was just closed: back it goes.
+      if (Number.isInteger(pos) || turnedBack) break;
+      e.dir = oppositeDir(e.dir);
+      e.chasing = false;
+      turnedBack = true;
+      continue;
+    }
+    const stepLength = Math.min(budget, Math.abs(next - pos));
+    const moved = snap(pos + sign * stepLength);
+    if (horizontal) e.x = moved;
+    else e.y = moved;
+    budget -= stepLength;
+    if (budget > EPS && centred()) {
+      const dir = steer(state, e, events);
+      if (dir === null) break;
+      e.dir = dir;
+    }
+  }
+  e.moving = e.x !== startX || e.y !== startY;
+}
+
+/** What an enemy leaves where it dies: a zombie acid, a slime goo. */
+function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): PuddleKind {
+  if (kind === 'slime') {
+    if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
+    return 'goo';
+  }
+  // A newer acid puddle on the same cell starts over.
+  const existing = acidAtCell(state, cx, cy);
+  if (existing) existing.timer = ENEMY.acidTicks;
+  else state.acid.push({ cx, cy, timer: ENEMY.acidTicks });
+  return 'acid';
+}
+
+/**
+ * An enemy on a flame (see ENEMIES in types.ts): a whole slime splits in two,
+ * anything else dies and leaves its puddle.
+ */
+function hitEnemies(state: GameState, events: GameEvent[]): void {
+  const still: EnemyState[] = [];
+  const halves: EnemyState[] = [];
+  for (const e of state.enemies) {
+    const cx = Math.round(e.x);
+    const cy = Math.round(e.y);
+    const flame = e.guardTicks > 0 ? null : flameAtCell(state, cx, cy);
+    if (!flame) {
+      still.push(e);
+      continue;
+    }
+    if (e.kind === 'slime' && !e.split) {
+      e.split = true;
+      e.guardTicks = ENEMY.splitGuardTicks;
+      const half: EnemyState = { ...e, id: state.nextId++, dir: oppositeDir(e.dir), moving: false };
+      still.push(e);
+      halves.push(half);
+      events.push({ type: 'enemySplit', enemyId: e.id, newId: half.id, kind: e.kind, x: e.x, y: e.y });
+      continue;
+    }
+    const puddle = spillPuddle(state, e.kind, cx, cy);
+    events.push({
+      type: 'enemyDied',
+      enemyId: e.id,
+      kind: e.kind,
+      cause: 'blast',
+      killedBy: flame.owner,
+      x: e.x,
+      y: e.y,
+      puddle,
+    });
+  }
+  state.enemies = halves.length > 0 ? still.concat(halves) : still;
+}
+
 // ───────────────────────────── explosions & damage ─────────────────────────────
 
 function removePickupAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
@@ -581,6 +792,23 @@ function killPlayer(
   events.push({ type: 'playerDied', player: p.index, cause, killedBy, x: p.x, y: p.y });
 }
 
+/** Something lethal reached a player who is not invulnerable: the shield takes it, or the player dies. */
+function hurtPlayer(
+  state: GameState,
+  p: PlayerState,
+  cause: DeathCause,
+  killedBy: number | null,
+  events: GameEvent[],
+): void {
+  if (p.shield) {
+    p.shield = false;
+    p.invulnTicks = SIM.shieldInvulnTicks;
+    events.push({ type: 'shieldBroken', player: p.index });
+  } else {
+    killPlayer(state, p, cause, killedBy, events);
+  }
+}
+
 function applyPickup(p: PlayerState, kind: PickupKind): void {
   switch (kind) {
     case 'bomb':
@@ -616,6 +844,8 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.burning = state.burning.filter((b) => !inRing(b.cx, b.cy));
   state.flames = state.flames.filter((f) => !inRing(f.cx, f.cy));
   state.pickups = state.pickups.filter((pk) => !inRing(pk.cx, pk.cy));
+  state.acid = state.acid.filter((a) => !inRing(a.cx, a.cy));
+  state.goo = state.goo.filter((g) => !inRing(g.cx, g.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -626,6 +856,20 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   for (const p of state.players) {
     if (p.alive && inRing(Math.round(p.x), Math.round(p.y))) killPlayer(state, p, 'fall', null, events);
   }
+  state.enemies = state.enemies.filter((e) => {
+    if (!inRing(Math.round(e.x), Math.round(e.y))) return true;
+    events.push({
+      type: 'enemyDied',
+      enemyId: e.id,
+      kind: e.kind,
+      cause: 'fall',
+      killedBy: null,
+      x: e.x,
+      y: e.y,
+      puddle: null,
+    });
+    return false;
+  });
 }
 
 // ───────────────────────────── step ─────────────────────────────
@@ -675,6 +919,19 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (b.slideDir !== null) slideBomb(state, b, events);
   }
 
+  // 3b. enemies: steering and moving, then bites
+  if (state.enemies.length > 0) {
+    for (const e of state.enemies) moveEnemy(state, e, events);
+    for (const e of state.enemies) {
+      for (const p of state.players) {
+        if (!p.alive || p.invulnTicks > 0) continue;
+        if (Math.abs(p.x - e.x) < ENEMY.reach && Math.abs(p.y - e.y) < ENEMY.reach) {
+          hurtPlayer(state, p, 'enemy', null, events);
+        }
+      }
+    }
+  }
+
   // 4. pass-through bookkeeping
   for (const b of state.bombs) {
     if (b.passThrough.length === 0) continue;
@@ -688,6 +945,13 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   if (state.flames.length > 0) {
     for (const f of state.flames) f.timer -= 1;
     state.flames = state.flames.filter((f) => f.timer > 0);
+  }
+  if (state.acid.length > 0) {
+    for (const a of state.acid) a.timer -= 1;
+    state.acid = state.acid.filter((a) => a.timer > 0);
+  }
+  for (const e of state.enemies) {
+    if (e.guardTicks > 0) e.guardTicks -= 1;
   }
   if (state.burning.length > 0) {
     const still: typeof state.burning = [];
@@ -724,20 +988,27 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const b of exploding) explode(state, b, events);
   }
 
-  // 7. blast damage
+  // 7. blast damage, then acid, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
       const flame = flameAtCell(state, Math.round(p.x), Math.round(p.y));
-      if (!flame) continue;
-      if (p.shield) {
-        p.shield = false;
-        p.invulnTicks = SIM.shieldInvulnTicks;
-        events.push({ type: 'shieldBroken', player: p.index });
-      } else {
-        killPlayer(state, p, 'blast', flame.owner, events);
-      }
+      if (flame) hurtPlayer(state, p, 'blast', flame.owner, events);
     }
+    if (state.enemies.length > 0) hitEnemies(state, events);
+  }
+  if (state.acid.length > 0) {
+    for (const p of state.players) {
+      if (!p.alive || p.invulnTicks > 0) continue;
+      if (acidAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'acid', null, events);
+    }
+  }
+  for (const p of state.players) {
+    const cx = Math.round(p.x);
+    const cy = Math.round(p.y);
+    const slowed = p.alive && state.goo.length > 0 && gooAtCell(state, cx, cy) !== null;
+    if (slowed && !p.slowed) events.push({ type: 'playerSlowed', player: p.index, cx, cy });
+    p.slowed = slowed;
   }
 
   // 8. pickups

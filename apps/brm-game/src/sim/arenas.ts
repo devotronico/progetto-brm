@@ -6,8 +6,8 @@
  * keeps its floor connected after each sudden-death ring collapses and leaves a
  * playable safe area at the end — tests/sim/arenas.test.ts checks all of it.
  */
-import { PICKUP_KINDS } from '../config';
-import { CELL, type ArenaDef, type Cell, type ParsedArena, type PlacedPickup } from './types';
+import { ENEMY_KINDS, PICKUP_KINDS } from '../config';
+import { CELL, type ArenaDef, type Cell, type ParsedArena, type PlacedEnemy, type PlacedPickup } from './types';
 
 export const ARENAS: readonly ArenaDef[] = [
   {
@@ -225,31 +225,35 @@ export function parseArena(def: ArenaDef): ParsedArena {
     if (!s) throw new Error(`Arena "${def.id}": spawn ${n + 1} is missing`);
     resolved.push(s);
   }
-  const pickups = def.lootMode === 'placed' ? parsePickups(def, walls, resolved) : null;
-  return { cols, rows, walls, crateOptional, crateFixed, spawns: resolved, pickups };
+  const pickups = def.lootMode === 'placed' ? parsePlaced(def, 'pickup', def.pickups, walls, resolved) : null;
+  const enemies = parsePlaced(def, 'enemy', def.enemies, walls, resolved);
+  return { cols, rows, walls, crateOptional, crateFixed, spawns: resolved, pickups, enemies };
 }
 
-/** The pickups placed by hand: on floor cells, one per cell, never on a spawn point. */
-function parsePickups(
+/** Pickups or enemies placed by hand: on floor cells, one per cell, never on a spawn point. */
+function parsePlaced<T extends PlacedPickup | PlacedEnemy>(
   def: ArenaDef,
+  what: 'pickup' | 'enemy',
+  placed: readonly T[] | undefined,
   walls: readonly Cell[],
   spawns: readonly { cx: number; cy: number }[],
-): PlacedPickup[] {
+): T[] {
+  const kinds: readonly string[] = what === 'pickup' ? PICKUP_KINDS : ENEMY_KINDS;
   const taken = new Set<number>();
-  return (def.pickups ?? []).map(({ cx, cy, kind }) => {
-    if (!(PICKUP_KINDS as readonly string[]).includes(kind)) {
-      throw new Error(`Arena "${def.id}": unknown pickup '${String(kind)}'`);
-    }
+  return (placed ?? []).map((entry) => {
+    const { cx, cy, kind } = entry;
+    if (!kinds.includes(kind)) throw new Error(`Arena "${def.id}": unknown ${what} '${String(kind)}'`);
     if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx < 1 || cy < 1 || cx > def.cols - 2 || cy > def.rows - 2) {
-      throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is outside the floor`);
+      throw new Error(`Arena "${def.id}": ${what} at (${cx},${cy}) is outside the floor`);
     }
     const i = cy * def.cols + cx;
-    if (walls[i] !== CELL.Empty) throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is on a wall`);
+    if (walls[i] !== CELL.Empty) throw new Error(`Arena "${def.id}": ${what} at (${cx},${cy}) is on a wall`);
     if (spawns.some((s) => s.cx === cx && s.cy === cy)) {
-      throw new Error(`Arena "${def.id}": pickup at (${cx},${cy}) is on a spawn point`);
+      throw new Error(`Arena "${def.id}": ${what} at (${cx},${cy}) is on a spawn point`);
     }
-    if (taken.has(i)) throw new Error(`Arena "${def.id}": two pickups at (${cx},${cy})`);
+    if (taken.has(i))
+      throw new Error(`Arena "${def.id}": two ${what === 'pickup' ? 'pickups' : 'enemies'} at (${cx},${cy})`);
     taken.add(i);
-    return { cx, cy, kind };
+    return { ...entry };
   });
 }

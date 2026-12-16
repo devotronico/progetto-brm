@@ -125,6 +125,13 @@ const PUFF_WHITE = new Color(0.82, 0.8, 0.9);
 const WATER = new Color(0.72, 0.86, 1);
 const STEEL = new Color(0.62, 0.66, 0.74);
 const BRASS = new Color(0.9, 0.62, 0.16);
+const GOO = new Color(0.5, 0.78, 0.3);
+const GOO_DARK = new Color(0.27, 0.42, 0.2);
+const GOO_SMOKE = new Color(0.55, 0.68, 0.42);
+const ACID = new Color(0.55, 1, 0.25);
+const SLIME = new Color(0.95, 0.37, 0.82);
+const SLIME_DARK = new Color(0.62, 0.17, 0.55);
+const SLIME_GLOW = new Color(1, 0.55, 0.9);
 
 const _mixed = new Color();
 
@@ -501,6 +508,93 @@ export class Effects {
     }
     this.lights.flash(x, 1.2, z, light, 12 * this.flashScale, 0.3);
     this.shake(0.3);
+  }
+
+  /** A zombie bursting: green goo flung about, a sickly puff and a green flash. */
+  zombieBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 10; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 3;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        0.3 + r.next() * 0.4,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        3 + r.next() * 3.6,
+        Math.sin(a) * speed,
+        r.next() < 0.6 ? GOO : GOO_DARK,
+        1 + r.next() * 0.4,
+        1.3 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(12); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2.4;
+      this.smoke.emit(DROPLET, x, 0.45, z, Math.cos(a) * speed, 2.5 + r.next() * 3, Math.sin(a) * speed, ACID, 1.3);
+    }
+    for (let i = this.n(7); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.25,
+        0.25 + r.next() * 0.4,
+        z + r.signed() * 0.25,
+        r.signed() * 0.9,
+        0.4 + r.next() * 0.7,
+        r.signed() * 0.9,
+        GOO_SMOKE,
+        1,
+      );
+    }
+    this.lights.flash(x, 1, z, ACID, 8 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /**
+   * Blobs of jelly flung out: a slime splitting in two (`whole` false) or
+   * bursting for good, which flings more and lower, onto its puddle.
+   */
+  slimeBurst(x: number, z: number, whole: boolean): void {
+    const r = this.rng;
+    for (let i = whole ? 6 : 10; i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * (whole ? 2 : 3);
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.1,
+        0.25 + r.next() * 0.3,
+        z + Math.sin(a) * 0.1,
+        Math.cos(a) * speed,
+        2.5 + r.next() * 3,
+        Math.sin(a) * speed,
+        r.next() < 0.6 ? SLIME : SLIME_DARK,
+        1 + r.next() * 0.5,
+        1.1 + r.next() * 0.7,
+      );
+    }
+    for (let i = this.n(whole ? 8 : 12); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 2.2;
+      this.smoke.emit(DROPLET, x, 0.35, z, Math.cos(a) * speed, 2 + r.next() * 3, Math.sin(a) * speed, SLIME_GLOW, 1.2);
+    }
+    this.lights.flash(x, 1, z, SLIME_GLOW, (whole ? 5 : 7) * this.flashScale, 0.25);
+    this.shake(whole ? 0.1 : 0.16);
+  }
+
+  /** A player squelching into a slime puddle. */
+  gooSquelch(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(6); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.smoke.emit(DROPLET, x, 0.08, z, Math.cos(a) * 0.9, 1.2 + r.next() * 1.2, Math.sin(a) * 0.9, SLIME, 0.9);
+    }
+  }
+
+  /** A bubble popping on an acid puddle. */
+  acidBubble(x: number, z: number): void {
+    const r = this.rng;
+    this.sparks.emit(EMBER, x + r.signed() * 0.3, 0.05, z + r.signed() * 0.3, 0, 0.5 + r.next() * 0.6, 0, ACID, 0.8);
   }
 
   /** The shield bubble bursting: a ring of pale shards of light. */

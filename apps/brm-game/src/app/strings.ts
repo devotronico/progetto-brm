@@ -2,7 +2,7 @@
  * Every piece of text the player can read (Italian). Nothing else in the app
  * contains user-facing copy, so wording and tone are edited in one place.
  */
-import type { PickupKind } from '../config';
+import type { EnemyKind, PickupKind } from '../config';
 import type { BotDifficulty, GraphicsQuality, MicProblem } from '../contracts';
 import type { Refusal } from '../net/protocol';
 import type { MapProblem } from '../sim/customMaps';
@@ -185,7 +185,7 @@ export const T = {
   maps: {
     title: 'Editor di mappe',
     intro:
-      'Disegna le tue arene: misure, tema, casse, partenze e potenziamenti. Le mappe salvate si scelgono nella riga Arena, anche online.',
+      'Disegna le tue arene: misure, tema, casse, partenze, potenziamenti e nemici. Le mappe salvate si scelgono nella riga Arena, anche online.',
     create: 'Nuova mappa',
     empty: 'Nessuna mappa ancora: creane una!',
     full: (max: number): string => `Hai già ${max} mappe: eliminane una per crearne un’altra.`,
@@ -196,10 +196,10 @@ export const T = {
     savedForNow: 'Mappa salvata solo per questa sessione: il browser non la conserva.',
     removed: 'Mappa eliminata.',
     /** What the arena card says of a custom map. */
-    blurb: (spawns: SpawnMode, loot: LootMode): string =>
+    blurb: (spawns: SpawnMode, loot: LootMode, enemies = 0): string =>
       `Mappa personalizzata. ${spawns === 'auto' ? 'Partenze scelte dalla CPU a ogni round' : 'Partenze fisse'}, ${
         loot === 'placed' ? 'potenziamenti piazzati a mano' : 'potenziamenti nascosti a caso nelle casse'
-      }.`,
+      }${enemies === 1 ? ', un nemico in giro' : enemies > 1 ? `, ${enemies} nemici in giro` : ''}.`,
   },
 
   editor: {
@@ -235,6 +235,7 @@ export const T = {
     autoSpawns: 'Partenze scelte dalla CPU a ogni round',
     randomLoot: 'Potenziamenti nascosti a caso nelle casse',
     pickupCount: (count: number, max: number): string => `Potenziamenti piazzati: ${count} di ${max}`,
+    enemyCount: (count: number, max: number): string => `Nemici: ${count} di ${max}`,
     ready: 'Mappa pronta: salvala per giocarci.',
     unsaved: 'Modifiche da salvare.',
     saved: 'Salvata: la trovi nella riga Arena della sala d’attesa e della stanza online.',
@@ -247,6 +248,7 @@ export const T = {
         'Da una partenza (lampeggia) non si scappa al primo mortaretto: liberale intorno un po’ di pavimento.',
       fewSpawnCells: 'Troppo poco pavimento libero: la CPU non trova quattro partenze sicure.',
       disconnected: 'Alcune caselle (lampeggiano) sono chiuse fra i muri: collegale al resto della mappa.',
+      enemyNearSpawn: 'Un nemico (lampeggia) è troppo vicino a una partenza: allontanalo di almeno quattro passi.',
     } satisfies Record<MapProblem | 'noName', string>,
     hintGrid: 'Direzioni: muovi · Tasto azione: disegna · P o Start: strumento successivo · Esc o Select: opzioni',
     hintPanel: 'Su / giù: scegli · Sinistra / destra: cambia · Tasto azione: disegna · Esc o Select: esci',
@@ -313,6 +315,17 @@ export const T = {
     pierce: { name: 'Punta di ferro', effect: 'Lo scoppio attraversa le casse.' },
     shield: { name: 'Scudo di latta', effect: 'Assorbe uno scoppio.' },
   } satisfies Record<PickupKind, { name: string; effect: string }>,
+
+  enemies: {
+    zombie: {
+      name: 'Zombie',
+      effect: 'Ti insegue, morde, lascia acido.',
+    },
+    slime: {
+      name: 'Slime',
+      effect: 'Morde, si sdoppia, lascia melma.',
+    },
+  } satisfies Record<EnemyKind, { name: string; effect: string }>,
 
   settings: {
     title: 'Impostazioni',

@@ -153,7 +153,9 @@ export function freeSeat(): HTMLElement[] {
 
 /** The line about an arena: its own for the catalogue, what a custom map does for the others. */
 export function arenaBlurb(arena: ArenaDef): string {
-  return arena.custom === true ? T.maps.blurb(arena.spawnMode ?? 'manual', arena.lootMode ?? 'random') : arena.blurb;
+  return arena.custom === true
+    ? T.maps.blurb(arena.spawnMode ?? 'manual', arena.lootMode ?? 'random', arena.enemies?.length ?? 0)
+    : arena.blurb;
 }
 
 export interface ArenaCard {

@@ -14,6 +14,8 @@ import type {
 } from '../contracts';
 import type { GameEvent, GameState, ThemeId } from '../sim/types';
 import { ChargesView } from './actors/charges';
+import { AcidPuddles, EnemiesView } from './actors/enemies';
+import { GooPuddles, SlimesView } from './actors/slimes';
 import { FlameField } from './actors/flames';
 import { PickupsView } from './actors/pickups';
 import { PlayersView } from './actors/players';
@@ -103,6 +105,10 @@ export interface StageProbe {
   tags: ReturnType<NameTags['probe']>;
   charges: ReturnType<ChargesView['probe']>;
   pickups: ReturnType<PickupsView['probe']>;
+  enemies: ReturnType<EnemiesView['probe']>;
+  acid: ReturnType<AcidPuddles['probe']>;
+  slimes: ReturnType<SlimesView['probe']>;
+  goo: ReturnType<GooPuddles['probe']>;
   frame: ReturnType<CameraRig['frameOf']>;
   /** Reduced motion in effect, and the current screen shake (trauma units). */
   motion: { calm: boolean; shake: number };
@@ -128,6 +134,10 @@ export class StageRenderer implements GameRenderer {
   private readonly players: PlayersView;
   private readonly charges: ChargesView;
   private readonly pickups: PickupsView;
+  private readonly enemies: EnemiesView;
+  private readonly acid: AcidPuddles;
+  private readonly slimes: SlimesView;
+  private readonly goo: GooPuddles;
   private readonly flames: FlameField;
   private readonly tags: NameTags;
   private readonly rng = new Rng(1);
@@ -193,6 +203,10 @@ export class StageRenderer implements GameRenderer {
     this.players = new PlayersView(this.scene, this.effects, this.rng);
     this.charges = new ChargesView(this.scene, this.effects, this.rng);
     this.pickups = new PickupsView(this.scene, this.effects, this.rng, anisotropy);
+    this.enemies = new EnemiesView(this.scene, this.effects, this.rng);
+    this.acid = new AcidPuddles(this.scene, this.effects, this.rng);
+    this.slimes = new SlimesView(this.scene, this.effects, this.rng);
+    this.goo = new GooPuddles(this.scene, this.effects);
     this.flames = new FlameField(this.scene, this.effects, this.rng);
     this.tags = new NameTags(this.scene);
 
@@ -256,6 +270,8 @@ export class StageRenderer implements GameRenderer {
     this.players.setShadows(profile.shadows);
     this.charges.setShadows(profile.shadows);
     this.pickups.setShadows(profile.shadows);
+    this.enemies.setShadows(profile.shadows);
+    this.slimes.setShadows(profile.shadows);
     const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
     if (wantGlow && !this.glow) {
       this.glow = new GlowPipeline(this.gl);
@@ -295,9 +311,15 @@ export class StageRenderer implements GameRenderer {
     this.players.startRound(state, this.seats, this.haze.setHex(kit.spec.sky.nadir));
     this.charges.reset(state.cols, state.rows);
     this.pickups.reset(state.cols, state.rows);
+    this.acid.reset(state.cols, state.rows);
+    this.goo.reset(state.cols, state.rows);
     this.flames.reset(state.cols, state.rows);
     this.charges.sync(state, NO_EVENTS, this.seats, arena);
     this.pickups.sync(state, NO_EVENTS, this.seats, arena);
+    this.enemies.startRound(state);
+    this.slimes.startRound(state);
+    this.acid.sync(state);
+    this.goo.sync(state, NO_EVENTS, null, true);
     this.flames.sync(state, this.colorOf, this.liftOf, true);
     this.tags.startRound(state, info, this.seats);
     this.alpha = 0;
@@ -306,8 +328,8 @@ export class StageRenderer implements GameRenderer {
 
   /**
    * Hands every shader the round can need to the driver now, while the round is
-   * being set up: flames, sparks, smoke, debris, pickups, the shield bubble and a
-   * spare charge (charges join the scene only when laid). Compiled at first use
+   * being set up: flames, sparks, smoke, debris, pickups, the shield bubble, the
+   * acid and goo puddles and a spare charge (charges join the scene only when laid). Compiled at first use
    * instead, they froze the frame of the first charge and of the first blast of
    * a session (up to a fifth of a second on an integrated GPU).
    */
@@ -315,11 +337,15 @@ export class StageRenderer implements GameRenderer {
     if (this.contextLost || this.disposed || !this.arena) return;
     const spare = this.charges.prepare(this.seats);
     if (spare) this.scene.add(spare);
+    const hideAcid = this.acid.prepare();
+    const hideGoo = this.goo.prepare();
     try {
       this.gl.compile(this.scene, this.rig.camera);
       this.glow?.compile(this.scene, this.rig.camera);
     } finally {
       if (spare) this.scene.remove(spare);
+      hideAcid();
+      hideGoo();
     }
   }
 
@@ -330,6 +356,10 @@ export class StageRenderer implements GameRenderer {
     this.players.sync(state, events, arena);
     this.charges.sync(state, events, this.seats, arena);
     this.pickups.sync(state, events, this.seats, arena);
+    this.enemies.sync(state, events, arena);
+    this.slimes.sync(state, events, arena);
+    this.acid.sync(state);
+    this.goo.sync(state, events, arena);
     this.flames.sync(state, this.colorOf, this.liftOf, false);
     this.tags.sync(state);
     for (const event of events) this.playEvent(event, arena);
@@ -380,6 +410,10 @@ export class StageRenderer implements GameRenderer {
       tags: this.tags.probe(),
       charges: this.charges.probe(),
       pickups: this.pickups.probe(),
+      enemies: this.enemies.probe(),
+      acid: this.acid.probe(),
+      slimes: this.slimes.probe(),
+      goo: this.goo.probe(),
       frame: this.rig.frameOf(),
       motion: { calm: this.calm, shake: this.rig.shakeLevel },
     };
@@ -451,6 +485,10 @@ export class StageRenderer implements GameRenderer {
       this.players.update(alpha, dt, time, arena);
       this.charges.update(alpha, dt, time, arena);
       this.pickups.update(alpha, time, arena);
+      this.enemies.update(alpha, dt, time, arena);
+      this.acid.update(alpha, dt, time);
+      this.slimes.update(alpha, dt, time, arena);
+      this.goo.update(dt, time);
       this.flames.update(dt, this.colorOf);
       this.tags.update(alpha, dt, this.players);
       this.festival?.update(time);
@@ -534,6 +572,10 @@ export class StageRenderer implements GameRenderer {
     this.tags.dispose();
     this.flames.dispose();
     this.pickups.dispose();
+    this.enemies.dispose();
+    this.slimes.dispose();
+    this.goo.dispose();
+    this.acid.dispose();
     this.charges.dispose();
     this.players.dispose();
     this.effects.dispose();

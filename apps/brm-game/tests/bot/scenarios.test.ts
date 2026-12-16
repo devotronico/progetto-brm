@@ -100,3 +100,63 @@ describe.each(DIFFICULTIES)('a %s bot', (difficulty) => {
     expect(player(state, 0).alive).toBe(true);
   });
 });
+
+describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
+  const zombie = (cx: number, cy: number) => ({ cx, cy, kind: 'zombie' as const });
+
+  it('gets away from a zombie coming for it', () => {
+    const state = newGame({ ...FIELD, enemies: [zombie(9, 5)] }, { players: 2 });
+    teleport(state, 0, 6, 5);
+    teleport(state, 1, 11, 9);
+    state.enemies[0]!.dir = 3;
+    const log = drive(state, difficulty, 240);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('does not walk into acid', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 9);
+    dropPickup(state, 'bomb', 7, 5);
+    for (let cy = 1; cy <= 9; cy++) state.acid.push({ cx: 5, cy, timer: 300 });
+    const log = drive(state, difficulty, 240);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+    expect(Math.round(player(state, 0).x)).toBeLessThan(5);
+  });
+
+  it('gets away from a slime coming its way', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 8, cy: 5, kind: 'slime' }] }, { players: 2 });
+    teleport(state, 0, 6, 5);
+    teleport(state, 1, 11, 9);
+    state.enemies[0]!.dir = 3;
+    const log = drive(state, difficulty, 300);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('counts on slime slowing it down: no charge it could only outrun on clean floor', () => {
+    // A corridor along row 5, open only at its right end; a long blast fills it.
+    const state = newGame(FIELD, { players: 2 });
+    for (let cx = 1; cx <= 10; cx++) {
+      setCell(state, cx, 4, CELL.Wall);
+      setCell(state, cx, 6, CELL.Wall);
+    }
+    setCrate(state, 1, 5);
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9);
+    player(state, 0).range = 9;
+    for (let cx = 2; cx <= 11; cx++) state.goo.push({ cx, cy: 5 });
+    const log = drive(state, difficulty, 480);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('lays a charge in the way of a zombie close by, then gets clear', () => {
+    // Nothing else is worth a charge here: no crate, the rival far away.
+    const state = newGame({ ...FIELD, enemies: [zombie(7, 5)] }, { players: 2 });
+    teleport(state, 0, 5, 5);
+    teleport(state, 1, 11, 9);
+    state.enemies[0]!.dir = 3;
+    const log = drive(state, difficulty, 240);
+    expect(chargesLaidBy(log, 0)).toBeGreaterThan(0);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+});

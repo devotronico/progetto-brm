@@ -56,6 +56,39 @@ export const SIM = {
 export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield'] as const;
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
+/** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
+export const ENEMY_KINDS = ['zombie', 'slime'] as const;
+export type EnemyKind = (typeof ENEMY_KINDS)[number];
+
+/** The enemies that custom maps place: creatures with a very simple mind of their own. */
+export const ENEMY = {
+  zombie: {
+    /** Tiles per second while it wanders. */
+    speed: 1.6,
+    /** Tiles per second while it chases a player it has seen: faster, still slower than a player. */
+    chaseSpeed: 2.7,
+    /** How many cells far it sees, in a straight line ahead and to its sides. */
+    sight: 6,
+  },
+  slime: {
+    /** Tiles per second, whole or split: it never hurries. */
+    speed: 1.4,
+  },
+  /** An enemy and a player touch when they are closer than this along both axes (tile units). */
+  reach: 0.6,
+  /** Ticks the acid puddle left by a zombie stays on its cell — and stays lethal (10 s). */
+  acidTicks: 600,
+  /**
+   * Ticks a slime that has just split is not hurt by flames: as long as the flames
+   * of the blast that split it (SIM.flameTicks), so both halves get away from it.
+   */
+  splitGuardTicks: 30,
+  /** A player on a slime puddle walks at this share of its speed. Puddles last until the round ends. */
+  gooSlow: 0.5,
+  /** No enemy may start closer than this many steps (walking over floor and crates) to a spawn point. */
+  spawnDistance: 4,
+} as const;
+
 export const LOOT = {
   /** Share of the crates that hide a pickup. */
   crateShare: 0.42,

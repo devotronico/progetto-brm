@@ -17,13 +17,15 @@
  * when x is a whole tick, as Math.round in the simulation depends on the
  * direction). A walker that has to wait sets off again on a whole tick.
  */
-import { TICK_RATE } from '../config';
+import { ENEMY, TICK_RATE } from '../config';
 import { MAX_SPANS, NEVER, type BlastForecast } from './bot-forecast';
-import { canPlayerEnter, playerSpeed } from './game';
+import { canPlayerEnter, strideSpeed } from './game';
 import type { GameState, PlayerState } from './types';
 
 const WINDOWS = MAX_SPANS + 1;
 const EPS = 1e-6;
+/** How much longer it takes to walk across a cell with a slime puddle. */
+const GOO_DRAG = 1 / ENEMY.gooSlow;
 
 /** Binary min-heap of integers ordered by a numeric key, without allocations after construction. */
 export class MinHeap {
@@ -148,13 +150,14 @@ export class RouteSearch {
   ): number {
     this.reset(delay);
     const { cols, spanCount, spanStart } = forecast;
-    const pace = TICK_RATE / playerSpeed(player);
+    const pace = TICK_RATE / strideSpeed(player);
     const ax = Math.round(player.x);
     const ay = Math.round(player.y);
     const a = ay * cols + ax;
     const ox = player.x - ax;
     const oy = player.y - ay;
     const off = Math.abs(ox) + Math.abs(oy);
+    const paceA = forecast.goo[a] === 1 ? pace * GOO_DRAG : pace;
 
     // The walker is on cell `a` now; it may stay where it stands for as long as that cell is safe.
     const windowA = windowOf(forecast, a, 0);
@@ -163,7 +166,7 @@ export class RouteSearch {
     if (stayA < delay) return -1;
 
     // To the centre of its own cell …
-    const centreAt = delay + off * pace;
+    const centreAt = delay + off * paceA;
     if (Math.floor(centreAt + EPS) <= stayA) this.seed(a * WINDOWS + windowA, centreAt, delay);
 
     // … or, when between two cells, on to the one ahead, possibly after waiting right where it is.
@@ -172,12 +175,17 @@ export class RouteSearch {
       const by = ay + Math.sign(oy);
       const b = by * cols + bx;
       const open = canPlayerEnter(state, player, bx, by) ? 0 : forecast.openAt[b];
-      if (open < NEVER) this.expand(forecast, -1, delay, stayA, b, open, (0.5 - off) * pace, (1 - off) * pace, margin);
+      const cross = (0.5 - off) * paceA;
+      const reach = cross + (forecast.goo[b] === 1 ? pace * GOO_DRAG : pace) / 2;
+      if (open < NEVER) this.expand(forecast, -1, delay, stayA, b, open, cross, reach, margin);
     }
     return this.explore(forecast, pace, margin, firstOnly);
   }
 
-  /** Explores from the centre of `cell`, reached at relative tick `time`, walking one cell every `pace` ticks. */
+  /**
+   * Explores from the centre of `cell`, reached at relative tick `time`, walking one cell every `pace` ticks
+   * (more across slime).
+   */
   fromCell(
     forecast: BlastForecast,
     cell: number,
@@ -308,9 +316,10 @@ export class RouteSearch {
   }
 
   private explore(forecast: BlastForecast, pace: number, margin: number, firstOnly: boolean): number {
-    const { cols, spanCount, spanStart, openAt } = forecast;
+    const { cols, spanCount, spanStart, openAt, goo } = forecast;
     const { arrive, closed, heap, havens } = this;
     const half = pace / 2;
+    const slowHalf = half * GOO_DRAG;
     let nearest = -1;
 
     while (heap.size > 0) {
@@ -328,11 +337,13 @@ export class RouteSearch {
         if (nearest < 0) nearest = node;
         if (firstOnly) return node;
       }
+      const leaveHalf = goo[cell] === 1 ? slowHalf : half;
       for (let d = 0; d < 4; d++) {
         const next = cell + (d === 0 ? -cols : d === 1 ? 1 : d === 2 ? cols : -1);
         const open = openAt[next];
         if (open >= NEVER) continue;
-        this.expand(forecast, node, now, stay, next, open, half, pace, margin);
+        const reach = leaveHalf + (goo[next] === 1 ? slowHalf : half);
+        this.expand(forecast, node, now, stay, next, open, leaveHalf, reach, margin);
       }
     }
     return nearest;

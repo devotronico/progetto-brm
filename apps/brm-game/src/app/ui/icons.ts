@@ -2,7 +2,7 @@
  * The game's own icon set and the tin-automaton portraits, as inline SVG.
  * Everything is drawn here: no external art.
  */
-import type { PickupKind } from '../../config';
+import type { EnemyKind, PickupKind } from '../../config';
 import type { SlotLook } from '../../contracts';
 import { svg } from './dom';
 
@@ -11,6 +11,7 @@ const CREAM = '#fff4dc';
 
 export type IconName =
   | PickupKind
+  | EnemyKind
   | 'star'
   | 'arrowLeft'
   | 'arrowRight'
@@ -35,7 +36,34 @@ export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
   shield: '#8fa3c4',
 };
 
+/** Signature colour of each enemy kind: the editor tokens, the mini map. */
+export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
+  zombie: '#86d94a',
+  slime: '#f25fd0',
+};
+
 const ICONS: Readonly<Record<IconName, string>> = {
+  // A lopsided green head with mismatched eyes and a stitched mouth.
+  zombie: `
+    <path d="M5 10C5 5.6 8.1 2.5 12 2.5s7 3.1 7 7.5v5.4c0 3.4-2.7 6.1-6.1 6.1h-1.8C7.7 21.5 5 18.8 5 15.4z" fill="currentColor"/>
+    <path d="M8.2 4.6l1.3 2.1M12.4 2.6l-.3 2.6M15.8 3.9l-1.2 2" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="9.1" cy="11.3" r="2.1" fill="${CREAM}"/>
+    <circle cx="15" cy="10.6" r="2.6" fill="${CREAM}"/>
+    <circle cx="9.4" cy="11.6" r="1" fill="${INK}"/>
+    <circle cx="14.6" cy="11" r="1.2" fill="${INK}"/>
+    <path d="M8.4 16.9h7.2" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M10.2 15.6v2.6M12 15.6v2.6M13.8 15.6v2.6" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // A wobbly drop of jelly with a shine, two round eyes and a drip.
+  slime: `
+    <path d="M3 18.6C3 12.4 7 5.5 12 3.5c5 2 9 8.9 9 15.1 0 1.6-1.2 2.4-2.6 2.4H5.6C4.2 21 3 20.2 3 18.6z" fill="currentColor"/>
+    <path d="M7.4 10.6c.6-1.6 1.6-3 2.8-4.1" fill="none" stroke="${CREAM}" stroke-width="1.4" stroke-linecap="round" opacity=".8"/>
+    <circle cx="9.3" cy="14" r="2" fill="${CREAM}"/>
+    <circle cx="14.7" cy="14" r="2" fill="${CREAM}"/>
+    <circle cx="9.6" cy="14.4" r="1" fill="${INK}"/>
+    <circle cx="14.4" cy="14.4" r="1" fill="${INK}"/>
+    <path d="M10.8 17.7c.8.5 1.6.5 2.4 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
   // A stubby firecracker with its fuse lit.
   bomb: `
     <g transform="rotate(32 12 13)">

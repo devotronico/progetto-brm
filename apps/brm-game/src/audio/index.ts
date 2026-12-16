@@ -113,6 +113,18 @@ class WebAudioManager implements AudioManager {
         case 'pickupDestroyed':
           sfx.pickupDestroyed(voice, panOf(event.cx));
           break;
+        case 'enemySpotted':
+          sfx.enemySpotted(voice, panOf(event.x));
+          break;
+        case 'enemyDied':
+          sfx.enemyDied(voice, panOf(event.x), event.puddle);
+          break;
+        case 'enemySplit':
+          sfx.enemySplit(voice, panOf(event.x));
+          break;
+        case 'playerSlowed':
+          sfx.playerSlowed(voice, panOf(event.cx));
+          break;
         case 'shieldBroken':
           sfx.shieldBroken(voice, panOf(state.players[event.player]?.x ?? span / 2));
           break;

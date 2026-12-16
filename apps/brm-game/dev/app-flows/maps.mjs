@@ -1,6 +1,6 @@
 /**
  * The map editor: from the menu to a new map, drawn with the keyboard and the mouse,
- * spawn points and pickups by hand or by the CPU, a problem pointed at on the map,
+ * spawn points and pickups by hand or by the CPU, zombies and slimes, a problem pointed at on the map,
  * the name, saving, the list of maps, and a match played on the map from the lobby.
  *
  *   node scripts/shot.mjs --url "dev/app-sandbox.html?debug=1" --script dev/app-flows/maps.mjs --out .shots/app/maps
@@ -43,6 +43,7 @@ const cellLook = (page, cx, cy) =>
         classes: [...cell.classList].filter((name) => name !== 'mc-cell').sort(),
         spawn: cell.querySelector('.mc-cell__spawn')?.textContent ?? null,
         pickup: cell.querySelector('.mc-cell__pickup') !== null,
+        enemy: cell.querySelector('.mc-cell__enemy') !== null,
       };
     },
     [cx, cy],
@@ -158,6 +159,21 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   await clickTool(page, 'Molla carica');
   await clickCell(page, 5, 5);
   assert((await cellLook(page, 3, 3)).pickup && (await cellLook(page, 5, 5)).pickup, 'two pickups placed');
+  // ── zombies, one per cell: a pickup gives its cell up to one ──
+  await clickTool(page, 'Zombie');
+  await clickCell(page, 7, 8);
+  await clickCell(page, 5, 5);
+  assert((await cellLook(page, 7, 8)).enemy, 'zombie placed');
+  assert(
+    (await cellLook(page, 5, 5)).enemy && !(await cellLook(page, 5, 5)).pickup,
+    'the zombie takes the cell of the pickup',
+  );
+  await clickTool(page, 'Slime');
+  await clickCell(page, 9, 7);
+  assert((await cellLook(page, 9, 7)).enemy, 'slime placed');
+  assert((await textOf(page, '.mc-editor__note')).includes('Nemici: 3 di 12'), 'enemy count shown');
+  await clickTool(page, 'Molla carica');
+  await clickCell(page, 5, 7);
   // The mirror paints the four reflections.
   await page.evaluate(() => {
     const row = [...document.querySelectorAll('.mc-editor .mc-row')].find(
@@ -199,6 +215,11 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   assertEqual(saved[0].name, 'Isola del Tesoro', 'stored name');
   assertEqual(saved[0].spawnMode, 'auto', 'stored spawn mode');
   assertEqual(saved[0].pickups.length, 2, 'stored pickups');
+  assertEqual(
+    saved[0].enemies?.map((e) => e.kind),
+    ['zombie', 'zombie', 'slime'],
+    'stored enemies',
+  );
   await wait(900);
   await shot('04-editor-saved');
 
@@ -247,6 +268,7 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   const state = await stateOf(page);
   assertEqual(state.arenaId, saved[0].id, 'the round is on the custom map');
   assertEqual(state.cols, 15, 'its size');
+  assertEqual(state.enemies.length, 3, 'the enemies are in the round');
   log(`spawns: ${JSON.stringify(state.players.map((p) => [p.x, p.y]))}, pickups in sight: ${state.pickups.length}`);
   await wait(1500);
   await shot('07-round');
@@ -294,6 +316,16 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
       'the same spawn points, picked by the CPU on both computers',
     );
     assertEqual(guestState.grid, hostState.grid, 'the same crates');
+    // The two computers may be a tick apart: the same zombies, each within a step of the other.
+    assertEqual(
+      guestState.enemies.map((e) => e.id),
+      hostState.enemies.map((e) => e.id),
+      'the same zombies',
+    );
+    for (const [i, e] of guestState.enemies.entries()) {
+      const other = hostState.enemies[i];
+      assert(Math.abs(e.x - other.x) + Math.abs(e.y - other.y) < 0.5, `zombie ${e.id} in the same place`);
+    }
     await wait(800);
     await shot('09-online-round', guest);
     await expectNoErrors(guest);

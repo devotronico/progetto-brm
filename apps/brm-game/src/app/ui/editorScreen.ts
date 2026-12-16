@@ -1,4 +1,4 @@
-import { PICKUP_KINDS, type PickupKind } from '../../config';
+import { PICKUP_KINDS, type EnemyKind, type PickupKind } from '../../config';
 import { SLOT_LOOKS } from '../../contracts';
 import { MAP_LIMITS } from '../../sim/customMaps';
 import type { ArenaDef, CellPos } from '../../sim/types';
@@ -7,6 +7,7 @@ import {
   editorIssue,
   editorRowEnabled,
   isDirty,
+  isEnemyTool,
   toolEnabled,
   type EditorAction,
   type EditorButton,
@@ -18,7 +19,7 @@ import {
 } from '../mapEditor';
 import { T } from '../strings';
 import { append, h, setChildren, setText } from './dom';
-import { PICKUP_COLORS, icon } from './icons';
+import { ENEMY_COLORS, PICKUP_COLORS, icon } from './icons';
 import { mapTint } from './miniMap';
 import { button, garland, valueRow, type ValueRow } from './widgets';
 
@@ -50,6 +51,7 @@ const isPickup = (tool: EditorTool): tool is PickupKind => (PICKUP_KINDS as read
 
 export function toolName(tool: EditorTool): string {
   if (isPickup(tool)) return T.pickups[tool].name;
+  if (isEnemyTool(tool)) return T.enemies[tool].name;
   if (tool.startsWith('spawn')) return T.editor.tools.spawn(Number(tool.slice(-1)));
   return T.editor.tools[tool as 'maybe' | 'crate' | 'floor' | 'wall' | 'erase'];
 }
@@ -58,6 +60,13 @@ export function toolName(tool: EditorTool): string {
 function pickupToken(kind: PickupKind): HTMLElement {
   const token = h('span', { class: 'mc-cell__pickup' }, icon(kind));
   token.style.setProperty('--token', PICKUP_COLORS[kind]);
+  return token;
+}
+
+/** An enemy as the map shows it: its icon on a dark disc. */
+function enemyToken(kind: EnemyKind): HTMLElement {
+  const token = h('span', { class: 'mc-cell__enemy' }, icon(kind));
+  token.style.setProperty('--token', ENEMY_COLORS[kind]);
   return token;
 }
 
@@ -78,6 +87,7 @@ const TERRAIN_CLASS: Readonly<Record<string, string>> = {
 /** The look of a tool in the palette: a cell painted with it. */
 function toolSwatch(tool: EditorTool): HTMLElement {
   if (isPickup(tool)) return h('span', { class: 'mc-cell is-free' }, pickupToken(tool));
+  if (isEnemyTool(tool)) return h('span', { class: 'mc-cell is-free' }, enemyToken(tool));
   if (tool.startsWith('spawn')) return h('span', { class: 'mc-cell is-free' }, spawnToken(Number(tool.slice(-1))));
   if (tool === 'erase') return h('span', { class: 'mc-cell is-free mc-cell--erase' }, icon('close'));
   const mark = { maybe: '.', crate: '+', floor: '-', wall: '#' }[tool as 'maybe' | 'crate' | 'floor' | 'wall'];
@@ -165,6 +175,8 @@ export function createEditorScreen(options: EditorScreenOptions): EditorScreen {
 
     const pickups = new Map<number, PickupKind>();
     if (map.lootMode === 'placed') for (const p of map.pickups ?? []) pickups.set(p.cy * map.cols + p.cx, p.kind);
+    const enemies = new Map<number, EnemyKind>();
+    for (const e of map.enemies ?? []) enemies.set(e.cy * map.cols + e.cx, e.kind);
     const faulty = new Set((issue?.cells ?? []).map((c) => c.cy * map.cols + c.cx));
 
     map.layout.forEach((row, cy) => {
@@ -173,15 +185,21 @@ export function createEditorScreen(options: EditorScreenOptions): EditorScreen {
         const mark = row[cx]!;
         const spawn = '1234'.indexOf(mark) + 1;
         const pickup = pickups.get(i) ?? null;
+        const enemy = enemies.get(i) ?? null;
         const cursor = state.cursor.cx === cx && state.cursor.cy === cy;
-        const key = `${mark}|${pickup}|${cursor}|${faulty.has(i)}`;
+        const key = `${mark}|${pickup}|${enemy}|${cursor}|${faulty.has(i)}`;
         if (shown[i] === key) continue;
         shown[i] = key;
         const cell = cells[i]!;
         cell.className = `mc-cell ${spawn > 0 ? 'is-free is-spawn' : TERRAIN_CLASS[mark]}`;
         cell.classList.toggle('is-cursor', cursor);
         cell.classList.toggle('is-problem', faulty.has(i));
-        setChildren(cell, spawn > 0 ? spawnToken(spawn) : null, pickup !== null ? pickupToken(pickup) : null);
+        setChildren(
+          cell,
+          spawn > 0 ? spawnToken(spawn) : null,
+          pickup !== null ? pickupToken(pickup) : null,
+          enemy !== null ? enemyToken(enemy) : null,
+        );
       }
     });
 
@@ -192,6 +210,9 @@ export function createEditorScreen(options: EditorScreenOptions): EditorScreen {
         ? T.editor.pickupCount(map.pickups?.length ?? 0, MAP_LIMITS.maxPickups)
         : T.editor.randomLoot,
     );
+    if ((map.enemies?.length ?? 0) > 0 || isEnemyTool(state.tool)) {
+      notes.push(T.editor.enemyCount(map.enemies?.length ?? 0, MAP_LIMITS.maxEnemies));
+    }
     setText(note, notes.join('. '));
   }
 
@@ -244,7 +265,13 @@ export function createEditorScreen(options: EditorScreenOptions): EditorScreen {
     EDITOR_TOOLS.map((tool) => {
       const swatch = h(
         'button',
-        { class: 'mc-editor__tool', type: 'button', tabindex: -1, title: toolName(tool), 'aria-label': toolName(tool) },
+        {
+          class: tool === 'erase' ? 'mc-editor__tool mc-editor__tool--erase' : 'mc-editor__tool',
+          type: 'button',
+          tabindex: -1,
+          title: toolName(tool),
+          'aria-label': toolName(tool),
+        },
         toolSwatch(tool),
       );
       swatch.addEventListener('click', () => dispatch({ type: 'pickTool', tool }));

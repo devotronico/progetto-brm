@@ -3,12 +3,12 @@
  *
  * Replays the fuse of every charge on the field — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
- * about to collapse — and records for each cell when it will be lethal ("spans",
+ * about to collapse, acid puddles and the enemies walking about — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
  * forecast is rebuilt without allocating.
  */
-import { SIM, TICK_RATE } from '../config';
+import { ENEMY, SIM, TICK_RATE } from '../config';
 import { bombAtCell, overlapsCell, ringOf } from './game';
 import { CELL, DIR_DX, DIR_DY, type BombState, type GameState } from './types';
 
@@ -18,6 +18,8 @@ export const MAX_SPANS = 3;
 export const NEVER = 30000;
 
 const MAX_CHARGES = 48;
+/** How many steps around an enemy count as dangerous ground. */
+const ENEMY_REACH_CELLS = 3;
 /** Two spans closer than this are stored as one: such a short lull is of no use to anybody. */
 const MIN_LULL = 5;
 
@@ -53,6 +55,8 @@ export class BlastForecast {
   readonly openAt: Int16Array;
   /** Index of the perceived charge resting on (or sliding towards) each cell, -1 when there is none. */
   readonly chargeAt: Int8Array;
+  /** 1 on the cells with a slime puddle: walking across them takes longer (ENEMY.gooSlow). */
+  readonly goo: Uint8Array;
 
   /** When the first planned charge would go off (relative tick). */
   plannedBlastAt = NEVER;
@@ -64,6 +68,12 @@ export class BlastForecast {
   readonly nextBlastOf = new Int16Array(4);
 
   private readonly flameNow: Uint8Array;
+  /** Scratch space of the walk around each enemy. */
+  private readonly enemyQueue: Int32Array;
+  private readonly enemySteps: Int16Array;
+  private readonly enemyFirst: Int8Array;
+  private readonly enemySeen: Int32Array;
+  private enemyStamp = 0;
   private readonly chargeCell = new Int16Array(MAX_CHARGES);
   private readonly chargeTime = new Int16Array(MAX_CHARGES);
   private readonly chargeFrom = new Int16Array(MAX_CHARGES);
@@ -84,7 +94,12 @@ export class BlastForecast {
     this.spanEnd = new Int16Array(size * MAX_SPANS);
     this.openAt = new Int16Array(size);
     this.chargeAt = new Int8Array(size);
+    this.goo = new Uint8Array(size);
     this.flameNow = new Uint8Array(size);
+    this.enemyQueue = new Int32Array(size);
+    this.enemySteps = new Int16Array(size);
+    this.enemyFirst = new Int8Array(size);
+    this.enemySeen = new Int32Array(size);
   }
 
   /** Rebuilds the forecast from `state`, optionally adding up to two charges that are only being considered. */
@@ -99,6 +114,8 @@ export class BlastForecast {
     this.spanCount.fill(0, 0, size);
     chargeAt.fill(-1, 0, size);
     flameNow.fill(0, 0, size);
+    this.goo.fill(0, 0, size);
+    for (const g of state.goo) this.goo[g.cy * cols + g.cx] = 1;
     for (let i = 0; i < size; i++) openAt[i] = grid[i] === CELL.Empty ? 0 : NEVER;
     for (const b of state.burning) openAt[b.cy * cols + b.cx] = b.timer;
     for (const f of state.flames) {
@@ -161,6 +178,7 @@ export class BlastForecast {
     }
 
     this.addCollapses(state, view.collapseLead);
+    this.addEnemies(state);
   }
 
   /** Will anything lethal happen on this cell from now on? */
@@ -273,6 +291,65 @@ export class BlastForecast {
     }
   }
 
+  /**
+   * Acid is lethal until it dries. An enemy is lethal around itself: every cell
+   * it could walk to within ENEMY_REACH_CELLS steps, from the moment it could get
+   * there at its chasing pace until a while later - and further down the lane it
+   * is heading along, where it runs once it has seen somebody. A cell it would
+   * reach "right away" still leaves the time it takes to close the gap to a bite.
+   */
+  private addEnemies(state: GameState): void {
+    const { cols, grid } = state;
+    for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, 0, a.timer - 1);
+    if (state.enemies.length === 0) return;
+    const { enemyQueue: queue, enemySteps: steps, enemyFirst: first } = this;
+    for (const e of state.enemies) {
+      // Ticks per cell at its fastest: a zombie may break into a chase at any moment.
+      const perCell = TICK_RATE / (e.kind === 'slime' ? ENEMY.slime.speed : ENEMY.zombie.chaseSpeed);
+      const linger = Math.ceil(perCell * 3);
+      const rx = Math.round(e.x);
+      const ry = Math.round(e.y);
+      const here = ry * cols + rx;
+      // How far it already is from its cell centre, and which way.
+      const offset = Math.abs(e.x - rx) + Math.abs(e.y - ry);
+      const leaning = e.x > rx ? 1 : e.x < rx ? 3 : e.y > ry ? 2 : e.y < ry ? 0 : -1;
+      const lethalFrom = (distance: number): number => Math.max(0, Math.floor((distance - ENEMY.reach) * perCell));
+      this.enemyStamp += 1;
+      const stamp = this.enemyStamp;
+      steps[here] = 0;
+      first[here] = -1;
+      this.enemySeen[here] = stamp;
+      this.addSpan(here, 0, linger);
+      let tail = 0;
+      queue[tail++] = here;
+      for (let head = 0; head < tail; head++) {
+        const cell = queue[head];
+        if (steps[cell] >= ENEMY_REACH_CELLS) continue;
+        for (let d = 0; d < 4; d++) {
+          const next = cell + DIR_DX[d] + DIR_DY[d] * cols;
+          if (this.enemySeen[next] === stamp || grid[next] !== CELL.Empty || this.chargeAt[next] >= 0) continue;
+          this.enemySeen[next] = stamp;
+          steps[next] = steps[cell] + 1;
+          first[next] = cell === here ? d : first[cell];
+          queue[tail++] = next;
+          const distance = steps[next] + (first[next] === leaning ? -offset : offset);
+          const from = lethalFrom(distance);
+          this.addSpan(next, from, from + linger);
+        }
+      }
+      // Down the lane ahead, where it is heading (as far as a zombie sees).
+      const stride = DIR_DX[e.dir] + DIR_DY[e.dir] * cols;
+      let cell = here + stride;
+      for (let k = 1; k <= ENEMY.zombie.sight && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+        if (k > ENEMY_REACH_CELLS) {
+          const from = lethalFrom(k + (e.dir === leaning ? -offset : offset));
+          this.addSpan(cell, from, from + linger);
+        }
+        cell += stride;
+      }
+    }
+  }
+
   private addSpan(cell: number, from: number, to: number): void {
     if (from < this.immune) from = this.immune;
     if (to < from) return;
@@ -345,6 +422,9 @@ function restingCell(state: GameState, bomb: BombState): number {
     let occupied = false;
     for (const p of state.players) {
       if (p.alive && overlapsCell(p.x, p.y, nx, ny)) occupied = true;
+    }
+    for (const e of state.enemies) {
+      if (overlapsCell(e.x, e.y, nx, ny)) occupied = true;
     }
     if (occupied) break;
     cx = nx;

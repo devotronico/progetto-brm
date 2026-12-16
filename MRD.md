@@ -6,7 +6,7 @@
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
 | Oggetto              | Destinatari, bisogni, posizionamento e alternative sul mercato                                 |
-| Ultimo aggiornamento | 2026-12-15                                                                                     |
+| Ultimo aggiornamento | 2026-12-16                                                                                     |
 | Stato                | Bozza: i punti marcati _(da confermare)_ attendono la conferma del titolare                    |
 
 I fatti di questo documento vengono dal repository e citano il file da cui sono presi. Il repository non contiene ricerche né dati di mercato, e questo documento non ne introduce: mercato, segmenti e alternative sono descritti in modo qualitativo. Le affermazioni marcate _(da confermare)_ sono ipotesi da sottoporre al titolare, e sono raccolte come domande nei [punti aperti](#10-punti-aperti).
@@ -50,7 +50,7 @@ I fatti di questo documento vengono dal repository e citano il file da cui sono 
 | MR-12 | Capire cosa fare se il gioco non parte                              | Tutti    | Pannello di errore, modalità silenziosa (RF-18, RF-19, RNF-08)                                                                                                                                                                                                                       | Coperto                                                                                                     |
 | MR-13 | Capire che gioco è, e cosa serve per giocarlo, prima di aprirlo     | Tutti    | Landing page: il gioco vero negli screenshot, campo di prova, regole, comandi, gioco online, arene e requisiti (RF-21…RF-27, RF-31)                                                                                                                                                  | Coperto nel codice; la pagina non è pubblicata                                                              |
 | MR-14 | Giocare insieme anche a distanza                                    | S4       | Gioco online: stanza con codice o link, la stessa partita su ogni computer, le voci dei giocatori (RF-28…RF-30, RF-32, RNF-14), presentato nella landing page (RF-31)                                                                                                                | Coperto nel codice; il relay non è pubblicato e la landing page non parla delle voci ([PRD](./PRD.md) B-20) |
-| MR-15 | Variare il campo di gioco, anche inventandolo                       | S1, S4   | Editor di mappe: caselle, tema, casse, muri, partenze e potenziamenti scelti dal gruppo, mappe salvate nel browser e giocabili anche online (RF-33)                                                                                                                                  | Coperto nel codice; le mappe restano nel browser in cui sono state create                                   |
+| MR-15 | Variare il campo di gioco, anche inventandolo                       | S1, S4   | Editor di mappe: caselle, tema, casse, muri, partenze, potenziamenti e nemici (zombie e slime) scelti dal gruppo, mappe salvate nel browser e giocabili anche online (RF-33, RF-34)                                                                                                  | Coperto nel codice; le mappe restano nel browser in cui sono state create                                   |
 
 I bisogni sono dedotti da ciò che il gioco offre _(da confermare)_. I requisiti di prodotto che li realizzano sono nel [PRD](./PRD.md) §11.
 
@@ -75,15 +75,15 @@ Quanto questi elementi contino per il pubblico rispetto alle alternative è _(da
 
 ## 6. Offerta
 
-| Voce          | Oggi                                                                                                                    | Fonte                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Prodotto      | Gioco completo: titolo, sala d'attesa, round, risultati, impostazioni                                                   | [PRD](./PRD.md) §4                                            |
-| Contenuti     | 6 arene, 4 temi, 6 potenziamenti, 3 musiche, effetti sonori; editor per disegnare e salvare arene proprie               | [PRD](./PRD.md) §5                                            |
-| Giocatori     | Da 2 a 4, almeno un umano; fino a 3 avversari del computer; sullo stesso schermo o online, fino a 4 computer per stanza | [PRD](./PRD.md) RF-06, RF-07, RF-28                           |
-| Presentazione | Landing page con il gioco negli screenshot, campo di prova, regole, comandi, arene e requisiti, in italiano             | [PRD](./PRD.md) §4.2                                          |
-| Accesso       | Gioco e landing page su Vercel, senza dominio proprio; per l'online serve anche il relay, su Render                     | [TSD](./TSD.md) §18                                           |
-| Prezzo        | Nessuno nel codice; modello di distribuzione non deciso _(da confermare)_                                               | [PRD](./PRD.md) §7                                            |
-| Supporto      | Nessun canale di contatto o segnalazione, né nel gioco né nella landing page                                            | `apps/brm-game/src/app/strings.ts`, `apps/brm-web/index.html` |
+| Voce          | Oggi                                                                                                                                            | Fonte                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Prodotto      | Gioco completo: titolo, sala d'attesa, round, risultati, impostazioni                                                                           | [PRD](./PRD.md) §4                                            |
+| Contenuti     | 6 arene, 4 temi, 6 potenziamenti, 3 musiche, effetti sonori; editor per disegnare e salvare arene proprie, con due nemici, lo zombie e lo slime | [PRD](./PRD.md) §5                                            |
+| Giocatori     | Da 2 a 4, almeno un umano; fino a 3 avversari del computer; sullo stesso schermo o online, fino a 4 computer per stanza                         | [PRD](./PRD.md) RF-06, RF-07, RF-28                           |
+| Presentazione | Landing page con il gioco negli screenshot, campo di prova, regole, comandi, arene e requisiti, in italiano                                     | [PRD](./PRD.md) §4.2                                          |
+| Accesso       | Gioco e landing page su Vercel, senza dominio proprio; per l'online serve anche il relay, su Render                                             | [TSD](./TSD.md) §18                                           |
+| Prezzo        | Nessuno nel codice; modello di distribuzione non deciso _(da confermare)_                                                                       | [PRD](./PRD.md) §7                                            |
+| Supporto      | Nessun canale di contatto o segnalazione, né nel gioco né nella landing page                                                                    | `apps/brm-game/src/app/strings.ts`, `apps/brm-web/index.html` |
 
 ## 7. Alternative
 
@@ -134,4 +134,4 @@ Bisogni che il prodotto di oggi non copre, o copre in parte:
 
 ## 11. Decisioni
 
-Non è stata presa ancora alcuna decisione di mercato. Le decisioni del 2026-12-14 riguardano struttura e strumenti del repository ([SDD](./SDD.md) §7.1), la creazione della landing page e la modalità online del gioco, decisioni di prodotto ([PRD](./PRD.md) §13). La modalità online allarga l'offerta a chi gioca a distanza (S4, MR-14); dal 2026-12-15 i giocatori online si parlano anche con il microfono, una decisione di prodotto ([PRD](./PRD.md) §13) che avvicina il gioco a distanza a quello sullo stesso schermo. Sempre dal 2026-12-15 l'editor di mappe aggiunge all'offerta le arene disegnate dai giocatori (MR-15), un'altra decisione di prodotto ([PRD](./PRD.md) §13).
+Non è stata presa ancora alcuna decisione di mercato. Le decisioni del 2026-12-14 riguardano struttura e strumenti del repository ([SDD](./SDD.md) §7.1), la creazione della landing page e la modalità online del gioco, decisioni di prodotto ([PRD](./PRD.md) §13). La modalità online allarga l'offerta a chi gioca a distanza (S4, MR-14); dal 2026-12-15 i giocatori online si parlano anche con il microfono, una decisione di prodotto ([PRD](./PRD.md) §13) che avvicina il gioco a distanza a quello sullo stesso schermo. Sempre dal 2026-12-15 l'editor di mappe aggiunge all'offerta le arene disegnate dai giocatori (MR-15), un'altra decisione di prodotto ([PRD](./PRD.md) §13); dal 2026-12-16 quelle arene possono ospitare zombie, nemici da affrontare tutti insieme, anch'essi una decisione di prodotto.

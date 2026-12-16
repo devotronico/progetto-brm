@@ -22,7 +22,7 @@ import type { ArenaDef } from '../../src/sim/types';
 
 const MAP = finalizeMap(newMap('mappa-net1', 'Isola'))!;
 
-/** The biggest map there can be: widest, tallest, every pickup placed, the longest name. */
+/** The biggest map there can be: widest, tallest, every pickup and every zombie placed, the longest name. */
 function biggestMap(): ArenaDef {
   let map = setSpawnMode(newMap('mappa-0123456789abcdef', 'W'.repeat(MAP_LIMITS.maxName)), 'auto');
   map = { ...map, cols: MAP_LIMITS.maxCols, rows: MAP_LIMITS.maxRows, lootMode: 'placed' };
@@ -38,6 +38,7 @@ function biggestMap(): ArenaDef {
   for (let i = 0; map.pickups!.length < MAP_LIMITS.maxPickups; i++) {
     map = paintCell(map, 10 + (i % 10), 10 + Math.floor(i / 10), kinds[i % kinds.length]!);
   }
+  for (let i = 0; i < MAP_LIMITS.maxEnemies; i++) map = paintCell(map, 2 + i, 2, 'zombie');
   return finalizeMap(map)!;
 }
 
@@ -54,6 +55,13 @@ describe('a custom map online', () => {
     expect(parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, map: boxed } }))).toBeNull();
   });
 
+  it('travels with its zombies', () => {
+    const zombies = finalizeMap(paintCell(newMap('mappa-net2', 'Cimitero'), 7, 5, 'zombie'))!;
+    expect(zombies.enemies).toHaveLength(1);
+    const options = { ...DEFAULT_ROOM_OPTIONS, arenaId: zombies.id, map: zombies };
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options }))).toEqual({ type: 'options', options });
+  });
+
   it('is dropped by the room options when the arena is another one', () => {
     const seats = [{ peer: 'p1', device: 'kb1' }, null, null, null];
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, arenaId: MAP.id, map: MAP }, seats)?.map).toEqual(MAP);
@@ -64,6 +72,7 @@ describe('a custom map online', () => {
   it('fits in one message even at its biggest', () => {
     const map = biggestMap();
     expect(map.pickups).toHaveLength(MAP_LIMITS.maxPickups);
+    expect(map.enemies).toHaveLength(MAP_LIMITS.maxEnemies);
     const message = JSON.stringify({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, arenaId: map.id, map } });
     expect(new TextEncoder().encode(message).length).toBeLessThan(MAX_MESSAGE_BYTES);
     expect(parseClientMessage(message)).not.toBeNull();

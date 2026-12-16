@@ -982,6 +982,24 @@
   height: 78%;
 }
 
+/* An enemy: its icon on a dark disc, so that it never reads as a pickup. */
+.mc-cell__enemy {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 84%;
+  height: 84%;
+  color: var(--token);
+  background: var(--ink);
+  border: 0.09rem solid var(--ink-deep);
+  border-radius: 50%;
+}
+
+.mc-cell__enemy .mc-icon {
+  width: 82%;
+  height: 82%;
+}
+
 .mc-cell.is-cursor {
   z-index: 2;
   outline: 0.2rem solid rgba(255, 210, 63, 0.5);
@@ -1062,10 +1080,11 @@
 }
 
 /* The tools, as the cells they paint: two rows of swatches under the Strumento row. */
+/* Two rows of nine: terrain, spawn points and the eraser; then pickups and enemies. */
 .mc-editor__palette {
   --cell: 2.25rem;
   display: grid;
-  grid-template-columns: repeat(8, var(--cell));
+  grid-template-columns: repeat(9, var(--cell));
   justify-content: center;
   gap: 0.4rem;
   margin: 0.55rem 0 0.2rem;
@@ -1086,6 +1105,11 @@
   transition:
     transform 90ms ease-out,
     outline-color 90ms ease-out;
+}
+
+.mc-editor__tool--erase {
+  grid-row: 1;
+  grid-column: 9;
 }
 
 .mc-editor__tool .mc-cell {
@@ -1344,6 +1368,13 @@
 
 .mc-legend__row:nth-child(even) .mc-token {
   transform: rotate(4deg);
+}
+
+/* An enemy token: its icon in its colour on a dark disc, as the editor's map shows it. */
+.mc-token--enemy {
+  color: var(--token);
+  background: var(--ink);
+  border-radius: 50%;
 }
 
 .mc-token .mc-icon {
