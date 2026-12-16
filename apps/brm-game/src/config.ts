@@ -64,15 +64,15 @@ export type EnemyKind = (typeof ENEMY_KINDS)[number];
 export const ENEMY = {
   zombie: {
     /** Tiles per second while it wanders. */
-    speed: 1.6,
+    speed: 1.5,
     /** Tiles per second while it chases a player it has seen: faster, still slower than a player. */
-    chaseSpeed: 2.7,
+    chaseSpeed: 2.5,
     /** How many cells far it sees, in a straight line ahead and to its sides. */
     sight: 6,
   },
   slime: {
     /** Tiles per second, whole or split: it never hurries. */
-    speed: 1.4,
+    speed: 1.3,
   },
   /** An enemy and a player touch when they are closer than this along both axes (tile units). */
   reach: 0.6,

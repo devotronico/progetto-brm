@@ -103,6 +103,15 @@ export function enemySplit(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 300, to: 220, duration: 0.18, gain: 0.16, pan: pan + 0.25, at: 0.22 });
 }
 
+/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop. */
+export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
+  if (kind === 'acid') {
+    noise(v, { filter: 'highpass', from: 5000, to: 2500, duration: 0.4, gain: 0.08, pan, at: 0.05, attack: 0.04 });
+    return;
+  }
+  tone(v, { type: 'sine', from: 90, via: [260, 0.4], to: 160, duration: 0.16, gain: 0.14, pan, at: 0.05 });
+}
+
 /** A player stepping into slime: a sticky squelch. */
 export function playerSlowed(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 700, to: 300, q: 4, duration: 0.22, gain: 0.16, pan });

@@ -488,6 +488,73 @@ describe('enemies · slime', () => {
   });
 });
 
+describe('enemies · blasts wipe puddles', () => {
+  it('an explosion wipes the acid and the goo on the cells it reaches, and only those', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    s.acid.push({ cx: 4, cy: 4, timer: ENEMY.acidTicks }, { cx: 10, cy: 4, timer: ENEMY.acidTicks });
+    s.goo.push({ cx: 7, cy: 4 }, { cx: 1, cy: 4 }, { cx: 6, cy: 2 });
+    stageCharge(s, 0, 6, 4, { timer: 1, range: 3 });
+    const log = step(s);
+    // In the order of the blast cells: centre, then up, right, down, left.
+    expect(eventsOf(log, 'puddleCleared').map(({ kind, cx, cy }) => [kind, cx, cy])).toEqual([
+      ['goo', 7, 4],
+      ['acid', 4, 4],
+    ]);
+    // Out of reach along the row, and behind a wall.
+    expect(s.acid).toEqual([{ cx: 10, cy: 4, timer: ENEMY.acidTicks - 1 }]);
+    expect(s.goo).toEqual([
+      { cx: 1, cy: 4 },
+      { cx: 6, cy: 2 },
+    ]);
+  });
+
+  it('the flames that linger wipe nothing: only the explosion does, as it goes off', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    stageCharge(s, 0, 6, 4, { timer: 1, range: 1 });
+    step(s);
+    s.goo.push({ cx: 6, cy: 4 });
+    s.acid.push({ cx: 7, cy: 4, timer: ENEMY.acidTicks });
+    const log = run(s, SIM.flameTicks);
+    expect(eventsOf(log, 'puddleCleared')).toEqual([]);
+    expect(s.goo).toHaveLength(1);
+    expect(s.acid).toHaveLength(1);
+  });
+
+  it('the puddle of an enemy the blast kills is left after the wipe, and stays', () => {
+    const s = newGame(withEnemies(HALL, [zombie(7, 4)]), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    enemy(s).dir = DIR.Right;
+    s.acid.push({ cx: 7, cy: 4, timer: 100 });
+    stageCharge(s, 0, 6, 4, { timer: 1, range: 2 });
+    const log = step(s);
+    expect(eventsOf(log, 'puddleCleared')).toHaveLength(1);
+    const died = theEvent(log, 'enemyDied');
+    expect(died.puddle).toBe('acid');
+    expect(s.acid).toEqual([{ cx: Math.round(died.x), cy: Math.round(died.y), timer: ENEMY.acidTicks }]);
+    run(s, SIM.flameTicks);
+    expect(s.acid).toHaveLength(1);
+  });
+
+  it('a later blast wipes the goo of a slime, and the floor is clean again', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 1, 1, 7);
+    s.goo.push({ cx: 5, cy: 4 });
+    stageCharge(s, 1, 3, 4, { timer: 1, range: 2 });
+    teleport(s, 0, 1, 1);
+    step(s);
+    expect(s.goo).toEqual([]);
+    run(s, SIM.flameTicks);
+    teleport(s, 0, 5, 4);
+    step(s);
+    expect(player(s, 0).slowed).toBe(false);
+  });
+});
+
 describe('enemies · rounds', () => {
   it('do not keep a round going: it ends on the players alone', () => {
     const s = newGame(withEnemies(HALL, [zombie(6, 4)]), { players: 2 });

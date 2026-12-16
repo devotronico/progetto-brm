@@ -582,6 +582,40 @@ export class Effects {
     this.shake(whole ? 0.1 : 0.16);
   }
 
+  /** A puddle wiped by a blast: acid boils off in a green puff, goo spatters pink. */
+  puddleBurst(x: number, z: number, goo: boolean): void {
+    const r = this.rng;
+    for (let i = this.n(goo ? 8 : 5); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 1.8;
+      this.smoke.emit(
+        DROPLET,
+        x + Math.cos(a) * 0.2,
+        0.1,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        1.8 + r.next() * 2.2,
+        Math.sin(a) * speed,
+        goo ? SLIME : ACID,
+        1,
+      );
+    }
+    if (goo) return;
+    for (let i = this.n(4); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.3,
+        0.15,
+        z + r.signed() * 0.3,
+        r.signed() * 0.5,
+        0.8 + r.next() * 0.8,
+        r.signed() * 0.5,
+        GOO_SMOKE,
+        0.9,
+      );
+    }
+  }
+
   /** A player squelching into a slime puddle. */
   gooSquelch(x: number, z: number): void {
     const r = this.rng;

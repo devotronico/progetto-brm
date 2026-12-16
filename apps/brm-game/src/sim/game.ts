@@ -770,6 +770,25 @@ function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
       state.flames.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks, owner: bomb.owner });
     }
     removePickupAt(state, c.cx, c.cy, events);
+    clearPuddlesAt(state, c.cx, c.cy, events);
+  }
+}
+
+/** An explosion wipes the acid and the goo on a cell it reaches. */
+function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
+  if (state.acid.length > 0) {
+    const acid = acidAtCell(state, cx, cy);
+    if (acid) {
+      state.acid.splice(state.acid.indexOf(acid), 1);
+      events.push({ type: 'puddleCleared', kind: 'acid', cx, cy });
+    }
+  }
+  if (state.goo.length > 0) {
+    const goo = gooAtCell(state, cx, cy);
+    if (goo) {
+      state.goo.splice(state.goo.indexOf(goo), 1);
+      events.push({ type: 'puddleCleared', kind: 'goo', cx, cy });
+    }
   }
 }
 

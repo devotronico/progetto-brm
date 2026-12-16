@@ -29,7 +29,8 @@
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks; then every timer ticks down; charges at 0 explode in
- *      ascending id order. (Flames created now are processed from the next tick,
+ *      ascending id order; an explosion wipes the acid and goo on every cell it
+ *      reaches (event puddleCleared). (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
  *      that reached it.)
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
@@ -139,7 +140,10 @@
  *    'acid', killedBy null). A slime leaves goo, one per cell, until the round
  *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
  *    (event playerSlowed when it turns on). Puddles block nobody and no blast,
- *    and do not affect enemies.
+ *    and do not affect enemies. An explosion wipes the puddles on the cells it
+ *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
+ *    an enemy that blast kills is left afterwards and stays; lingering flames
+ *    wipe nothing.
  *  - Sudden death: an enemy on a collapsing ring falls (no puddle); puddles on it
  *    are removed.
  *  - Enemies do not count for the end of the round: only players do.
@@ -523,6 +527,8 @@ export type GameEvent =
   | { type: 'pickupSpawned'; pickupId: number; kind: PickupKind; cx: number; cy: number }
   | { type: 'pickupCollected'; pickupId: number; kind: PickupKind; player: number; cx: number; cy: number }
   | { type: 'pickupDestroyed'; pickupId: number; kind: PickupKind; cx: number; cy: number }
+  /** An explosion wiped a puddle (one event per puddle). */
+  | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }
   /** An enemy saw a player it was not chasing yet. */
   | { type: 'enemySpotted'; enemyId: number; kind: EnemyKind; player: number; x: number; y: number }

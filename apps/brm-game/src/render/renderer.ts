@@ -454,6 +454,9 @@ export class StageRenderer implements GameRenderer {
         for (const cell of event.cells) this.effects.blastCell(arena.cellX(cell.cx), arena.cellZ(cell.cy), color);
         break;
       }
+      case 'puddleCleared':
+        this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), event.kind === 'goo');
+        break;
       case 'ringWarning':
         this.effects.shake(0.16);
         break;

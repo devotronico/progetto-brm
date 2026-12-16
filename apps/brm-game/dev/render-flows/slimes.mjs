@@ -1,7 +1,7 @@
 /**
  * The slimes and their goo: whole and split slimes next to the automata, a blast
  * that splits one (both halves on stage, smaller), a second one that bursts the
- * halves into goo, goo that stays, an automaton squelching into it, and a slime
+ * halves into goo, goo that stays, a blast that wipes goo and acid, an automaton squelching into it, and a slime
  * riding a collapsing slab down. Checks the stage against the state.
  *
  *   node scripts/shot.mjs --url "dev/render-sandbox.html?paused=1" --script dev/render-flows/slimes.mjs --out .shots/qa-stage/slimes
@@ -78,6 +78,25 @@ export default async function (ctx) {
   assert(burst.probe.goo.length === 2, 'two goo puddles');
   await run(ctx, (s) => s.play(0.6));
   await snap(ctx, 'goo');
+
+  // A blast wipes the puddles it reaches: goo and acid alike.
+  const wiped = await run(ctx, (s) => {
+    s.stage((state, t) => {
+      t.clear(1, 1, 9, 7);
+      t.player(0, { x: 1, y: 1 });
+      t.player(1, { x: 9, y: 7 });
+      t.goo(4, 5);
+      t.goo(5, 3);
+      t.acid(6, 5);
+      t.goo(9, 3);
+      t.bomb(0, 5, 5, { timer: 2, range: 2 });
+    });
+    const events = s.play(0.1);
+    return { cleared: events.filter((e) => e.type === 'puddleCleared').length, probe: s.probe() };
+  });
+  assert(wiped.cleared === 3, `the blast wipes three puddles (${wiped.cleared})`);
+  assert(wiped.probe.goo.length === 1 && wiped.probe.acid.length === 0, 'only the goo out of reach is left');
+  await snap(ctx, 'wiped');
 
   const squelch = await run(ctx, (s) => {
     s.stage((state, t) => {
