@@ -8,13 +8,22 @@
  *   stage-square.webp   1200x1200  the same moment, closer, framed for phones
  *   arena-<id>.webp     1600x900   every arena (ids of apps/brm-game/src/sim/arenas.ts)
  *                                  from the game camera, which frames the whole arena
+ *   enemy-<kind>.webp   800x600    every enemy of the custom maps (kinds of ENEMY_KINDS in
+ *                                  apps/brm-game/src/config.ts) in close-up, with what it
+ *                                  leaves behind on the floor next to it
  *
- * Every picture is a real moment of a round. The sandbox's random driver plays a
+ * Stage and arenas are real moments of a round. The sandbox's random driver plays a
  * fixed seed (the four automata are invulnerable while it plays, so that all of them
  * are still on stage) and the frame is taken about a fifth of a second after a blast,
  * when the flames show their colour and the debris is in the air. Graphics quality
  * high, screen shake off, no HUD; each picture is drawn 2x larger and scaled down.
  * Same seeds, same moments; the pixels can differ slightly on another GPU.
+ *
+ * The enemies are staged instead: Piazza Grande with the crates around the scene
+ * cleared, the enemy (and its puddle, portal or missile) put down by hand, the four
+ * automata in the corners out of the picture, and the camera of the winner's close-up
+ * (CameraRig.celebrate) brought onto the scene and zoomed in. Nothing is simulated:
+ * only the visuals run, so the enemy idles or walks on the spot.
  *
  * The seeds and ticks below were picked by scanning a few thousand seeded rounds for
  * frames with the four automata apart and in full view, crates blown open, power-ups
@@ -46,6 +55,8 @@ const REVIEW_DIR = path.resolve(HERE, '../../brm-game/.shots/landing');
 const SUPERSAMPLE = 2;
 /** Ticks drawn frame by frame before the picture (the rest is simulated without drawing). */
 const LEAD_TICKS = 150;
+/** Seconds of visuals before an enemy picture: the close-up camera eases in over 2.2 s. */
+const ENEMY_SETTLE = 3;
 
 /** An arena from the game camera, at the tick `tick` of the round played with `seed`. */
 const arenaShot = (arena, seed, tick) => ({
@@ -58,9 +69,26 @@ const arenaShot = (arena, seed, tick) => ({
 });
 
 /**
+ * An enemy in close-up on Piazza Grande. `cast` lists calls to the stage tools of the
+ * sandbox (dev/render-sandbox.ts, StageTools) as [tool, ...arguments]; `focus` is the
+ * point the camera looks at, in cells (x, y), and `zoom` how close it gets.
+ */
+const enemyShot = (kind, cast, focus, zoom = 2.3) => ({
+  name: `enemy-${kind}`,
+  size: [800, 600],
+  arena: 'piazza-grande',
+  seed: 1,
+  tick: 0,
+  camera: 'game',
+  zoom,
+  enemy: { cast, focus, clear: [4, 1, 10, 5] },
+});
+
+/**
  * name: file name without extension; size: pixels of the WebP; arena: id; seed and
  * tick: the moment; camera: 'game' or 'attract', the latter with the orbit angle
- * (radians, 0 = from the south side) and a zoom; quality: of the WebP.
+ * (radians, 0 = from the south side) and a zoom; quality: of the WebP; enemy: a
+ * staged close-up instead of a moment of the round (enemyShot).
  */
 const SHOTS = [
   {
@@ -91,6 +119,50 @@ const SHOTS = [
   arenaShot('tetti-e-comignoli', 370, 2322),
   // The lawn and the flower beds are full of detail: a lower quality keeps the file as light as the others.
   { ...arenaShot('parco-delle-lucciole', 50, 1649), quality: 0.78 },
+  // Headings: 0 up, 1 right, 2 down (towards the camera), 3 left.
+  enemyShot(
+    'zombie',
+    [
+      ['zombie', 7, 3, { dir: 2, moving: true }],
+      ['acid', 8, 3, 540],
+    ],
+    [7.5, 3.3],
+  ),
+  enemyShot(
+    'slime',
+    [
+      ['slime', 7, 3, { dir: 2, moving: true }],
+      ['goo', 8, 4],
+      ['goo', 8, 3],
+    ],
+    [7.5, 3.4],
+  ),
+  enemyShot(
+    'mummy',
+    [
+      ['mummy', 6, 3, { dir: 2, moving: true }],
+      ['mummy', 8, 3, { dir: 2, sheltered: true, powerTicks: 800 }],
+      ['spikes', 7, 3],
+    ],
+    [7, 3.2],
+    2.1,
+  ),
+  enemyShot(
+    'alien',
+    [
+      ['alien', 7, 3, { dir: 2 }],
+      ['portal', 8, 4],
+    ],
+    [7.5, 3.5],
+  ),
+  enemyShot(
+    'robot',
+    [
+      ['robot', 6, 4, { dir: 1 }],
+      ['missile', 7.5, 4, 1],
+    ],
+    [6.9, 4],
+  ),
 ].map((shot) => ({ quality: 0.82, zoom: 1, ...shot }));
 
 /** Runs in the page: a new round in the arena of the picture, without a time limit. */
@@ -138,7 +210,43 @@ function compose(s, shot) {
   };
 }
 
-/** Runs in the page right after compose(): the canvas scaled down to the picture, as WebP and PNG data URLs. */
+/**
+ * Runs in the page, in a later task than begin(), instead of compose(): stages the
+ * enemy picture and draws it. Returns what is on stage, for the log.
+ */
+function composeEnemy(s, shot) {
+  const { cast, focus, clear } = shot.enemy;
+  s.driver = false;
+  s.stage((state, t) => {
+    t.clear(...clear);
+    const corners = [
+      [1, 11],
+      [13, 11],
+      [1, 1],
+      [13, 1],
+    ];
+    state.players.forEach((p, i) => t.player(i, { x: corners[i][0], y: corners[i][1] }));
+    for (const [tool, ...args] of cast) t[tool](...args);
+  });
+  const st = s.state;
+  const rig = s.renderer.rig;
+  rig.celebrate(focus[0] - (st.cols - 1) / 2, 0.55, focus[1] - (st.rows - 1) / 2);
+  s.settle(shot.settle);
+  rig.camera.zoom = shot.zoom;
+  rig.camera.updateProjectionMatrix();
+  s.renderer.render(1, 0);
+  const probe = s.probe();
+  return {
+    enemies: st.enemies.map((e) => e.kind).join(','),
+    acid: st.acid.length,
+    goo: st.goo.length,
+    spikes: st.spikes.length,
+    portals: st.portals.length,
+    missiles: probe ? probe.missiles.length : null,
+  };
+}
+
+/** Runs in the page right after compose() or composeEnemy(): the canvas scaled down to the picture, as WebP and PNG data URLs. */
 function encode(s, { width, height, quality }) {
   const out = document.createElement('canvas');
   out.width = width;
@@ -186,7 +294,9 @@ export default async function screens(ctx) {
     await page.evaluate(() => document.fonts.ready);
     await inPage(page, begin, shot);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const seen = await inPage(page, compose, { lead: LEAD_TICKS, ...shot });
+    const seen = shot.enemy
+      ? await inPage(page, composeEnemy, { settle: ENEMY_SETTLE, ...shot })
+      : await inPage(page, compose, { lead: LEAD_TICKS, ...shot });
     const encoded = await inPage(page, encode, { width, height, quality: shot.quality });
     const webp = bytesOf(encoded.webp, 'image/webp');
     const file = path.join(OUT_DIR, `${shot.name}.webp`);

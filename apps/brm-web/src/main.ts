@@ -9,6 +9,7 @@ import './styles/play.css';
 import './styles/players.css';
 import './styles/online.css';
 import './styles/arenas.css';
+import './styles/enemies.css';
 import './styles/closing.css';
 
 import { mountArenas } from './arenas/tabs';

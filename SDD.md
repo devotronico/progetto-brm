@@ -535,7 +535,7 @@ sequenceDiagram
   Script->>Script: scrive src/assets/screens/*.webp
 ```
 
-`scripts/screens.mjs` gira come script dell'harness di screenshot del gioco (§8) e guida la sandbox del renderer di `brm-game`: per ogni immagine gioca un round con un seme fisso e cattura il frame scelto, a qualità alta, senza scossone e senza HUD. Stessi semi, stesse immagini. Le immagini fanno parte dei sorgenti della pagina: la build della pagina non ha bisogno del gioco né di un browser. Per inquadrare il palco lo script imposta la camera attraverso campi che il renderer dichiara privati (PN-10, [TSD](./TSD.md) §19.3). Elenco e dimensioni delle immagini: [PRD di `brm-web`](./apps/brm-web/PRD.md) §6; pesi e verifiche: [TSD](./TSD.md) §13.8.
+`scripts/screens.mjs` gira come script dell'harness di screenshot del gioco (§8) e guida la sandbox del renderer di `brm-game`: per il palco e per ogni arena gioca un round con un seme fisso e cattura il frame scelto; i nemici li mette in scena a mano (casse tolte intorno, il nemico con ciò che lascia, camera ravvicinata del vincitore), senza giocare. Sempre a qualità alta, senza scossone e senza HUD. Stessi semi e stesse scene, stesse immagini. Le immagini fanno parte dei sorgenti della pagina: la build della pagina non ha bisogno del gioco né di un browser. Per inquadrare il palco e i nemici lo script imposta la camera attraverso campi che il renderer dichiara privati (PN-10, [TSD](./TSD.md) §19.3). Elenco e dimensioni delle immagini: [PRD di `brm-web`](./apps/brm-web/PRD.md) §6; pesi e verifiche: [TSD](./TSD.md) §13.8.
 
 ### 5.6 Degradazione e accessibilità
 
@@ -795,6 +795,7 @@ La pagina non importa nulla dal gioco (DD-50): ogni modifica a regole, potenziam
 4. Colori dei posti e token: `SEATS` in `src/content/game.ts`, i colori per posto della pagina senza JavaScript in `src/styles/players.css` e i token in `src/styles/tokens.css`.
 5. Grafica del gioco (scena, temi, automi, camera): rigenerare gli screenshot (§8) e rileggere i testi alternativi in `index.html`; se cambia il codice della camera, controllare `scripts/screens.mjs` (PN-10).
 6. Gioco online: se cambiano i testi del menu, della schermata «Gioca online» o della stanza (`T.online`), il codice o il link d'invito, il numero di computer per stanza o l'aspetto della stanza, aggiornare la sezione `#online` di `index.html` e `src/styles/online.css`.
+7. Nemici: se cambiano nomi, frasi, colori o comportamento (`T.enemies`, `ENEMY_COLORS`, `ENEMY`, RF-34), aggiornare le schede della sezione `#nemici` di `index.html` e i colori di `src/styles/enemies.css`; per un nemico nuovo anche una scena in `scripts/screens.mjs`; se cambia l'aspetto di un nemico, rigenerare la sua immagine e rileggerne il testo alternativo.
 
 **Aggiungere una sezione alla landing page** (percorsi relativi a `apps/brm-web/`)
 

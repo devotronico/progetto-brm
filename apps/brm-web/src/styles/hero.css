@@ -260,6 +260,7 @@
   font-weight: 600;
   color: var(--cream);
   text-decoration: none;
+  white-space: nowrap;
   border-radius: 0.2rem;
 }
 
@@ -270,7 +271,7 @@
   text-underline-offset: 0.3em;
 }
 
-@media (max-width: 52rem) {
+@media (max-width: 57rem) {
   .bar__nav {
     display: none;
   }
