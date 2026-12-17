@@ -222,7 +222,8 @@
  *    wipe nothing.
  *  - Sudden death: an enemy on a collapsing ring falls (no puddle); puddles on it
  *    are removed.
- *  - Enemies do not count for the end of the round: only players do.
+ *  - Enemies do not count for the end of the round: only players do (except
+ *    on the maps of the adventure, see ADVENTURE).
  *
  * ZOMBIE PLAYERS
  *  - A player who steps into acid without a shield becomes a zombie for
@@ -264,6 +265,40 @@
  *    player standing on it dies (cause 'fall', shields do not help).
  *  - Pits are not walkable and stop sliding charges, but blasts fly over them.
  *
+ * ADVENTURE (the maps of the adventure: `ArenaDef.generator`, see adventure.ts)
+ *  - Every player plays on the same side: blasts still hurt everybody. A player
+ *    given with `out: true` (somebody who left an online match) starts dead.
+ *  - The enemy generator stands on a floor cell, which is Wall while it stands:
+ *    nothing walks, slides, flies or sees through it, and no crate is put on it
+ *    or on the cells next to it. A blast that reaches it stops there and takes
+ *    one of its `hp` (event generatorHit; pierce does not go through); at 0 it
+ *    is destroyed and its cell becomes Empty (event generatorDestroyed).
+ *  - In step 3, after the bites: while it stands its `cooldown` ticks down; at
+ *    0, with fewer than ADVENTURE.maxEnemies enemies on the map (a slime that has
+ *    not split yet counts for two, so that its halves never go over), it sends
+ *    out one enemy of its kind onto the first free cell next to it - Empty, with
+ *    no charge, flame or enemy on it and no living player overlapping it - trying
+ *    the four directions from Up clockwise, starting one further at every enemy
+ *    it sends out. The enemy stands on the centre of that cell heading away from
+ *    the generator (event enemySpawned) and `cooldown` = ADVENTURE.spawnTicks.
+ *    Without room, or at the limit, it waits with `cooldown` 0.
+ *  - Traps (TRAP in config.ts): a cell trap (hands, sand, beam) strikes its own
+ *    floor cell; a line trap (fire, laser) sits in a wall and strikes the cells
+ *    in its direction, up to ADVENTURE.lineLength, stopping before the first
+ *    cell that is Wall or Crate (the generator is Wall). In step 7, after the
+ *    portals, every trap's `timer` ticks down; at 0 it goes idle → warning
+ *    (its cells are fixed now: event trapWarning) → active (event trapStruck) →
+ *    idle, with the timers of TRAP. While active, every living, non-invulnerable
+ *    player whose cell is one of its cells loses the shield or dies (cause
+ *    'trap', killedBy null). Traps hurt neither enemies nor charges nor crates.
+ *    The first warning of trap k comes after ADVENTURE.trapLeadTicks +
+ *    (k · ADVENTURE.trapStaggerTicks) mod TRAP.idle ticks.
+ *  - Round end: no time limit and no sudden death. While 'playing', as soon as
+ *    the generator is destroyed and no enemy is left the map is cleared
+ *    (outcome 'cleared'); otherwise, as soon as no player is alive it is lost
+ *    (outcome 'failed'). Either way phase becomes 'ending' for SIM.roundEndTicks
+ *    ticks, then 'over' with winner null.
+ *
  * ROUND END
  *  - While 'playing': as soon as the number of living players is
  *    ≤ min(1, players.length - 1), phase becomes 'ending' for SIM.roundEndTicks
@@ -274,9 +309,9 @@
  *    immediately as a draw.
  */
 
-import type { EnemyKind, PickupKind } from '../config';
+import type { EnemyKind, PickupKind, TrapKind } from '../config';
 
-export type { EnemyKind, PickupKind };
+export type { EnemyKind, PickupKind, TrapKind };
 
 // ───────────────────────────── basics ─────────────────────────────
 
@@ -314,9 +349,23 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 // ───────────────────────────── arenas ─────────────────────────────
 
-/** Visual theme of an arena (the renderer owns the actual look). */
-export type ThemeId = 'piazza' | 'giardino' | 'molo' | 'tetti';
-export const THEME_IDS: readonly ThemeId[] = ['piazza', 'giardino', 'molo', 'tetti'];
+/**
+ * Visual theme of an arena (the renderer owns the actual look): the four of the
+ * village, then the five worlds of the adventure (adventure.ts).
+ */
+export type ThemeId =
+  'piazza' | 'giardino' | 'molo' | 'tetti' | 'cimitero' | 'fiaba' | 'deserto' | 'astronave' | 'laboratorio';
+export const THEME_IDS: readonly ThemeId[] = [
+  'piazza',
+  'giardino',
+  'molo',
+  'tetti',
+  'cimitero',
+  'fiaba',
+  'deserto',
+  'astronave',
+  'laboratorio',
+];
 
 /**
  * Arena definition. `layout` has `rows` strings of `cols` characters:
@@ -356,8 +405,34 @@ export interface ArenaDef {
   lootMode?: LootMode;
   /** Pickups placed by hand; used only with `lootMode: 'placed'`. */
   pickups?: readonly PlacedPickup[];
-  /** Enemies placed by hand (custom maps only). */
+  /** Enemies placed by hand (custom maps and the maps of the adventure). */
   enemies?: readonly PlacedEnemy[];
+  /** The enemy generator: only the maps of the adventure have one (see ADVENTURE). */
+  generator?: PlacedGenerator;
+  /** The traps of a map of the adventure. */
+  traps?: readonly PlacedTrap[];
+}
+
+/** The enemy generator of a map of the adventure, on a floor cell. */
+export interface PlacedGenerator {
+  cx: number;
+  cy: number;
+  /** The enemies it sends out. */
+  kind: EnemyKind;
+  /** Blasts it takes before it is destroyed. */
+  hp: number;
+}
+
+/**
+ * A trap of a map of the adventure: a cell trap on a floor cell, or a line trap
+ * on a wall cell, striking along `dir` (LINE_TRAPS in config.ts).
+ */
+export interface PlacedTrap {
+  cx: number;
+  cy: number;
+  kind: TrapKind;
+  /** Line traps: where they strike. */
+  dir?: Dir;
 }
 
 export type SpawnMode = 'manual' | 'auto';
@@ -407,7 +482,7 @@ export interface GameConfig {
    * inputs array. `slot` (0–3) is the lobby seat and decides the look;
    * `spawn` (0–3) picks the spawn point and defaults to the participant index.
    */
-  players: readonly { slot: number; spawn?: number }[];
+  players: readonly { slot: number; spawn?: number; out?: boolean }[];
   /** Any integer; the same seed gives the same crates and loot. */
   seed: number;
   /** Round length in seconds before sudden death; 0 = no limit, no sudden death. */
@@ -421,8 +496,8 @@ export interface GameConfig {
 /** The owner of charges and flames that belong to no player: a robot's missiles and wrecks. */
 export const NO_OWNER = -1;
 
-/** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser. */
-export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser';
+/** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser, a trap of the adventure. */
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser' | 'trap';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -583,6 +658,44 @@ export interface CollapseState {
 
 export type RoundPhase = 'playing' | 'ending' | 'over';
 
+/** The enemy generator of a map of the adventure. */
+export interface GeneratorState {
+  cx: number;
+  cy: number;
+  kind: EnemyKind;
+  /** Hits left; 0 = destroyed. */
+  hp: number;
+  maxHp: number;
+  /** Ticks before it may send out the next enemy. */
+  cooldown: number;
+  /** Enemies sent out so far. */
+  spawned: number;
+}
+
+export type TrapStage = 'idle' | 'warning' | 'active';
+
+export interface TrapState {
+  kind: TrapKind;
+  cx: number;
+  cy: number;
+  dir: Dir;
+  stage: TrapStage;
+  /** Ticks left in the current stage. */
+  timer: number;
+  /** The cells it strikes: fixed when the warning begins, empty while idle. */
+  cells: CellPos[];
+}
+
+/** How a map of the adventure ended. */
+export type AdventureOutcome = 'cleared' | 'failed';
+
+export interface AdventureState {
+  generator: GeneratorState;
+  traps: TrapState[];
+  /** Set when the map ends (phase 'ending'); null while it is played. */
+  outcome: AdventureOutcome | null;
+}
+
 export interface GameState {
   arenaId: string;
   theme: ThemeId;
@@ -619,6 +732,8 @@ export interface GameState {
   /** Robots' missiles in flight, ascending id. */
   missiles: MissileState[];
   collapse: CollapseState;
+  /** The generator, the traps and the outcome of a map of the adventure; null in a battle. */
+  adventure: AdventureState | null;
   /** Next id for charges, pickups and enemies. */
   nextId: number;
   /** PRNG state (uint32). */
@@ -700,6 +815,14 @@ export type GameEvent =
       puddle: Leftover | null;
     }
   | { type: 'playerDied'; player: number; cause: DeathCause; killedBy: number | null; x: number; y: number }
+  /** The generator sent out an enemy, from its cell (fromX, fromY) to (x, y). */
+  | { type: 'enemySpawned'; enemyId: number; kind: EnemyKind; x: number; y: number; fromX: number; fromY: number }
+  /** A blast of `by` (NO_OWNER: a robot's) reached the generator, which has `hp` hits left. */
+  | { type: 'generatorHit'; by: number; hp: number; cx: number; cy: number }
+  | { type: 'generatorDestroyed'; by: number; cx: number; cy: number }
+  /** Trap number `trap` (in AdventureState.traps) shows where it is about to strike. */
+  | { type: 'trapWarning'; trap: number; kind: TrapKind; cells: CellPos[] }
+  | { type: 'trapStruck'; trap: number; kind: TrapKind; cells: CellPos[] }
   | { type: 'suddenDeathStarted' }
   | { type: 'ringWarning'; ring: number; cells: CellPos[] }
   | { type: 'ringCollapsed'; ring: number; cells: CellPos[] }
@@ -718,4 +841,6 @@ export interface BlastPreview {
   crates: CellPos[];
   /** Ids of other charges the blast would reach. */
   bombIds: number[];
+  /** Would the blast reach the enemy generator? */
+  generator: boolean;
 }

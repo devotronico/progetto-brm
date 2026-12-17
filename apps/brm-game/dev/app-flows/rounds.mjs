@@ -67,13 +67,9 @@ export default async function rounds({ page, shot, wait, log }) {
   await press(page, 'Enter');
   await expectScreen(page, 'menu');
   await press(page, 'KeyK');
-  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca online', 'IJKL moves the cursor');
+  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Avventura', 'IJKL moves the cursor');
   await press(page, 'Numpad5');
-  assertEqual(
-    await textOf(page, '.mc-menu .mc-button.is-focused'),
-    'Editor di mappe',
-    'the numeric pad moves the cursor',
-  );
+  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca online', 'the numeric pad moves the cursor');
   await press(page, 'ArrowUp');
   await press(page, 'KeyW');
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca', 'arrows and WASD move it back');

@@ -1,0 +1,1274 @@
+/**
+ * The traps of the adventure, one look per world:
+ *
+ *   hands  (cimitero)     a grave whose slab splits open for two skeletal hands
+ *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
+ *   sand   (deserto)      a patch of quicksand that whirls and opens a pit
+ *   beam   (astronave)    a landing pad; a small saucer comes down and beams it
+ *   laser  (laboratorio)  a turret on a wall that shoots a laser barrier
+ *
+ * Every trap is drawn from the state: idle it sits there, calm; in its warning
+ * the exact cells it is about to strike are marked with hazard stripes in the
+ * trap's colour that grow brighter and blink faster; while it strikes the
+ * lethal effect covers those cells, outlined by a glowing border. Line traps
+ * (fire, laser) stand on the face of their wall cell.
+ */
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  BufferAttribute,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhongMaterial,
+  PlaneGeometry,
+  Quaternion,
+  RepeatWrapping,
+  Vector3,
+  type BufferGeometry,
+  type CanvasTexture,
+  type Material,
+  type Object3D,
+  type Scene,
+} from 'three';
+import { TRAP, type TrapKind } from '../../config';
+import {
+  DIR_DX,
+  DIR_DY,
+  type CellPos,
+  type Dir,
+  type GameEvent,
+  type GameState,
+  type TrapStage,
+} from '../../sim/types';
+import { createPainting, paintingToTexture } from '../core/canvas';
+import { clamp01, damp, easeOutBack, easeOutCubic, hash2, TAU, type Rng } from '../core/math';
+import { ball, cyl, dome, lathe, mergeParts, part, rbox, shadeVertical, torus, xf } from '../core/model';
+import type { Effects } from '../fx/effects';
+import type { ArenaView } from '../world/arena';
+
+/** Heading of each sim direction (Up, Right, Down, Left): a model faces +Z at rest. */
+const FACING_YAW: readonly number[] = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
+/** Height of the line traps' mouths above the floor (they fit on the low border walls too). */
+const MOUTH_Y = 0.37;
+/** How far the dragon's snout and the turret's barrel stick out of the wall's face (local Z). */
+const DRAGON_TIP = 0.86;
+const TURRET_TIP = 0.86;
+/** Where the saucer of a beam waits, and where it hovers to strike. */
+const SAUCER_HIGH = 3.4;
+const SAUCER_LOW = 1.7;
+/** The skeletal hands: their size, and their height hidden in the grave and risen. */
+const HANDS_SCALE = 1.6;
+const HANDS_LOW = -0.72;
+const HANDS_HIGH = 0.02;
+
+/** Colour of each trap's hazard stripes and strike border (over 1 it blooms). */
+const HAZARD: Readonly<Record<TrapKind, Color>> = {
+  hands: new Color(0.35, 1.15, 0.3),
+  fire: new Color(1.35, 0.45, 0.08),
+  sand: new Color(1.15, 0.72, 0.22),
+  beam: new Color(0.3, 1.0, 1.3),
+  laser: new Color(1.4, 0.1, 0.16),
+};
+/** Height of the hazard frame over each kind's floor. */
+const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
+  hands: 0.047,
+  fire: 0.012,
+  sand: 0.018,
+  beam: 0.018,
+  laser: 0.012,
+};
+
+const SOIL = new Color(0.36, 0.3, 0.26);
+const SAND = new Color(0.88, 0.72, 0.45);
+const BEAM_GLOW = new Color(0.45, 1, 1);
+const FIRE_GLOW = new Color(1, 0.55, 0.15);
+const LASER_GLOW = new Color(1, 0.1, 0.16);
+
+const _matrix = new Matrix4();
+const _quat = new Quaternion();
+const _pos = new Vector3();
+const _scale = new Vector3();
+const _color = new Color();
+
+// ───────────────────────────── textures ─────────────────────────────
+
+/**
+ * The warning on a cell about to be struck: hazard stripes inside a rounded
+ * frame, white and dark on transparent (alpha blended, tinted by the trap's
+ * colour), so that it reads on dark and bright floors alike.
+ */
+function paintHazard(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  ctx.clearRect(0, 0, size, size);
+  const inset = size * 0.08;
+  const frame = (): void => {
+    ctx.beginPath();
+    ctx.roundRect(inset, inset, size - inset * 2, size - inset * 2, size * 0.12);
+  };
+  ctx.save();
+  frame();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+  ctx.lineWidth = size * 0.09;
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(size * (i * 0.25), size);
+    ctx.lineTo(size * (i * 0.25 + 1), 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = size * 0.1;
+  frame();
+  ctx.stroke();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = size * 0.055;
+  frame();
+  ctx.stroke();
+  return paintingToTexture(p);
+}
+
+/** The border of a cell being struck: a bright rounded frame with a soft glow inside, white on black (additive). */
+function paintStrikeFrame(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  const inset = size * 0.08;
+  ctx.save();
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = size * 0.1;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = size * 0.06;
+  ctx.beginPath();
+  ctx.roundRect(inset, inset, size - inset * 2, size - inset * 2, size * 0.12);
+  ctx.stroke();
+  ctx.restore();
+  return paintingToTexture(p);
+}
+
+/** Quicksand seen from above: rippled sand curling into a darker middle. */
+function paintQuicksand(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  const base = ctx.createRadialGradient(c, c, 0, c, c, c);
+  base.addColorStop(0, '#6e5230');
+  base.addColorStop(0.45, '#a8834f');
+  base.addColorStop(1, '#d9b779');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.strokeStyle = arm % 2 === 0 ? 'rgba(90, 62, 30, 0.55)' : 'rgba(240, 214, 160, 0.45)';
+    ctx.lineWidth = size * 0.035;
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
+      const a = (arm / 4) * TAU + t * TAU * 1.3;
+      const r = c * (0.95 - 0.85 * t);
+      const x = c + Math.cos(a) * r;
+      const y = c + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  return paintingToTexture(p);
+}
+
+/** The pit that opens in the quicksand: dark in the middle, fading out (on transparent). */
+function paintPit(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, 'rgba(18, 10, 4, 1)');
+  g.addColorStop(0.5, 'rgba(50, 32, 14, 0.9)');
+  g.addColorStop(1, 'rgba(110, 80, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return paintingToTexture(p);
+}
+
+/** A landing pad of dark steel: rings, a cross in the middle and four chevrons pointing in. */
+function paintPad(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  ctx.fillStyle = '#3b3d4c';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#7d8296';
+  ctx.lineWidth = size * 0.03;
+  for (const r of [0.92, 0.6, 0.3]) {
+    ctx.beginPath();
+    ctx.arc(c, c, c * r, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#d9c84a';
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate((i / 4) * TAU);
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.07, -c * 0.85);
+    ctx.lineTo(0, -c * 0.68);
+    ctx.lineTo(size * 0.07, -c * 0.85);
+    ctx.lineTo(size * 0.07, -c * 0.78);
+    ctx.lineTo(0, -c * 0.61);
+    ctx.lineTo(-size * 0.07, -c * 0.78);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#9aa0b4';
+  ctx.fillRect(c - size * 0.02, c - c * 0.2, size * 0.04, c * 0.4);
+  ctx.fillRect(c - c * 0.2, c - size * 0.02, c * 0.4, size * 0.04);
+  return paintingToTexture(p);
+}
+
+/**
+ * Tongues of flame along V (white on black), tiling in V so that they can run.
+ * `floor` lifts the black between the tongues (the body of the jet uses it as
+ * alpha and must stay mostly solid; the additive core does not).
+ */
+function paintFlame(width: number, height: number, floor: number): CanvasTexture {
+  const p = createPainting(width, height);
+  const { ctx } = p;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, width, height);
+  let seed = 7;
+  const next = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < 26; i++) {
+    const x = next() * width;
+    const y = next() * height;
+    const w = width * (0.06 + next() * 0.12);
+    const h = height * (0.2 + next() * 0.35);
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, `rgba(255,255,255,${0.5 + next() * 0.5})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    for (const dy of [-height, 0, height]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y + h / 2 + dy, w, h / 2, 0, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = `rgba(255,255,255,${floor})`;
+  ctx.fillRect(0, 0, width, height);
+  const texture = paintingToTexture(p);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+/** The column of a tractor beam: brighter at the bottom, with rings of light (white on black, additive). */
+function paintColumn(width: number, height: number): CanvasTexture {
+  const p = createPainting(width, height);
+  const { ctx } = p;
+  const g = ctx.createLinearGradient(0, height, 0, 0);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.7, '#777777');
+  g.addColorStop(1, '#333333');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let i = 0; i < 8; i++) ctx.fillRect(0, (i / 8) * height, width, height * 0.05);
+  const texture = paintingToTexture(p);
+  texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
+// ───────────────────────────── models ─────────────────────────────
+
+/** A geometry whose vertex colours fade along local Z, from `near` at z = 0 to `far` at z = 1. */
+function fadeAlongZ(geometry: BufferGeometry, near: number, far: number): BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const t = clamp01(position.getZ(i));
+    const v = near + (far - near) * t;
+    colors[i * 3] = v;
+    colors[i * 3 + 1] = v;
+    colors[i * 3 + 2] = v;
+  }
+  geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  return geometry;
+}
+
+/** Vertex colours with alpha for a jet of fire along local Z (0..1): orange and solid at the mouth, red and gone at the tip. */
+function fireAlongZ(geometry: BufferGeometry): BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) {
+    const t = clamp01(position.getZ(i));
+    colors[i * 4] = 1 - 0.12 * t;
+    colors[i * 4 + 1] = 0.6 - 0.48 * t;
+    colors[i * 4 + 2] = 0.14 - 0.11 * t;
+    colors[i * 4 + 3] = 1 - t * t;
+  }
+  geometry.setAttribute('color', new BufferAttribute(colors, 4));
+  return geometry;
+}
+
+interface TrapModels {
+  // hands
+  readonly soil: BufferGeometry;
+  readonly slab: BufferGeometry;
+  readonly gap: BufferGeometry;
+  readonly hands: BufferGeometry;
+  // sand
+  readonly sandDisc: BufferGeometry;
+  readonly sandRim: BufferGeometry;
+  // beam
+  readonly padDisc: BufferGeometry;
+  readonly padLights: BufferGeometry;
+  readonly saucer: BufferGeometry;
+  readonly saucerLights: BufferGeometry;
+  readonly column: BufferGeometry;
+  readonly ring: BufferGeometry;
+  // fire
+  readonly dragon: BufferGeometry;
+  readonly dragonEyes: BufferGeometry;
+  readonly jet: BufferGeometry;
+  readonly jetCore: BufferGeometry;
+  // laser
+  readonly turret: BufferGeometry;
+  readonly turretLens: BufferGeometry;
+  readonly ray: BufferGeometry;
+  // shared
+  readonly hazard: BufferGeometry;
+}
+
+function buildHands(): BufferGeometry {
+  const BONE = 0xf4ecd4;
+  const BONE_DARK = 0xc9bd98;
+  const hand = (x: number, z: number, rx: number, rz: number, ry: number): BufferGeometry[] => {
+    const base = xf(x, 0, z, rx, ry, rz);
+    const at = (m: Matrix4): Matrix4 => base.clone().multiply(m);
+    const parts = [
+      part(cyl(0.036, 0.03, 0.4, 8), BONE_DARK, at(xf(0, -0.06, 0))),
+      part(ball(0.046, 8, 6), BONE, at(xf(0, 0.15, 0))),
+      part(rbox(0.14, 0.14, 0.05, 0.02), BONE, at(xf(0, 0.22, 0))),
+    ];
+    for (let f = 0; f < 4; f++) {
+      const fx = -0.05 + f * 0.034;
+      parts.push(part(cyl(0.016, 0.014, 0.11, 6), BONE, at(xf(fx, 0.33, 0.012, -0.35, 0, (f - 1.5) * 0.12))));
+      parts.push(part(cyl(0.013, 0.011, 0.08, 6), BONE, at(xf(fx * 1.2, 0.42, 0.05, -0.9, 0, (f - 1.5) * 0.14))));
+    }
+    parts.push(part(cyl(0.016, 0.014, 0.11, 6), BONE, at(xf(0.085, 0.22, 0.01, 0, 0, -0.9))));
+    return parts;
+  };
+  return mergeParts([...hand(-0.14, 0.07, -0.15, 0.22, 0.4), ...hand(0.15, -0.09, 0.2, -0.28, -0.5)]);
+}
+
+function buildModels(): TrapModels {
+  const STONE = 0x8a8696;
+  const STONE_DARK = 0x5b5866;
+  const DIRT = 0x3d2f26;
+  const DRAGON = 0x3f9a5c;
+  const DRAGON_DARK = 0x2a6440;
+  const HORN = 0xf0d68a;
+  const GOLD = 0xd9a53a;
+  const STEEL = 0x8f96a4;
+  const STEEL_DARK = 0x3f4551;
+  const ORANGE = 0xf08a2c;
+  const BLACK = 0x22252b;
+  const CHROME = 0xc2c8d8;
+  const HULL = 0x6c6f86;
+
+  const soil: BufferGeometry[] = [part(rbox(0.8, 0.04, 0.82, 0.02), DIRT, xf(0, 0.02, 0))];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU + 0.3;
+    const r = 0.38 + (i % 3) * 0.02;
+    soil.push(
+      part(
+        rbox(0.07, 0.05, 0.06, 0.02),
+        i % 2 ? STONE : STONE_DARK,
+        xf(Math.cos(a) * r, 0.03, Math.sin(a) * r, 0, a, 0),
+      ),
+    );
+  }
+  const slab = mergeParts([
+    part(rbox(0.32, 0.05, 0.62, 0.015), STONE, xf(0.16, 0.025, 0)),
+    part(rbox(0.04, 0.012, 0.3, 0.004), STONE_DARK, xf(0.2, 0.052, -0.05)),
+    part(rbox(0.12, 0.012, 0.04, 0.004), STONE_DARK, xf(0.2, 0.052, -0.12)),
+  ]);
+
+  const sandRim: BufferGeometry[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    sandRim.push(
+      part(
+        rbox(0.09, 0.05, 0.07, 0.025),
+        i % 3 ? 0xb8925a : 0x8c6a3c,
+        xf(Math.cos(a) * 0.45, 0.02, Math.sin(a) * 0.45, 0, a, 0),
+      ),
+    );
+  }
+
+  const padLights: BufferGeometry[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    padLights.push(
+      part(ball(0.03, 8, 6), 0xffffff, xf(Math.cos(a) * 0.4, 0.02, Math.sin(a) * 0.4, 0, 0, 0, 1, 0.6, 1)),
+    );
+  }
+  const saucer = mergeParts([
+    part(
+      lathe(
+        [
+          [0, -0.06],
+          [0.18, -0.06],
+          [0.36, 0],
+          [0.3, 0.05],
+          [0, 0.06],
+        ],
+        24,
+      ),
+      HULL,
+    ),
+    part(torus(0.34, 0.02, 6, 32), CHROME, xf(0, 0.005, 0, Math.PI / 2)),
+    part(dome(0.14, 16, 6), 0x9fe2ff, xf(0, 0.05, 0)),
+  ]);
+  const saucerLights: BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    saucerLights.push(part(ball(0.025, 6, 4), 0xffffff, xf(Math.cos(a) * 0.26, -0.035, Math.sin(a) * 0.26)));
+  }
+  saucerLights.push(part(cyl(0.1, 0.1, 0.02, 16), 0xffffff, xf(0, -0.065, 0)));
+
+  const dragon = [
+    // A shield on the wall's face, rimmed in gold.
+    part(rbox(0.6, 0.5, 0.03, 0.05), GOLD, xf(0, MOUTH_Y + 0.05, 0.47)),
+    part(rbox(0.52, 0.42, 0.06, 0.04), DRAGON_DARK, xf(0, MOUTH_Y + 0.05, 0.49)),
+    // Head, snout, jaw and brow.
+    part(rbox(0.33, 0.27, 0.25, 0.08), DRAGON, xf(0, MOUTH_Y + 0.06, 0.62)),
+    part(rbox(0.23, 0.15, 0.2, 0.05), DRAGON, xf(0, MOUTH_Y + 0.01, 0.77)),
+    part(rbox(0.21, 0.06, 0.19, 0.02), DRAGON_DARK, xf(0, MOUTH_Y - 0.085, 0.75)),
+    part(rbox(0.28, 0.05, 0.07, 0.02), DRAGON_DARK, xf(0, MOUTH_Y + 0.165, 0.7)),
+    // Gold horns and frills.
+    part(cyl(0, 0.045, 0.24, 6), HORN, xf(-0.12, MOUTH_Y + 0.24, 0.56, -0.75, 0, 0.35)),
+    part(cyl(0, 0.045, 0.24, 6), HORN, xf(0.12, MOUTH_Y + 0.24, 0.56, -0.75, 0, -0.35)),
+    part(cyl(0, 0.04, 0.14, 5), GOLD, xf(-0.2, MOUTH_Y + 0.04, 0.6, 0, 0, 1.2)),
+    part(cyl(0, 0.04, 0.14, 5), GOLD, xf(0.2, MOUTH_Y + 0.04, 0.6, 0, 0, -1.2)),
+    // Fangs and nostrils.
+    part(cyl(0, 0.022, 0.06, 5), HORN, xf(-0.06, MOUTH_Y - 0.05, 0.85, Math.PI, 0, 0)),
+    part(cyl(0, 0.022, 0.06, 5), HORN, xf(0.06, MOUTH_Y - 0.05, 0.85, Math.PI, 0, 0)),
+    part(ball(0.022, 6, 4), BLACK, xf(-0.055, MOUTH_Y + 0.055, 0.87)),
+    part(ball(0.022, 6, 4), BLACK, xf(0.055, MOUTH_Y + 0.055, 0.87)),
+  ];
+  const dragonEyes = mergeParts([
+    part(ball(0.036, 8, 6), 0xffffff, xf(-0.095, MOUTH_Y + 0.11, 0.735, 0, 0, 0, 1, 0.7, 1)),
+    part(ball(0.036, 8, 6), 0xffffff, xf(0.095, MOUTH_Y + 0.11, 0.735, 0, 0, 0, 1, 0.7, 1)),
+    part(rbox(0.14, 0.03, 0.02, 0.008), 0xffffff, xf(0, MOUTH_Y - 0.045, 0.86)),
+  ]);
+
+  const turret = [
+    part(rbox(0.5, 0.42, 0.07, 0.04), STEEL_DARK, xf(0, MOUTH_Y + 0.02, 0.49)),
+    part(rbox(0.3, 0.24, 0.21, 0.05), STEEL, xf(0, MOUTH_Y, 0.61)),
+    part(cyl(0.05, 0.065, 0.17, 12), BLACK, xf(0, MOUTH_Y, 0.77, Math.PI / 2, 0, 0)),
+    part(torus(0.055, 0.012, 6, 14), STEEL, xf(0, MOUTH_Y, 0.845)),
+  ];
+  for (let i = 0; i < 5; i++) {
+    turret.push(
+      part(
+        rbox(0.08, 0.045, 0.015, 0.005),
+        i % 2 ? BLACK : ORANGE,
+        xf(-0.17 + i * 0.085, MOUTH_Y - 0.15, 0.53, 0, 0, 0.5),
+      ),
+    );
+  }
+  const turretLens = mergeParts([
+    part(cyl(0.038, 0.038, 0.02, 12), 0xffffff, xf(0, MOUTH_Y, 0.858, Math.PI / 2, 0, 0)),
+    part(rbox(0.07, 0.025, 0.02, 0.008), 0xffffff, xf(0.06, MOUTH_Y + 0.115, 0.62)),
+  ]);
+
+  const cone = (): BufferGeometry =>
+    new CylinderGeometry(0.38, 0.1, 1, 16, 6, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const jet = fireAlongZ(cone());
+  const jetCore = fadeAlongZ(cone(), 1, 0.1);
+  const column = new CylinderGeometry(0.13, 0.42, 1, 24, 1, true).translate(0, 0.5, 0);
+
+  return {
+    soil: shadeVertical(mergeParts(soil), 0, 0.06, 0.7),
+    slab,
+    gap: rbox(0.6, 0.01, 0.6, 0.004),
+    hands: buildHands(),
+    sandDisc: new CircleGeometry(0.44, 36).rotateX(-Math.PI / 2),
+    sandRim: mergeParts(sandRim),
+    padDisc: new CircleGeometry(0.44, 36).rotateX(-Math.PI / 2),
+    padLights: mergeParts(padLights),
+    saucer: shadeVertical(saucer, -0.06, 0.1, 0.55),
+    saucerLights: mergeParts(saucerLights),
+    column,
+    ring: torus(0.3, 0.018, 6, 32).rotateX(Math.PI / 2),
+    dragon: shadeVertical(mergeParts(dragon), MOUTH_Y - 0.2, MOUTH_Y + 0.25, 0.6),
+    dragonEyes,
+    jet,
+    jetCore,
+    turret: shadeVertical(mergeParts(turret), MOUTH_Y - 0.17, MOUTH_Y + 0.17, 0.65),
+    turretLens,
+    ray: new BoxGeometry(1, 1, 1).translate(0, 0, 0.5),
+    hazard: new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2),
+  };
+}
+
+// ───────────────────────────── the view ─────────────────────────────
+
+interface TrapActor {
+  readonly kind: TrapKind;
+  readonly cx: number;
+  readonly cy: number;
+  readonly dir: Dir;
+  readonly root: Group;
+  stage: TrapStage;
+  /** 0..1 through the current stage, from the sim's timer. */
+  progress: number;
+  cells: CellPos[];
+  /** Glowing parts (eyes, lens, lights): their own material, so that each trap glows on its own beat. */
+  readonly glow: MeshBasicMaterial;
+  /** The lethal effect (fire jet, laser, beam column): its own material. */
+  readonly strike: MeshBasicMaterial | null;
+  /** The jet of fire's bright core (additive). */
+  readonly strikeCore: MeshBasicMaterial | null;
+  readonly meshes: Record<string, Mesh>;
+  /** Visual state, eased: how far the hands are up, the saucer down, the pit open... */
+  rise: number;
+  spin: number;
+  emitIn: number;
+  seed: number;
+}
+
+export interface TrapProbe {
+  kind: TrapKind;
+  cx: number;
+  cy: number;
+  stage: TrapStage;
+  cells: number;
+  /** 0..1: how far its striking effect is out (hands up, saucer down, pit open, jet or laser on). */
+  rise: number;
+  /** Is the lethal effect drawn right now? */
+  striking: boolean;
+}
+
+export class TrapsView {
+  private readonly scene: Scene;
+  private readonly effects: Effects;
+  private readonly rng: Rng;
+  private readonly models = buildModels();
+  private readonly solid = new MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x2c2a34 });
+  private readonly hazardTexture = paintHazard(128);
+  private readonly strikeTexture = paintStrikeFrame(128);
+  private readonly sandTexture = paintQuicksand(256);
+  private readonly pitTexture = paintPit(128);
+  private readonly padTexture = paintPad(256);
+  private readonly flameTexture = paintFlame(64, 128, 0.25);
+  private readonly flameBodyTexture = paintFlame(64, 128, 0.62);
+  private readonly columnTexture = paintColumn(16, 128);
+  private readonly sandMaterial = new MeshPhongMaterial({ map: this.sandTexture, shininess: 4 });
+  private readonly padMaterial = new MeshPhongMaterial({ map: this.padTexture, shininess: 50, specular: 0x8088a0 });
+  private readonly pitMaterial = new MeshBasicMaterial({
+    map: this.pitTexture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  private readonly hazardMaterial = new MeshBasicMaterial({
+    map: this.hazardTexture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  private readonly strikeFrameMaterial = new MeshBasicMaterial({
+    map: this.strikeTexture,
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  private readonly laserCoreMaterial = new MeshBasicMaterial({
+    color: new Color(2.4, 1.1, 1.1),
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  });
+  private readonly ringMaterial = new MeshBasicMaterial({
+    color: new Color(0.6, 2, 2.2),
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  });
+  /** Hazard stripes on the cells of traps in their warning, glowing borders on those of traps striking. */
+  private hazard: InstancedMesh | null = null;
+  private strikeFrames: InstancedMesh | null = null;
+  private capacity = 0;
+  private actors: TrapActor[] = [];
+  private shadows = false;
+  private time = 0;
+  /** Reduced motion: frames ramp up without blinking, nothing shakes. */
+  calm = false;
+
+  constructor(scene: Scene, effects: Effects, rng: Rng) {
+    this.scene = scene;
+    this.effects = effects;
+    this.rng = rng;
+  }
+
+  setShadows(enabled: boolean): void {
+    this.shadows = enabled;
+    for (const actor of this.actors) this.applyShadows(actor);
+  }
+
+  private applyShadows(actor: TrapActor): void {
+    for (const name of ['dragon', 'turret', 'saucer', 'hands', 'slabL', 'slabR']) {
+      const mesh = actor.meshes[name];
+      if (mesh) mesh.castShadow = this.shadows;
+    }
+  }
+
+  // ───────────────────────────── rounds ─────────────────────────────
+
+  startRound(state: GameState, arena: ArenaView): void {
+    this.clearActors();
+    this.time = 0;
+    const traps = state.adventure?.traps ?? [];
+    const size = state.cols * state.rows;
+    if (traps.length > 0 && size > this.capacity) {
+      this.disposeHazard();
+      this.capacity = size;
+      this.hazard = this.createFrames(this.hazardMaterial, size);
+      this.strikeFrames = this.createFrames(this.strikeFrameMaterial, size);
+    }
+    for (const mesh of [this.hazard, this.strikeFrames]) {
+      if (!mesh) continue;
+      mesh.count = 0;
+      mesh.visible = false;
+    }
+    traps.forEach((trap) => {
+      const actor = this.build(trap.kind, trap.cx, trap.cy, trap.dir, arena);
+      actor.stage = trap.stage;
+      actor.cells = trap.cells.map(({ cx, cy }) => ({ cx, cy }));
+      actor.progress = progressOf(trap.kind, trap.stage, trap.timer);
+      actor.rise = trap.stage === 'active' ? 1 : 0;
+      this.actors.push(actor);
+    });
+  }
+
+  private createFrames(material: Material, size: number): InstancedMesh {
+    const mesh = new InstancedMesh(this.models.hazard, material, size);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    // Coloured now, so that the shader with per-instance colours is the one compiled up front.
+    mesh.setColorAt(0, _color.setRGB(0, 0, 0));
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  private build(kind: TrapKind, cx: number, cy: number, dir: Dir, arena: ArenaView): TrapActor {
+    const m = this.models;
+    const root = new Group();
+    const line = kind === 'fire' || kind === 'laser';
+    root.position.set(arena.cellX(cx), 0, arena.cellZ(cy));
+    root.rotation.y = line ? FACING_YAW[dir]! : Math.floor(hash2(cx, cy) * 4) * (Math.PI / 2);
+    const glow = new MeshBasicMaterial({ color: new Color() });
+    let strike: MeshBasicMaterial | null = null;
+    let strikeCore: MeshBasicMaterial | null = null;
+    const meshes: Record<string, Mesh> = {};
+    const add = (name: string, geometry: BufferGeometry, material: Material, parent: Object3D = root): Mesh => {
+      const mesh = new Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      meshes[name] = mesh;
+      return mesh;
+    };
+    switch (kind) {
+      case 'hands': {
+        add('soil', m.soil, this.solid);
+        const left = new Group();
+        left.position.set(-0.33, 0.035, 0);
+        root.add(left);
+        add('slabL', m.slab, this.solid, left);
+        const right = new Group();
+        right.position.set(0.33, 0.035, 0);
+        right.rotation.y = Math.PI;
+        root.add(right);
+        add('slabR', m.slab, this.solid, right);
+        // The grave's light, through the gap between the halves of the slab.
+        add('gap', m.gap, glow).position.y = 0.04;
+        const hands = add('hands', m.hands, this.solid);
+        hands.scale.setScalar(HANDS_SCALE);
+        hands.position.y = HANDS_LOW;
+        hands.visible = false;
+        break;
+      }
+      case 'sand': {
+        add('disc', m.sandDisc, this.sandMaterial).position.y = 0.008;
+        add('rim', m.sandRim, this.solid);
+        const pit = add('pit', m.sandDisc, this.pitMaterial);
+        pit.position.y = 0.014;
+        pit.scale.setScalar(0.001);
+        pit.renderOrder = 2;
+        break;
+      }
+      case 'beam': {
+        add('pad', m.padDisc, this.padMaterial).position.y = 0.008;
+        add('padLights', m.padLights, glow);
+        strike = new MeshBasicMaterial({
+          map: this.columnTexture,
+          color: new Color(),
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+        });
+        const column = add('column', m.column, strike);
+        column.visible = false;
+        column.renderOrder = 5;
+        for (const name of ['ring0', 'ring1']) {
+          const ring = add(name, m.ring, this.ringMaterial);
+          ring.visible = false;
+          ring.renderOrder = 6;
+        }
+        const saucer = add('saucer', m.saucer, this.solid);
+        saucer.position.y = SAUCER_HIGH;
+        saucer.visible = false;
+        add('saucerLights', m.saucerLights, glow, saucer);
+        break;
+      }
+      case 'fire': {
+        add('dragon', m.dragon, this.solid);
+        add('eyes', m.dragonEyes, glow);
+        // The body of the jet is alpha blended (it stays orange on a bright floor), its core additive.
+        strike = new MeshBasicMaterial({
+          alphaMap: this.flameBodyTexture,
+          color: new Color(),
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          side: DoubleSide,
+        });
+        strikeCore = new MeshBasicMaterial({
+          map: this.flameTexture,
+          color: new Color(),
+          vertexColors: true,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+        });
+        const outer = add('jet', m.jet, strike);
+        outer.visible = false;
+        outer.renderOrder = 5;
+        const inner = add('jetCore', m.jetCore, strikeCore);
+        inner.visible = false;
+        inner.renderOrder = 6;
+        break;
+      }
+      case 'laser': {
+        add('turret', m.turret, this.solid);
+        add('lens', m.turretLens, glow);
+        strike = new MeshBasicMaterial({
+          color: new Color(),
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        });
+        const ray = add('ray', m.ray, strike);
+        ray.visible = false;
+        ray.renderOrder = 5;
+        const core = add('rayCore', m.ray, this.laserCoreMaterial);
+        core.visible = false;
+        core.renderOrder = 6;
+        break;
+      }
+    }
+    this.scene.add(root);
+    const actor: TrapActor = {
+      kind,
+      cx,
+      cy,
+      dir,
+      root,
+      stage: 'idle',
+      progress: 0,
+      cells: [],
+      glow,
+      strike,
+      strikeCore,
+      meshes,
+      rise: 0,
+      spin: 0,
+      emitIn: 0,
+      seed: hash2(cx * 3 + 1, cy * 7 + 2) * 10,
+    };
+    this.applyShadows(actor);
+    return actor;
+  }
+
+  private clearActors(): void {
+    for (const actor of this.actors) {
+      this.scene.remove(actor.root);
+      actor.glow.dispose();
+      actor.strike?.dispose();
+      actor.strikeCore?.dispose();
+    }
+    this.actors = [];
+  }
+
+  sync(state: GameState, events: readonly GameEvent[], arena: ArenaView): void {
+    const traps = state.adventure?.traps;
+    if (!traps) return;
+    traps.forEach((trap, i) => {
+      const actor = this.actors[i];
+      if (!actor) return;
+      if (trap.stage !== actor.stage || trap.cells.length !== actor.cells.length) {
+        actor.cells = trap.cells.map(({ cx, cy }) => ({ cx, cy }));
+      }
+      actor.stage = trap.stage;
+      actor.progress = progressOf(trap.kind, trap.stage, trap.timer);
+    });
+    for (const event of events) {
+      if (event.type === 'trapWarning') this.onWarning(this.actors[event.trap], arena);
+      else if (event.type === 'trapStruck') this.onStrike(this.actors[event.trap], arena);
+      else if (event.type === 'playerDied' && event.cause === 'trap') this.onVictim(event.x, event.y, arena);
+    }
+  }
+
+  private onWarning(actor: TrapActor | undefined, arena: ArenaView): void {
+    if (!actor) return;
+    const x = arena.cellX(actor.cx);
+    const z = arena.cellZ(actor.cy);
+    switch (actor.kind) {
+      case 'hands':
+        this.effects.trapDust(x, z, SOIL, 4);
+        break;
+      case 'sand':
+        this.effects.trapDust(x, z, SAND, 4, 0.8);
+        break;
+      case 'fire': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapSparks(mx, MOUTH_Y, mz, FIRE_GLOW, 4, 0.8);
+        break;
+      }
+      case 'laser': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapSparks(mx, MOUTH_Y, mz, LASER_GLOW, 3, 0.6);
+        break;
+      }
+      case 'beam':
+        break;
+    }
+  }
+
+  private onStrike(actor: TrapActor | undefined, arena: ArenaView): void {
+    if (!actor) return;
+    const x = arena.cellX(actor.cx);
+    const z = arena.cellZ(actor.cy);
+    switch (actor.kind) {
+      case 'hands':
+        this.effects.trapDust(x, z, SOIL, 10);
+        if (!this.calm) this.effects.shake(0.05);
+        break;
+      case 'sand':
+        this.effects.trapDust(x, z, SAND, 12, 0.9);
+        break;
+      case 'beam':
+        this.effects.lights.flash(x, 1, z, BEAM_GLOW, 6, 0.3);
+        break;
+      case 'fire': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.lights.flash(mx, MOUTH_Y + 0.3, mz, FIRE_GLOW, 9, 0.35);
+        if (!this.calm) this.effects.shake(0.06);
+        break;
+      }
+      case 'laser': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.lights.flash(mx, MOUTH_Y + 0.3, mz, LASER_GLOW, 6, 0.25);
+        break;
+      }
+    }
+  }
+
+  /** A player taken by a trap: the trap's own touch on top of the usual burst. */
+  private onVictim(px: number, py: number, arena: ArenaView): void {
+    const cx = Math.round(px);
+    const cy = Math.round(py);
+    const actor = this.actors.find((a) => a.cells.some((c) => c.cx === cx && c.cy === cy));
+    if (!actor) return;
+    const x = arena.cellX(px);
+    const z = arena.cellZ(py);
+    switch (actor.kind) {
+      case 'hands':
+        this.effects.trapDust(x, z, SOIL, 12);
+        break;
+      case 'sand':
+        this.effects.trapDust(x, z, SAND, 16, 0.9);
+        break;
+      case 'beam':
+        this.effects.warp(x, z, false);
+        break;
+      case 'fire':
+        this.effects.trapSparks(x, 0.4, z, FIRE_GLOW, 14, 2);
+        break;
+      case 'laser':
+        this.effects.laserHit(x, MOUTH_Y, z, true);
+        break;
+    }
+  }
+
+  /** World position of a line trap's mouth. */
+  private mouth(actor: TrapActor, arena: ArenaView): [number, number] {
+    const tip = actor.kind === 'fire' ? DRAGON_TIP : TURRET_TIP;
+    return [arena.cellX(actor.cx) + DIR_DX[actor.dir]! * tip, arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * tip];
+  }
+
+  /** Shows every hidden part for a moment, so that its shader gets compiled; returns the undo. */
+  prepare(): () => void {
+    const hidden: { visible: boolean }[] = [];
+    for (const actor of this.actors) {
+      for (const mesh of Object.values(actor.meshes)) if (!mesh.visible) hidden.push(mesh);
+    }
+    for (const mesh of [this.hazard, this.strikeFrames]) if (mesh && !mesh.visible) hidden.push(mesh);
+    for (const object of hidden) object.visible = true;
+    return () => {
+      for (const object of hidden) object.visible = false;
+    };
+  }
+
+  probe(): TrapProbe[] {
+    return this.actors.map((actor) => ({
+      kind: actor.kind,
+      cx: actor.cx,
+      cy: actor.cy,
+      stage: actor.stage,
+      cells: actor.cells.length,
+      rise: actor.rise,
+      striking: this.striking(actor),
+    }));
+  }
+
+  private striking(actor: TrapActor): boolean {
+    const m = actor.meshes;
+    switch (actor.kind) {
+      case 'hands':
+        return actor.rise > 0.5;
+      case 'sand':
+        return actor.rise > 0.5;
+      case 'beam':
+        return m.ring0?.visible === true;
+      case 'fire':
+        return m.jet?.visible === true;
+      case 'laser':
+        return m.rayCore?.visible === true;
+    }
+  }
+
+  // ───────────────────────────── frames ─────────────────────────────
+
+  update(dt: number, arena: ArenaView): void {
+    this.time += dt;
+    const time = this.time;
+    this.flameTexture.offset.y = -time * 2.2;
+    this.flameBodyTexture.offset.y = -time * 1.7;
+    this.columnTexture.offset.y = -time * 0.8;
+    for (const actor of this.actors) {
+      switch (actor.kind) {
+        case 'hands':
+          this.updateHands(actor, dt, time, arena);
+          break;
+        case 'sand':
+          this.updateSand(actor, dt, time, arena);
+          break;
+        case 'beam':
+          this.updateBeam(actor, dt, time, arena);
+          break;
+        case 'fire':
+          this.updateFire(actor, dt, time, arena);
+          break;
+        case 'laser':
+          this.updateLaser(actor, dt, time, arena);
+          break;
+      }
+    }
+    this.updateHazard(time, arena);
+  }
+
+  /** How bright a trap's hazard stripes (warning) or strike border (active) are right now (0 = none). */
+  private hazardLevel(actor: TrapActor, time: number): number {
+    if (actor.stage === 'idle') return 0;
+    if (actor.stage === 'active') return 1.3 + (this.calm ? 0 : 0.25 * Math.sin(time * 34 + actor.seed));
+    const p = actor.progress;
+    const blink = this.calm ? 1 : 0.55 + 0.45 * Math.sin(time * (9 + 16 * p) + actor.seed);
+    return (0.45 + 0.85 * p) * blink;
+  }
+
+  private updateHazard(time: number, arena: ArenaView): void {
+    const warnings = this.hazard;
+    const strikes = this.strikeFrames;
+    if (!warnings || !strikes) return;
+    let warned = 0;
+    let struck = 0;
+    for (const actor of this.actors) {
+      const level = this.hazardLevel(actor, time);
+      if (level <= 0) continue;
+      const active = actor.stage === 'active';
+      const mesh = active ? strikes : warnings;
+      _color.copy(HAZARD[actor.kind]).multiplyScalar(level);
+      const y = HAZARD_Y[actor.kind];
+      const pulse = !active && !this.calm ? 1 + 0.03 * Math.sin(time * 12) : 1;
+      for (const { cx, cy } of actor.cells) {
+        const index = active ? struck : warned;
+        if (index >= this.capacity) break;
+        _quat.identity();
+        _matrix.compose(_pos.set(arena.cellX(cx), y, arena.cellZ(cy)), _quat, _scale.set(pulse, 1, pulse));
+        mesh.setMatrixAt(index, _matrix);
+        mesh.setColorAt(index, _color);
+        if (active) struck += 1;
+        else warned += 1;
+      }
+    }
+    for (const [mesh, count] of [
+      [warnings, warned],
+      [strikes, struck],
+    ] as const) {
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (count > 0) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+
+  private updateHands(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { slabL, slabR, hands, gap } = actor.meshes;
+    if (!slabL || !slabR || !hands || !gap) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    // Up fast, down slow.
+    actor.rise = active ? Math.min(1, actor.rise + dt / 0.12) : Math.max(0, actor.rise - dt / 0.35);
+    const up = active ? easeOutBack(actor.rise) : actor.rise;
+    hands.visible = actor.rise > 0.001;
+    hands.position.y = HANDS_LOW + (HANDS_HIGH - HANDS_LOW) * up;
+    // A sickly light leaks from the grave as it is about to open.
+    const flicker = this.calm ? 1 : 0.8 + 0.2 * Math.sin(time * 23 + actor.seed);
+    const light = active ? 0.95 * flicker : warning ? (0.25 + 1.4 * actor.progress) * flicker : 0.08;
+    actor.glow.color.copy(HAZARD.hands).multiplyScalar(light);
+    hands.rotation.set(
+      0,
+      active && !this.calm ? Math.sin(time * 9 + actor.seed) * 0.12 : 0,
+      active && !this.calm ? Math.sin(time * 13 + actor.seed) * 0.06 : 0,
+    );
+    // The slab trembles in the warning and flies open when the hands come up.
+    const tremble = warning && !this.calm ? Math.sin(time * 48 + actor.seed) * 0.03 * actor.progress : 0;
+    const open = Math.min(1, actor.rise * 1.6) * 1.15;
+    slabL.parent!.rotation.z = open + tremble;
+    slabR.parent!.rotation.z = open - tremble;
+    actor.emitIn -= dt;
+    if (warning && actor.emitIn <= 0) {
+      actor.emitIn = 0.35 - 0.2 * actor.progress;
+      this.effects.trapDust(arena.cellX(actor.cx), arena.cellZ(actor.cy), SOIL, 1.5);
+    }
+    if (actor.rise > 0.05) this.effects.blobs.add(actor.root.position.x, actor.root.position.z, 0.5 * actor.rise);
+  }
+
+  private updateSand(actor: TrapActor, dt: number, _time: number, arena: ArenaView): void {
+    const { disc, pit } = actor.meshes;
+    if (!disc || !pit) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    const speed = active ? 5.5 : warning ? 0.6 + 3 * actor.progress : 0.25;
+    actor.spin += dt * speed * (this.calm ? 0.4 : 1);
+    disc.rotation.y = -actor.spin;
+    pit.rotation.y = -actor.spin * 1.3;
+    const target = active ? 1 : warning ? 0.25 * actor.progress : 0;
+    actor.rise = damp(actor.rise, target, active ? 12 : 4, dt);
+    pit.scale.setScalar(Math.max(0.001, 0.15 + 0.85 * actor.rise));
+    pit.visible = actor.rise > 0.01;
+    actor.emitIn -= dt;
+    if ((warning || active) && actor.emitIn <= 0) {
+      actor.emitIn = active ? 0.06 : 0.3 - 0.2 * actor.progress;
+      this.effects.trapDust(arena.cellX(actor.cx), arena.cellZ(actor.cy), SAND, active ? 2 : 1, 0.9);
+    }
+  }
+
+  private updateBeam(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { saucer, column, ring0, ring1 } = actor.meshes;
+    if (!saucer || !column || !ring0 || !ring1) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    // The saucer comes down during the warning, hovers while it beams, then flies off.
+    const target = active ? 1 : warning ? easeOutCubic(actor.progress) : 0;
+    actor.rise = damp(actor.rise, target, warning || active ? 10 : 2.2, dt);
+    const hover = this.calm ? 0 : Math.sin(time * 2.4 + actor.seed) * 0.05;
+    const y = SAUCER_HIGH + (SAUCER_LOW - SAUCER_HIGH) * actor.rise + hover;
+    saucer.visible = actor.rise > 0.02;
+    saucer.position.y = y;
+    saucer.rotation.y = time * (1 + 3 * actor.rise);
+    // Lights: pad markers blinking faster as it comes, the saucer's belly glowing.
+    const blink = this.calm ? 1 : 0.5 + 0.5 * Math.sin(time * (3 + 14 * actor.rise) + actor.seed);
+    const level =
+      actor.stage === 'idle' ? 0.35 + 0.25 * blink : 0.6 + 1.4 * blink * Math.max(actor.progress, active ? 1 : 0);
+    actor.glow.color.copy(BEAM_GLOW).multiplyScalar(level * 1.6);
+    // The column: a faint guide in the warning, the full beam while it strikes.
+    const strike = actor.strike;
+    const beam = active ? 1 : warning ? 0.15 * actor.progress : 0;
+    column.visible = saucer.visible && beam > 0.01;
+    if (column.visible && strike) {
+      const height = Math.max(0.05, y - 0.06);
+      const width = active ? 1 + (this.calm ? 0 : 0.05 * Math.sin(time * 25)) : 0.35 + 0.3 * actor.progress;
+      column.scale.set(width, height, width);
+      strike.color.copy(BEAM_GLOW).multiplyScalar(active ? 1.6 : beam * 1.8);
+    }
+    for (const [i, ring] of [ring0, ring1].entries()) {
+      ring.visible = column.visible && active;
+      if (!ring.visible) continue;
+      const t = (time * 0.9 + i * 0.5) % 1;
+      ring.position.y = t * (y - 0.1);
+      ring.scale.setScalar(1.25 - 0.85 * t);
+    }
+    actor.emitIn -= dt;
+    if (active && actor.emitIn <= 0) {
+      actor.emitIn = 0.05;
+      const x = arena.cellX(actor.cx);
+      const z = arena.cellZ(actor.cy);
+      this.effects.trapSparks(x, 0.1 + this.rng.next() * 0.4, z, BEAM_GLOW, 1, 3);
+    }
+    if (saucer.visible) this.effects.blobs.add(actor.root.position.x, actor.root.position.z, 0.3 + 0.5 * actor.rise);
+  }
+
+  private updateFire(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { jet, jetCore } = actor.meshes;
+    const strike = actor.strike;
+    const core = actor.strikeCore;
+    if (!jet || !jetCore || !strike || !core) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    const eyes = active ? 2.6 : warning ? 0.5 + 2 * actor.progress : 0.25;
+    const flick = this.calm ? 1 : 0.85 + 0.15 * Math.sin(time * 31 + actor.seed);
+    actor.glow.color.copy(FIRE_GLOW).multiplyScalar(eyes * flick);
+    actor.rise = damp(actor.rise, active ? 1 : 0, active ? 20 : 10, dt);
+    const length = Math.max(0, actor.cells.length + 0.5 - DRAGON_TIP + 0.05);
+    const on = actor.rise > 0.02 && length > 0;
+    jet.visible = on;
+    jetCore.visible = on;
+    if (on) {
+      const wobble = this.calm ? 1 : 1 + 0.12 * Math.sin(time * 37 + actor.seed) + 0.08 * Math.sin(time * 53);
+      const reach = length * actor.rise;
+      jet.position.set(0, MOUTH_Y - 0.02, DRAGON_TIP);
+      jet.scale.set(wobble, wobble, reach);
+      jetCore.position.copy(jet.position);
+      jetCore.scale.set(wobble * 0.42, wobble * 0.42, reach * 0.9);
+      // The body: orange to deep red, a touch over 1 so that it blooms; the core: hot yellow.
+      strike.color.setScalar(1.15);
+      strike.opacity = actor.rise;
+      core.color.setRGB(1.5, 0.85, 0.22).multiplyScalar(actor.rise);
+    }
+    actor.emitIn -= dt;
+    const [mx, mz] = this.mouth(actor, arena);
+    if (active && length > 0) {
+      this.effects.fireJet(mx, MOUTH_Y, mz, DIR_DX[actor.dir]!, DIR_DY[actor.dir]!, length);
+    } else if (warning && actor.emitIn <= 0) {
+      actor.emitIn = 0.3 - 0.2 * actor.progress;
+      this.effects.trapSparks(mx, MOUTH_Y, mz, FIRE_GLOW, 1, 0.8);
+    }
+  }
+
+  private updateLaser(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { ray, rayCore } = actor.meshes;
+    const strike = actor.strike;
+    if (!ray || !rayCore || !strike) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    const blink = this.calm ? 1 : 0.5 + 0.5 * Math.sin(time * (4 + 22 * actor.progress) + actor.seed);
+    const lens = active ? 3 : warning ? 0.6 + 2 * actor.progress * blink : 0.3 + 0.2 * blink;
+    actor.glow.color.copy(LASER_GLOW).multiplyScalar(lens);
+    const length = Math.max(0, actor.cells.length + 0.5 - TURRET_TIP + 0.03);
+    // The warning: a thin flickering aim line; the strike: a fat bright beam with a white core.
+    ray.visible = (warning || active) && length > 0;
+    rayCore.visible = active && length > 0;
+    actor.rise = active ? 1 : warning ? actor.progress * 0.3 : 0;
+    if (ray.visible) {
+      const width = active ? 0.11 + (this.calm ? 0 : 0.025 * Math.sin(time * 40)) : 0.016 + 0.02 * actor.progress;
+      ray.position.set(0, MOUTH_Y, TURRET_TIP);
+      ray.scale.set(width, width, length);
+      const flicker = this.calm ? 1 : 0.75 + 0.25 * Math.sin(time * 60 + actor.seed);
+      strike.color.copy(LASER_GLOW).multiplyScalar(active ? 2.4 : (0.6 + 1.2 * actor.progress) * flicker);
+    }
+    if (rayCore.visible) {
+      rayCore.position.copy(ray.position);
+      rayCore.scale.set(0.035, 0.035, length);
+    }
+    actor.emitIn -= dt;
+    if (active && length > 0 && actor.emitIn <= 0) {
+      actor.emitIn = 0.07;
+      const [mx, mz] = this.mouth(actor, arena);
+      const dx = DIR_DX[actor.dir]!;
+      const dz = DIR_DY[actor.dir]!;
+      this.effects.trapSparks(mx + dx * length, MOUTH_Y, mz + dz * length, LASER_GLOW, 2, 1.2);
+    }
+  }
+
+  private disposeHazard(): void {
+    for (const mesh of [this.hazard, this.strikeFrames]) {
+      if (!mesh) continue;
+      this.scene.remove(mesh);
+      mesh.dispose();
+    }
+    this.hazard = null;
+    this.strikeFrames = null;
+  }
+
+  dispose(): void {
+    this.clearActors();
+    this.disposeHazard();
+    for (const geometry of Object.values(this.models)) geometry.dispose();
+    this.solid.dispose();
+    this.sandMaterial.dispose();
+    this.padMaterial.dispose();
+    this.pitMaterial.dispose();
+    this.hazardMaterial.dispose();
+    this.strikeFrameMaterial.dispose();
+    this.laserCoreMaterial.dispose();
+    this.ringMaterial.dispose();
+    this.hazardTexture.dispose();
+    this.strikeTexture.dispose();
+    this.sandTexture.dispose();
+    this.pitTexture.dispose();
+    this.padTexture.dispose();
+    this.flameTexture.dispose();
+    this.flameBodyTexture.dispose();
+    this.columnTexture.dispose();
+  }
+}
+
+/** 0..1 through a stage, from the sim's timer (idle counts as 0). */
+function progressOf(kind: TrapKind, stage: TrapStage, timer: number): number {
+  if (stage === 'warning') return clamp01(1 - timer / TRAP[kind].warn);
+  if (stage === 'active') return clamp01(1 - timer / TRAP[kind].active);
+  return 0;
+}

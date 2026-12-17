@@ -80,7 +80,7 @@ export default async function joypads({ page, shot, wait, log }) {
   // ── before any controller: the game says they are welcome ──
   assertEqual(
     await textOf(page, '.mc-title__players'),
-    'Da 2 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
+    'Da 1 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
     'the title mentions controllers',
   );
 
@@ -95,7 +95,8 @@ export default async function joypads({ page, shot, wait, log }) {
   // ── the hat drives the menu ──
   assertEqual(await focusedButton(page), 'Gioca', 'the menu opens on Gioca');
   await hatPress(page, 0, HAT.down);
-  assertEqual(await focusedButton(page), 'Gioca online', 'hat down moves the cursor');
+  assertEqual(await focusedButton(page), 'Avventura', 'hat down moves the cursor');
+  await hatPress(page, 0, HAT.down);
   await hatPress(page, 0, HAT.down);
   await hatPress(page, 0, HAT.down);
   assertEqual(await focusedButton(page), 'Come si gioca', 'and on');
@@ -124,6 +125,7 @@ export default async function joypads({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
 
   // ── the lobby: the generic joypad joins with any face button ──
+  await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);
   await hatPress(page, 0, HAT.up);

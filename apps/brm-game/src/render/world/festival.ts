@@ -2,7 +2,8 @@
  * Festival dressing around the stage: poles carrying strings of warm bulbs,
  * pennant garlands and paper lanterns along the left, far and right sides.
  * Nothing hangs along the near side, where it would come between the camera
- * and the playfield, and nothing here casts a shadow onto it.
+ * and the playfield, and nothing here casts a shadow onto it. Themes that are
+ * not festive (the worlds of the adventure) get an empty group.
  */
 import {
   AdditiveBlending,
@@ -60,9 +61,10 @@ function sagging(from: Vector3, to: Vector3, drop: number, sag: number): Quadrat
 
 export class Festival {
   readonly group = new Group();
-  private readonly glow: PointsMaterial;
+  private readonly glow: PointsMaterial | null = null;
 
   constructor(layout: StageLayout, spec: ThemeSpec, rng: Rng, bag: ResourceBag, softDot: Texture) {
+    if (!spec.festive) return;
     const x = layout.halfX + POLE_OFFSET;
     const z = layout.halfZ + POLE_OFFSET;
     const corners = [new Vector3(-x, 0, z), new Vector3(-x, 0, -z), new Vector3(x, 0, -z), new Vector3(x, 0, z)];
@@ -226,6 +228,7 @@ export class Festival {
 
   /** The lights breathe very slightly, like bulbs on a tired generator. */
   update(time: number): void {
+    if (!this.glow) return;
     this.glow.opacity = 0.86 + 0.14 * Math.sin(time * 2.3) * Math.sin(time * 0.7 + 1.3);
   }
 }

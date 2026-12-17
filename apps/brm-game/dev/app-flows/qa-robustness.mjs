@@ -96,6 +96,7 @@ export default async function robustness({ page, shot, wait, baseUrl, log }) {
   await press(page, 'ArrowDown');
   await press(page, 'ArrowDown');
   await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
   await doublePress(page, 'Enter');
   await wait(SCREEN_GUARD_MS);
   await expectScreen(page, 'howto');

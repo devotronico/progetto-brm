@@ -236,6 +236,82 @@
   animation: mc-urgent 0.7s ease-in-out infinite;
 }
 
+/* The goal of a map of the adventure, where the battle has its timer. */
+.mc-goal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-width: 9.2rem;
+  height: 3.9rem;
+  padding: 0 0.9rem 0.1rem;
+  font-family: var(--font-display);
+  line-height: 1;
+  color: var(--cream);
+  background: linear-gradient(180deg, #2f3a75, var(--night-2));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.15rem;
+  box-shadow:
+    inset 0 0 0 0.14rem rgba(255, 244, 220, 0.16),
+    0 0.3rem 0 var(--night-deep);
+}
+
+.mc-goal__stage {
+  padding: 0.25rem 0.5rem;
+  font-size: 1.25rem;
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: 0.6rem;
+}
+
+.mc-goal__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: opacity 200ms ease;
+}
+
+.mc-goal__item.is-clear {
+  opacity: 0.4;
+}
+
+.mc-goal__item.is-bumping {
+  animation: mc-bump 420ms ease-out;
+}
+
+.mc-goal__icon {
+  display: inline-grid;
+  color: var(--token, var(--cream));
+}
+
+.mc-goal__icon .mc-icon {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.mc-goal__value {
+  min-width: 1.3em;
+  font-size: 1.95rem;
+  text-align: left;
+}
+
+.mc-goal__hp {
+  display: inline-flex;
+  gap: 0.18rem;
+}
+
+.mc-goal__pip {
+  width: 0.55rem;
+  height: 1.5rem;
+  background: rgba(255, 244, 220, 0.18);
+  border-radius: 0.3rem;
+}
+
+.mc-goal__pip.is-on {
+  background: var(--token, var(--spark));
+  box-shadow: 0 0 0.45rem var(--token, var(--spark));
+}
+
 /* ───────────────────────────── announcements ───────────────────────────── */
 
 .mc-stage-overlay {
@@ -284,7 +360,17 @@
   animation: mc-count 780ms ease-out both;
 }
 
-.mc-count.is-go .mc-count__round {
+/* The name of a map of the adventure, under its world and number. */
+.mc-count__detail {
+  margin-top: -0.3rem;
+  font-size: 1.9rem;
+  font-weight: 800;
+  color: var(--cream);
+  text-shadow: 0 0.15rem 0 rgba(12, 17, 40, 0.85);
+}
+
+.mc-count.is-go .mc-count__round,
+.mc-count.is-go .mc-count__detail {
   visibility: hidden;
 }
 
@@ -433,6 +519,11 @@
   color: var(--spark);
 }
 
+/* A map of the adventure cleared: the ribbon of the whole team. */
+.mc-result--round.is-cleared .mc-ribbon {
+  background: linear-gradient(180deg, #8ef0b4, #2fb874 55%);
+}
+
 .mc-result__board {
   display: flex;
   flex-direction: column;
@@ -496,6 +587,25 @@
 .mc-score__stars {
   display: inline-flex;
   gap: 0.1rem;
+}
+
+/* The adventure: the enemies a player defeated, instead of the stars. */
+.mc-score__tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.mc-score__enemy {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.mc-score.is-out {
+  opacity: 0.55;
 }
 
 .mc-score__stars .mc-star {
@@ -575,6 +685,18 @@
   border-radius: 1.6rem;
   box-shadow: 0 0.35rem 0 var(--ink);
   transform: rotate(-5deg);
+}
+
+/* The adventure is won by the whole team: a golden frame instead of the winner's colour. */
+.mc-matchend.is-adventure .mc-matchend__face {
+  background: #fff1b8;
+}
+
+.mc-matchend__trophy {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--spark);
 }
 
 .mc-matchend__words {

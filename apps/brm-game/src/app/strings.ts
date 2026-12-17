@@ -2,8 +2,8 @@
  * Every piece of text the player can read (Italian). Nothing else in the app
  * contains user-facing copy, so wording and tone are edited in one place.
  */
-import type { EnemyKind, PickupKind } from '../config';
-import type { BotDifficulty, GraphicsQuality, MicProblem } from '../contracts';
+import type { EnemyKind, PickupKind, TrapKind } from '../config';
+import type { BotDifficulty, GameMode, GraphicsQuality, MicProblem } from '../contracts';
 import type { Refusal } from '../net/protocol';
 import type { MapProblem } from '../sim/customMaps';
 import type { LootMode, SpawnMode, ThemeId } from '../sim/types';
@@ -15,11 +15,12 @@ export const T = {
   title: {
     tagline: "La sagra dei botti: l'ultimo automa in piedi vince!",
     prompt: 'Premi un tasto per iniziare',
-    players: 'Da 2 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
+    players: 'Da 1 a 4 giocatori, sullo stesso schermo o in rete, con tastiera o controller',
   },
 
   menu: {
     play: 'Gioca',
+    adventure: 'Avventura',
     online: 'Gioca online',
     maps: 'Editor di mappe',
     howto: 'Come si gioca',
@@ -50,6 +51,8 @@ export const T = {
     move: 'Muovi',
     action: 'Mortaretto',
     rows: {
+      mode: 'Modalità',
+      world: 'Mondo di partenza',
       cpu: 'Avversari CPU',
       difficulty: 'Difficoltà CPU',
       arena: 'Arena',
@@ -70,6 +73,47 @@ export const T = {
       'Direzioni: sposta il cursore · Giù: cambia i comandi · Tasto azione: libera il posto · Esc o Select: indietro',
     navHintControls: 'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: indietro',
     arenaSize: (cols: number, rows: number): string => `${cols} × ${rows} caselle`,
+    worldValue: (world: number, name: string): string => `${world + 1} · ${name}`,
+    worldFacts: (enemy: string, trap: string): string => `3 mappe · ${enemy} · ${trap}`,
+    worldLocked: (count: number): string =>
+      count >= 5 ? 'Tutti i mondi sono sbloccati.' : 'Supera un mondo per sbloccare il successivo.',
+    adventureNote: 'Fino a 4 giocatori insieme, senza CPU: 5 mondi da 3 mappe, da superare uno dopo l’altro.',
+  },
+
+  modes: {
+    battle: 'Battaglia',
+    adventure: 'Avventura',
+  } satisfies Record<GameMode, string>,
+
+  adventure: {
+    stage: (world: number, map: number): string => `Mondo ${world + 1} · Mappa ${map + 1}`,
+    stageShort: (world: number, map: number): string => `${world + 1}-${map + 1}`,
+    enemies: 'Nemici in campo',
+    generator: 'Generatore di nemici',
+    generatorHp: (hp: number, max: number): string => `Generatore: ${hp} colpi su ${max}`,
+    generatorDown: 'Generatore distrutto',
+    cleared: 'Mappa superata!',
+    worldCleared: (name: string): string => `${name}: superato!`,
+    failed: 'Tutti KO!',
+    clearedDetail: (world: number, map: number, name: string): string =>
+      `Prossima: mondo ${world + 1}, mappa ${map + 1} - ${name}`,
+    failedDetail: (tries: number): string => `La mappa ricomincia da capo: tentativo n. ${tries}.`,
+    defeated: (count: number): string => (count === 1 ? '1 nemico sconfitto' : `${count} nemici sconfitti`),
+    completeTitle: 'Avventura completata!',
+    completeSubtitle: 'Cinque mondi liberati',
+    statsEnemies: 'Nemici sconfitti',
+    statsStrikes: 'Colpi al generatore',
+    restart: 'Ricomincia',
+    playerLeft: (tag: string, colour: string): string =>
+      `${tag} (${colour}) ha lasciato la partita: dalla prossima mappa è fuori.`,
+    quitDetail: 'Uscirai dalla stanza: gli altri continuano senza di te.',
+    traps: {
+      hands: 'Mani dalla tomba',
+      fire: 'Drago di pietra',
+      sand: 'Sabbie mobili',
+      beam: 'Raggio traente',
+      laser: 'Barriera laser',
+    } satisfies Record<TrapKind, string>,
   },
 
   difficulty: {
@@ -218,7 +262,17 @@ export const T = {
     },
     cells: (count: number): string => `${count} caselle`,
     percent: (share: number): string => `${Math.round(share * 100)}%`,
-    themes: { piazza: 'Piazza', giardino: 'Giardino', molo: 'Molo', tetti: 'Tetti' } satisfies Record<ThemeId, string>,
+    themes: {
+      piazza: 'Piazza',
+      giardino: 'Giardino',
+      molo: 'Molo',
+      tetti: 'Tetti',
+      cimitero: 'Cimitero',
+      fiaba: 'Fiaba',
+      deserto: 'Deserto',
+      astronave: 'Astronave',
+      laboratorio: 'Laboratorio',
+    } satisfies Record<ThemeId, string>,
     spawnModes: { manual: 'Le piazzi tu', auto: 'Sceglie la CPU' } satisfies Record<SpawnMode, string>,
     lootModes: { random: 'Sceglie la CPU', placed: 'Li piazzi tu' } satisfies Record<LootMode, string>,
     tools: {
@@ -288,6 +342,9 @@ export const T = {
       "Chi viene preso da uno scoppio è fuori: l'ultimo automa in piedi vince il round.",
       'Conquista la partita vincendo per primo i round stabiliti.',
     ],
+    adventureTitle: 'Avventura',
+    adventure:
+      'Fino a 4 giocatori insieme in 5 mondi da 3 mappe: distruggete il generatore e tutti i nemici, attenti alle trappole e ai vostri scoppi. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa ricomincia.',
     suddenDeathTitle: 'Finale',
     suddenDeath:
       "Allo scadere del tempo l'anello esterno dell'arena lampeggia e poi crolla, un giro alla volta: corri verso il centro!",

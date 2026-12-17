@@ -5,7 +5,7 @@
  */
 import { Color, type Scene, type Texture } from 'three';
 import type { QualityProfile } from '../core/quality';
-import { TAU, clamp, type Rng } from '../core/math';
+import { TAU, clamp, lerp, type Rng } from '../core/math';
 import { BlobShadows } from './blobs';
 import { DebrisPool } from './debris';
 import { FlashLights } from './lights';
@@ -969,6 +969,234 @@ export class Effects {
       );
     }
     this.lights.flash(x, y + 0.6, z, color, 9 * this.flashScale, 0.5);
+  }
+
+  // ───────────────────────────── adventure ─────────────────────────────
+
+  /** A blast striking the enemy generator: chips of its body, sparks of its glow, a flash. */
+  generatorHit(x: number, y: number, z: number, palette: readonly Color[], glow: Color): void {
+    const r = this.rng;
+    for (let i = 0; i < 6; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 2.2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.3,
+        y * (0.5 + r.next() * 0.8),
+        z + Math.sin(a) * 0.3,
+        Math.cos(a) * speed,
+        2.4 + r.next() * 2.6,
+        Math.sin(a) * speed,
+        palette[i % palette.length]!,
+        0.8 + r.next() * 0.5,
+        1.1 + r.next() * 0.6,
+      );
+    }
+    for (let i = this.n(16); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.4 + r.next() * 3;
+      this.sparks.emit(GLINT, x, y, z, Math.cos(a) * speed, 1 + r.next() * 3, Math.sin(a) * speed, glow, 1.1);
+    }
+    this.lights.flash(x, y + 0.4, z, glow, 9 * this.flashScale, 0.25);
+    this.shake(0.14);
+  }
+
+  /** The enemy generator destroyed: a burst of chunks, a column of its glow, smoke and a big flash. */
+  generatorBurst(x: number, y: number, z: number, palette: readonly Color[], glow: Color): void {
+    const r = this.rng;
+    for (let i = 0; i < 22; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.6 + r.next() * 3.6;
+      this.debris.spawn(
+        i % 4 === 0 ? 'nut' : 'shard',
+        x + Math.cos(a) * 0.2,
+        0.2 + r.next() * y * 1.2,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        3.4 + r.next() * 4.2,
+        Math.sin(a) * speed,
+        palette[i % palette.length]!,
+        1.1 + r.next() * 0.8,
+        1.6 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(34); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.6 + r.next() * 2.6;
+      this.sparks.emit(
+        r.next() < 0.5 ? STAR : STREAK,
+        x + Math.cos(a) * 0.2,
+        y * r.next(),
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        2.5 + r.next() * 5.5,
+        Math.sin(a) * speed,
+        r.next() < 0.25 ? HOT : glow,
+        1.2,
+      );
+    }
+    for (let i = this.n(12); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.35,
+        0.3 + r.next() * 0.6,
+        z + r.signed() * 0.35,
+        r.signed() * 0.9,
+        0.7 + r.next() * 1.1,
+        r.signed() * 0.9,
+        r.next() < 0.5 ? ASH : SMOKE_GREY,
+        1.4,
+      );
+    }
+    _mixed.copy(glow).lerp(HOT, 0.3).multiplyScalar(this.flashScale);
+    this.sparks.emit(FLASH, x, y, z, 0, 0, 0, _mixed, 1.5);
+    this.lights.flash(x, y + 0.8, z, glow, 26 * this.flashScale, 0.6);
+    this.shake(0.55);
+  }
+
+  /** The generator sending out an enemy: a stream of stars from its core (x0, y, z0) to the cell (x1, z1). */
+  enemySpawn(x0: number, y: number, z0: number, x1: number, z1: number, glow: Color): void {
+    const r = this.rng;
+    for (let i = this.n(14); i > 0; i--) {
+      const t = r.next();
+      this.sparks.emit(
+        STAR,
+        lerp(x0, x1, t) + r.signed() * 0.12,
+        lerp(y, 0.25, t) + r.next() * 0.2,
+        lerp(z0, z1, t) + r.signed() * 0.12,
+        (x1 - x0) * 1.2 + r.signed() * 0.4,
+        1 + r.next() * 1.6,
+        (z1 - z0) * 1.2 + r.signed() * 0.4,
+        glow,
+        0.8,
+      );
+    }
+    for (let i = this.n(7); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.smoke.emit(
+        DUST,
+        x1 + Math.cos(a) * 0.25,
+        0.1,
+        z1 + Math.sin(a) * 0.25,
+        Math.cos(a) * 1.1,
+        0.4 + r.next() * 0.4,
+        Math.sin(a) * 1.1,
+        SMOKE_GREY,
+        0.9,
+      );
+    }
+    this.lights.flash(x1, 0.8, z1, glow, 5 * this.flashScale, 0.25);
+  }
+
+  /** A mote of the generator's glow drawn into its core at (x, y, z) while it charges. */
+  generatorMote(x: number, y: number, z: number, glow: Color): void {
+    const r = this.rng;
+    const a = r.next() * TAU;
+    const d = 0.55 + r.next() * 0.35;
+    this.sparks.emit(
+      GLINT,
+      x + Math.cos(a) * d,
+      y + r.signed() * 0.35,
+      z + Math.sin(a) * d,
+      -Math.cos(a) * d * 3.2,
+      1.4,
+      -Math.sin(a) * d * 3.2,
+      glow,
+      0.7,
+    );
+  }
+
+  /** A wisp of smoke and a stray spark from a damaged generator. */
+  generatorWisp(x: number, y: number, z: number, glow: Color): void {
+    const r = this.rng;
+    this.smoke.emit(
+      SMOKE,
+      x + r.signed() * 0.2,
+      y,
+      z + r.signed() * 0.2,
+      r.signed() * 0.2,
+      0.7,
+      r.signed() * 0.2,
+      ASH,
+      0.6,
+    );
+    if (r.next() < 0.5) {
+      this.sparks.emit(
+        GLINT,
+        x + r.signed() * 0.25,
+        y,
+        z + r.signed() * 0.25,
+        r.signed() * 1.2,
+        1.5,
+        r.signed() * 1.2,
+        glow,
+        0.6,
+      );
+    }
+  }
+
+  /** Dust (or sand, or soil) puffing up from a trap's cell; `swirl` 0..1 turns the puff into a whirl. */
+  trapDust(x: number, z: number, color: Color, amount: number, swirl = 0): void {
+    const r = this.rng;
+    for (let i = this.n(amount); i > 0; i--) {
+      const a = r.next() * TAU;
+      const d = 0.15 + r.next() * 0.3;
+      const out = 0.4 + r.next() * 0.8;
+      this.smoke.emit(
+        DUST,
+        x + Math.cos(a) * d,
+        0.06,
+        z + Math.sin(a) * d,
+        Math.cos(a) * out * (1 - swirl) - Math.sin(a) * swirl * 1.6,
+        0.3 + r.next() * 0.7,
+        Math.sin(a) * out * (1 - swirl) + Math.cos(a) * swirl * 1.6,
+        color,
+        0.8,
+      );
+    }
+  }
+
+  /** Sparks of a trap: embers and glints thrown from a point. */
+  trapSparks(x: number, y: number, z: number, color: Color, count: number, up = 1.5): void {
+    const r = this.rng;
+    for (let i = this.n(count); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.6 + r.next() * 1.6;
+      this.sparks.emit(
+        r.next() < 0.5 ? EMBER : GLINT,
+        x + r.signed() * 0.1,
+        y,
+        z + r.signed() * 0.1,
+        Math.cos(a) * speed,
+        up * (0.5 + r.next()),
+        Math.sin(a) * speed,
+        color,
+        0.8,
+      );
+    }
+  }
+
+  /** Flames licking along a dragon's fire jet, from (x, y, z) heading (dx, dz) for `length` tiles. */
+  fireJet(x: number, y: number, z: number, dx: number, dz: number, length: number): void {
+    const r = this.rng;
+    for (let i = this.n(5); i > 0; i--) {
+      const t = r.next() * length;
+      this.sparks.emit(
+        EMBER,
+        x + dx * t + r.signed() * 0.18,
+        y + r.signed() * 0.12,
+        z + dz * t + r.signed() * 0.18,
+        dx * 3 + r.signed() * 0.6,
+        0.6 + r.next() * 1.2,
+        dz * 3 + r.signed() * 0.6,
+        r.next() < 0.35 ? HOT : ORANGE,
+        1.2,
+      );
+    }
+    if (r.next() < 0.5) {
+      const t = r.next() * length;
+      this.smoke.emit(SMOKE, x + dx * t, y + 0.25, z + dz * t, dx * 0.5, 0.9, dz * 0.5, SMOKE_GREY, 0.7);
+    }
   }
 
   // ───────────────────────────── arena ─────────────────────────────

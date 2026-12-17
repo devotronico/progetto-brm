@@ -86,8 +86,8 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   // ── menu → Editor di mappe ──
   await press(page, 'Space');
   await expectScreen(page, 'menu');
-  await pressTimes(page, 'ArrowDown', 2);
-  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Editor di mappe', 'third menu entry');
+  await pressTimes(page, 'ArrowDown', 3);
+  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Editor di mappe', 'fourth menu entry');
   await press(page, 'Enter');
   await expectScreen(page, 'maps');
   assertEqual(await textOf(page, '.mc-maps__note'), 'Nessuna mappa ancora: creane una!', 'empty list');
@@ -245,7 +245,7 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   // ── the lobby offers it after the catalogue: one step left from the first arena ──
   await press(page, 'Escape');
   await expectScreen(page, 'menu');
-  await pressTimes(page, 'ArrowUp', 2);
+  await pressTimes(page, 'ArrowUp', 3);
   await press(page, 'Enter');
   await expectScreen(page, 'lobby');
   await press(page, 'ArrowLeft');
@@ -281,7 +281,7 @@ export default async function maps({ page, shot, wait, baseUrl, log }) {
   await ready(page);
   await press(page, 'Space');
   await expectScreen(page, 'menu');
-  await press(page, 'ArrowDown');
+  await pressTimes(page, 'ArrowDown', 2);
   await press(page, 'Enter');
   await expectScreen(page, 'online');
   await press(page, 'Enter');

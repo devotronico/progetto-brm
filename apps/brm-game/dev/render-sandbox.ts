@@ -5,7 +5,10 @@
  *
  * Query parameters
  *   arena=<n>      index into ARENAS (default 0)
- *   theme=<id>     overrides the theme of the arena (piazza, giardino, molo, tetti)
+ *   theme=<id>     overrides the theme of the arena (THEME_IDS: piazza, giardino, molo,
+ *                  tetti and the five worlds of the adventure)
+ *   adventure=<n>  plays stage n (0-14) of the adventure instead of a catalogue arena:
+ *                  its map, generator, traps and enemies (theme= still overrides)
  *   size=<c>x<r>   replaces the layout with a generated one of that size (odd numbers)
  *   seed=<n>       round seed (default 7)
  *   players=<n>    1-4 (default 4)
@@ -25,10 +28,11 @@
  */
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
-import { DT, ENEMY, SIM, TICK_RATE, type PickupKind } from '../src/config';
+import { ADVENTURE, DT, ENEMY, SIM, TICK_RATE, type PickupKind } from '../src/config';
 import type { CameraMode, GameRenderer, GraphicsQuality, RoundRenderInfo, ViewInsets } from '../src/contracts';
 import { createRenderer } from '../src/render';
 import { StageRenderer, type RenderStats, type StageProbe } from '../src/render/renderer';
+import { ADVENTURE_STAGES, adventureStage } from '../src/sim/adventure';
 import { ARENAS } from '../src/sim/arenas';
 import {
   canPlayerEnter,
@@ -57,10 +61,14 @@ import {
   type PlayerInput,
   type PlayerState,
   type ThemeId,
+  type GeneratorState,
+  type TrapState,
 } from '../src/sim/types';
 
 interface RoundOptions {
   arena: number;
+  /** A stage of the adventure (0-14) played instead of `arena`, or null. */
+  adventure: number | null;
   /** Theme override, or null for the arena's own. */
   theme: ThemeId | null;
   /** Generated layout size, or null for the arena's own layout. */
@@ -105,6 +113,10 @@ interface StageTools {
   missile(x: number, y: number, dir: Dir): void;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
+  /** Adventure maps: patches the generator (its cell turns Empty with hp 0, Wall otherwise). */
+  generator(patch: Partial<GeneratorState>): void;
+  /** Adventure maps: patches trap number `index`; a warning or active trap without cells gets its own. */
+  trap(index: number, patch: Partial<TrapState>): void;
 }
 
 interface Sandbox {
@@ -192,7 +204,7 @@ function generateLayout(cols: number, rows: number): string[] {
 }
 
 function resolveArena(options: RoundOptions): ArenaDef {
-  let arena = ARENAS[options.arena]!;
+  let arena = options.adventure !== null ? adventureStage(options.adventure).arena : ARENAS[options.arena]!;
   if (options.size) {
     const { cols, rows } = options.size;
     arena = { ...arena, id: `sandbox-${cols}x${rows}`, cols, rows, layout: generateLayout(cols, rows) };
@@ -425,6 +437,9 @@ function boot(): void {
 
   const options: RoundOptions = {
     arena: Math.max(0, Math.min(ARENAS.length - 1, Math.floor(numberParam('arena', 0)))),
+    adventure: query.has('adventure')
+      ? Math.max(0, Math.min(ADVENTURE_STAGES - 1, Math.floor(numberParam('adventure', 0))))
+      : null,
     theme: THEME_IDS.find((id) => id === query.get('theme')) ?? null,
     size: parseSize(query.get('size')),
     seed: Math.floor(numberParam('seed', 7)),
@@ -565,6 +580,31 @@ function boot(): void {
     },
     missile(x, y, dir) {
       target.missiles.push({ id: target.nextId++, x, y, dir });
+    },
+    generator(patch) {
+      const generator = target.adventure?.generator;
+      if (!generator) return;
+      Object.assign(generator, patch);
+      target.grid[generator.cy * target.cols + generator.cx] = generator.hp > 0 ? CELL.Wall : CELL.Empty;
+    },
+    trap(index, patch) {
+      const trap = target.adventure?.traps[index];
+      if (!trap) return;
+      Object.assign(trap, patch);
+      if (trap.stage !== 'idle' && trap.cells.length === 0) {
+        if (trap.kind === 'fire' || trap.kind === 'laser') {
+          for (let i = 1; i <= ADVENTURE.lineLength; i++) {
+            const cx = trap.cx + DIR_DX[trap.dir]! * i;
+            const cy = trap.cy + DIR_DY[trap.dir]! * i;
+            const cell = getCell(target, cx, cy);
+            if (cell === CELL.Wall || cell === CELL.Crate) break;
+            trap.cells.push({ cx, cy });
+          }
+        } else {
+          trap.cells.push({ cx: trap.cx, cy: trap.cy });
+        }
+      }
+      if (trap.stage === 'idle') trap.cells = [];
     },
   });
 
@@ -724,7 +764,11 @@ function boot(): void {
       if (state.phase === 'over') {
         if (!celebrated) {
           celebrated = true;
-          renderer.celebrate(state.winner);
+          if (state.adventure?.outcome === 'cleared') {
+            renderer.celebrateTeam(state.players.filter((p) => p.alive).map((p) => p.index));
+          } else {
+            renderer.celebrate(state.winner);
+          }
         }
         overFor += dt;
         if (overFor > 5) {

@@ -87,7 +87,7 @@ describe('a custom map online', () => {
       options: { ...DEFAULT_ROOM_OPTIONS, arenaId: ARENAS.at(-1)!.id },
       phase: 'lobby',
     };
-    const view: RoomView = { room, me: 'host', arenas: [...ARENAS, MAP] };
+    const view: RoomView = { room, me: 'host', arenas: [...ARENAS, MAP], worlds: 1 };
     const result = reduceRoom(view, { row: 'arena', seatCursor: 0 }, { type: 'adjust', row: 'arena', delta: 1 });
     const sent = result.effects.flatMap((effect) => (effect.type === 'send' ? [effect.message] : []));
     expect(sent).toEqual([{ type: 'options', options: { ...room.options, arenaId: MAP.id, map: MAP } }]);

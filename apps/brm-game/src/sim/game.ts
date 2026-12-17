@@ -2,7 +2,19 @@
  * The deterministic simulation. The rules implemented here are specified in the
  * header of types.ts — keep the two in sync.
  */
-import { ENEMY, LOOT, PICKUP_KINDS, SIM, TICK_RATE, secondsToTicks, type PickupKind } from '../config';
+import {
+  ADVENTURE,
+  ENEMY,
+  LINE_TRAPS,
+  LOOT,
+  PICKUP_KINDS,
+  SIM,
+  TICK_RATE,
+  TRAP,
+  secondsToTicks,
+  type EnemyKind,
+  type PickupKind,
+} from '../config';
 import { parseArena } from './arenas';
 import { chooseSpawns } from './customMaps';
 import { nextRandom, randomInt, seedRng, shuffle } from './rng';
@@ -16,6 +28,8 @@ import {
   NO_OWNER,
   oppositeDir,
   type AcidState,
+  type AdventureState,
+  type ArenaDef,
   type BlastPreview,
   type BombState,
   type Cell,
@@ -35,6 +49,7 @@ import {
   type SpikesState,
   type PlayerInput,
   type PlayerState,
+  type TrapState,
 } from './types';
 
 const EPS = 1e-9;
@@ -114,6 +129,19 @@ export function gooAtCell(state: GameState, cx: number, cy: number): GooState | 
     if (g.cx === cx && g.cy === cy) return g;
   }
   return null;
+}
+
+/** Is (cx, cy) the cell of an enemy generator still standing? (Its cell is Wall meanwhile.) */
+export function isGeneratorCell(state: GameState, cx: number, cy: number): boolean {
+  const generator = state.adventure?.generator;
+  return generator !== undefined && generator.hp > 0 && generator.cx === cx && generator.cy === cy;
+}
+
+/** How full the map is for the generator: a slime that has not split yet counts for two. */
+export function enemyLoad(state: GameState): number {
+  let load = 0;
+  for (const e of state.enemies) load += e.kind === 'slime' && !e.split ? 2 : 1;
+  return load;
 }
 
 export function isCrateBurning(state: GameState, cx: number, cy: number): boolean {
@@ -238,12 +266,16 @@ export function computeBlast(
   const reach: [number, number, number, number] = [0, 0, 0, 0];
   const crates: CellPos[] = [];
   const bombIds: number[] = [];
+  let generator = false;
   for (const d of ALL_DIRS) {
     for (let i = 1; i <= range; i++) {
       const x = cx + DIR_DX[d]! * i;
       const y = cy + DIR_DY[d]! * i;
       const cell = getCell(state, x, y);
-      if (cell === CELL.Wall) break;
+      if (cell === CELL.Wall) {
+        if (state.adventure !== null && isGeneratorCell(state, x, y)) generator = true;
+        break;
+      }
       if (cell === CELL.Crate) {
         if (!isCrateBurning(state, x, y)) {
           crates.push({ cx: x, cy: y });
@@ -264,7 +296,7 @@ export function computeBlast(
       reach[d] = i;
     }
   }
-  return { cells, reach, crates, bombIds };
+  return { cells, reach, crates, bombIds, generator };
 }
 
 /** Deep copy of a state (the state is plain data). */
@@ -324,8 +356,17 @@ export function createGame(config: GameConfig): GameState {
   // A map that picks its spawn points does it first, so that their cells stay free like any other spawn.
   const spawns = parsed.spawns.length > 0 ? parsed.spawns : chooseSpawns(parsed, holder);
 
-  // Spawn cells and their orthogonal neighbours always stay free, and so do the cells of the enemies.
+  // Spawn cells and their orthogonal neighbours always stay free, and so do the cells of the enemies,
+  // the generator with the cells around it and the cells of the traps.
   const keepFree = new Set<number>(parsed.enemies.map((e) => e.cy * cols + e.cx));
+  const generatorCell = checkAdventure(arena, parsed.walls, spawns, keepFree);
+  for (const t of arena.traps ?? []) {
+    if (!LINE_TRAPS.includes(t.kind)) keepFree.add(t.cy * cols + t.cx);
+  }
+  if (generatorCell >= 0) {
+    keepFree.add(generatorCell);
+    for (const d of ALL_DIRS) keepFree.add(generatorCell + DIR_DX[d]! + DIR_DY[d]! * cols);
+  }
   for (const s of spawns) {
     keepFree.add(s.cy * cols + s.cx);
     for (const d of ALL_DIRS) {
@@ -363,23 +404,11 @@ export function createGame(config: GameConfig): GameState {
     for (let i = 0; i < kinds.length; i++) loot[order[i]!] = kinds[i]!;
   }
 
-  const enemies: EnemyState[] = parsed.enemies.map(({ cx, cy, kind }) => ({
-    id: nextId++,
-    kind,
-    x: cx,
-    y: cy,
-    dir: DIR.Down,
-    moving: false,
-    chasing: false,
-    targetX: cx,
-    targetY: cy,
-    split: false,
-    guardTicks: 0,
-    sheltered: false,
-    powerTicks: 0,
-    aimTicks: 0,
-    reloadTicks: 0,
-  }));
+  const enemies: EnemyState[] = parsed.enemies.map(({ cx, cy, kind }) => newEnemy(nextId++, kind, cx, cy, DIR.Down));
+
+  // The generator's cell is Wall while it stands: nothing goes through it.
+  if (generatorCell >= 0) grid[generatorCell] = CELL.Wall;
+  const adventure = createAdventure(arena);
 
   const usedSpawns = new Set<number>();
   const players: PlayerState[] = config.players.map((p, index) => {
@@ -391,10 +420,11 @@ export function createGame(config: GameConfig): GameState {
     if (!Number.isFinite(p.slot)) throw new Error(`Invalid slot ${p.slot} for player ${index}`);
     usedSpawns.add(spawnIndex);
     const spawn = spawns[spawnIndex]!;
+    const out = adventure !== null && p.out === true;
     return {
       index,
       slot: p.slot,
-      alive: true,
+      alive: !out,
       x: spawn.cx,
       y: spawn.cy,
       facing: DIR.Down,
@@ -410,13 +440,14 @@ export function createGame(config: GameConfig): GameState {
       slowed: false,
       zombieTicks: 0,
       kills: 0,
-      deathTick: -1,
+      deathTick: out ? 0 : -1,
       deathCause: null,
       killedBy: null,
     };
   });
 
-  const roundTicks = config.roundSeconds > 0 ? secondsToTicks(config.roundSeconds) : 0;
+  // The maps of the adventure have no time limit.
+  const roundTicks = config.roundSeconds > 0 && adventure === null ? secondsToTicks(config.roundSeconds) : 0;
 
   return {
     arenaId: arena.id,
@@ -448,9 +479,106 @@ export function createGame(config: GameConfig): GameState {
       warningRing: -1,
       warningTicks: 0,
     },
+    adventure,
     nextId,
     rng: holder.rng,
     events: [],
+  };
+}
+
+/** A fresh enemy on the centre of (cx, cy). */
+function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir): EnemyState {
+  return {
+    id,
+    kind,
+    x: cx,
+    y: cy,
+    dir,
+    moving: false,
+    chasing: false,
+    targetX: cx,
+    targetY: cy,
+    split: false,
+    guardTicks: 0,
+    sheltered: false,
+    powerTicks: 0,
+    aimTicks: 0,
+    reloadTicks: 0,
+  };
+}
+
+/**
+ * Checks the generator and the traps of a map of the adventure against the
+ * layout; returns the generator's cell index, or -1 when the map has none.
+ */
+function checkAdventure(
+  arena: ArenaDef,
+  walls: readonly Cell[],
+  spawns: readonly CellPos[],
+  enemyCells: ReadonlySet<number>,
+): number {
+  const { cols, rows } = arena;
+  const inner = (cx: number, cy: number): boolean =>
+    Number.isInteger(cx) && Number.isInteger(cy) && cx >= 1 && cy >= 1 && cx <= cols - 2 && cy <= rows - 2;
+  const traps = arena.traps ?? [];
+  const generator = arena.generator;
+  if (!generator) {
+    if (traps.length > 0) throw new Error(`Arena "${arena.id}": traps without an enemy generator`);
+    return -1;
+  }
+  const { cx, cy } = generator;
+  const at = cy * cols + cx;
+  if (!inner(cx, cy) || walls[at] !== CELL.Empty) {
+    throw new Error(`Arena "${arena.id}": the generator at (${cx},${cy}) is not on the floor`);
+  }
+  if (spawns.some((s) => s.cx === cx && s.cy === cy) || enemyCells.has(at)) {
+    throw new Error(`Arena "${arena.id}": the generator at (${cx},${cy}) shares its cell`);
+  }
+  if (!Number.isInteger(generator.hp) || generator.hp < 1) {
+    throw new Error(`Arena "${arena.id}": the generator needs at least one hit point`);
+  }
+  for (const t of traps) {
+    const i = t.cy * cols + t.cx;
+    if (LINE_TRAPS.includes(t.kind)) {
+      const dir = t.dir ?? -1;
+      const nx = t.cx + (DIR_DX[dir] ?? 0);
+      const ny = t.cy + (DIR_DY[dir] ?? 0);
+      if (walls[i] !== CELL.Wall || dir < 0 || !inner(nx, ny)) {
+        throw new Error(
+          `Arena "${arena.id}": the ${t.kind} trap at (${t.cx},${t.cy}) must sit on a wall facing the floor`,
+        );
+      }
+    } else if (!inner(t.cx, t.cy) || walls[i] !== CELL.Empty || i === at) {
+      throw new Error(`Arena "${arena.id}": the ${t.kind} trap at (${t.cx},${t.cy}) is not on the floor`);
+    }
+  }
+  return at;
+}
+
+/** The generator and the traps of a map of the adventure, as they start; null for any other arena. */
+function createAdventure(arena: ArenaDef): AdventureState | null {
+  const generator = arena.generator;
+  if (!generator) return null;
+  return {
+    generator: {
+      cx: generator.cx,
+      cy: generator.cy,
+      kind: generator.kind,
+      hp: generator.hp,
+      maxHp: generator.hp,
+      cooldown: ADVENTURE.spawnTicks,
+      spawned: 0,
+    },
+    traps: (arena.traps ?? []).map((t, k) => ({
+      kind: t.kind,
+      cx: t.cx,
+      cy: t.cy,
+      dir: t.dir ?? DIR.Down,
+      stage: 'idle',
+      timer: ADVENTURE.trapLeadTicks + ((k * ADVENTURE.trapStaggerTicks) % TRAP[t.kind].idle),
+      cells: [],
+    })),
+    outcome: null,
   };
 }
 
@@ -1069,6 +1197,7 @@ function blastAt(
     state.burning.push({ cx: c.cx, cy: c.cy, timer: SIM.flameTicks });
     events.push({ type: 'crateIgnited', cx: c.cx, cy: c.cy });
   }
+  if (blast.generator) hitGenerator(state, owner, events);
   for (const c of blast.cells) {
     const existing = flameAtCell(state, c.cx, c.cy);
     if (existing) {
@@ -1079,6 +1208,96 @@ function blastAt(
     }
     removePickupAt(state, c.cx, c.cy, events);
     clearPuddlesAt(state, c.cx, c.cy, events);
+  }
+}
+
+/** A blast reached the enemy generator: one hit point less; at 0 it falls and its cell is floor again. */
+function hitGenerator(state: GameState, by: number, events: GameEvent[]): void {
+  const generator = state.adventure?.generator;
+  if (!generator || generator.hp <= 0) return;
+  const { cx, cy } = generator;
+  generator.hp -= 1;
+  events.push({ type: 'generatorHit', by, hp: generator.hp, cx, cy });
+  if (generator.hp > 0) return;
+  generator.cooldown = 0;
+  state.grid[cy * state.cols + cx] = CELL.Empty;
+  events.push({ type: 'generatorDestroyed', by, cx, cy });
+}
+
+/** The generator sends out an enemy when it is time, the map has room and a cell next to it is free. */
+function runGenerator(state: GameState, adventure: AdventureState, events: GameEvent[]): void {
+  const generator = adventure.generator;
+  if (generator.hp <= 0) return;
+  if (generator.cooldown > 0) generator.cooldown -= 1;
+  if (generator.cooldown > 0 || enemyLoad(state) >= ADVENTURE.maxEnemies) return;
+  for (let k = 0; k < 4; k++) {
+    const dir = ((generator.spawned + k) % 4) as Dir;
+    const cx = generator.cx + DIR_DX[dir]!;
+    const cy = generator.cy + DIR_DY[dir]!;
+    if (getCell(state, cx, cy) !== CELL.Empty) continue;
+    if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy)) continue;
+    if (state.enemies.some((e) => overlapsCell(e.x, e.y, cx, cy))) continue;
+    if (state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy))) continue;
+    const enemy = newEnemy(state.nextId++, generator.kind, cx, cy, dir);
+    state.enemies.push(enemy);
+    generator.spawned += 1;
+    generator.cooldown = ADVENTURE.spawnTicks;
+    events.push({
+      type: 'enemySpawned',
+      enemyId: enemy.id,
+      kind: enemy.kind,
+      x: cx,
+      y: cy,
+      fromX: generator.cx,
+      fromY: generator.cy,
+    });
+    return;
+  }
+}
+
+/** The cells a trap strikes now: its own cell, or a line from its wall up to the first wall or crate. */
+function trapCells(state: GameState, trap: TrapState): CellPos[] {
+  if (!LINE_TRAPS.includes(trap.kind)) return [{ cx: trap.cx, cy: trap.cy }];
+  const cells: CellPos[] = [];
+  for (let i = 1; i <= ADVENTURE.lineLength; i++) {
+    const cx = trap.cx + DIR_DX[trap.dir]! * i;
+    const cy = trap.cy + DIR_DY[trap.dir]! * i;
+    const cell = getCell(state, cx, cy);
+    if (cell === CELL.Wall || cell === CELL.Crate) break;
+    cells.push({ cx, cy });
+  }
+  return cells;
+}
+
+/** The traps move on through their cycle; the active ones hurt the players on their cells. */
+function runTraps(state: GameState, adventure: AdventureState, events: GameEvent[]): void {
+  adventure.traps.forEach((trap, index) => {
+    trap.timer -= 1;
+    if (trap.timer > 0) return;
+    const timing = TRAP[trap.kind];
+    if (trap.stage === 'idle') {
+      trap.stage = 'warning';
+      trap.timer = timing.warn;
+      trap.cells = trapCells(state, trap);
+      events.push({ type: 'trapWarning', trap: index, kind: trap.kind, cells: trap.cells.slice() });
+    } else if (trap.stage === 'warning') {
+      trap.stage = 'active';
+      trap.timer = timing.active;
+      events.push({ type: 'trapStruck', trap: index, kind: trap.kind, cells: trap.cells.slice() });
+    } else {
+      trap.stage = 'idle';
+      trap.timer = timing.idle;
+      trap.cells = [];
+    }
+  });
+  for (const trap of adventure.traps) {
+    if (trap.stage !== 'active') continue;
+    for (const p of state.players) {
+      if (!p.alive || p.invulnTicks > 0) continue;
+      const cx = Math.round(p.x);
+      const cy = Math.round(p.y);
+      if (trap.cells.some((c) => c.cx === cx && c.cy === cy)) hurtPlayer(state, p, 'trap', null, events);
+    }
   }
 }
 
@@ -1293,6 +1512,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     }
   }
 
+  // 3c. the enemy generator
+  const adventure = state.adventure;
+  if (adventure !== null) runGenerator(state, adventure, events);
+
   // 4. pass-through bookkeeping
   for (const b of state.bombs) {
     if (b.passThrough.length === 0) continue;
@@ -1413,6 +1636,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       events.push({ type: 'playerTeleported', player: p.index, fromX, fromY, cx: p.x, cy: p.y });
     }
   }
+  if (adventure !== null && adventure.traps.length > 0) runTraps(state, adventure, events);
   for (const p of state.players) {
     const cx = Math.round(p.x);
     const cy = Math.round(p.y);
@@ -1463,7 +1687,15 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   }
 
   // 10. round end
-  if (state.phase === 'playing') {
+  if (state.phase === 'playing' && adventure !== null) {
+    const cleared = adventure.generator.hp <= 0 && state.enemies.length === 0;
+    if (cleared || !state.players.some((p) => p.alive)) {
+      adventure.outcome = cleared ? 'cleared' : 'failed';
+      state.phase = 'ending';
+      state.endTicks = SIM.roundEndTicks;
+      events.push({ type: 'roundEnding' });
+    }
+  } else if (state.phase === 'playing') {
     let alive = 0;
     for (const p of state.players) if (p.alive) alive += 1;
     if (alive <= Math.min(1, state.players.length - 1)) {
@@ -1483,7 +1715,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (state.endTicks <= 0) {
       const alive = state.players.filter((p) => p.alive);
       state.phase = 'over';
-      state.winner = alive.length === 1 ? alive[0]!.index : null;
+      state.winner = alive.length === 1 && adventure === null ? alive[0]!.index : null;
       events.push({ type: 'roundOver', winner: state.winner });
     }
   }

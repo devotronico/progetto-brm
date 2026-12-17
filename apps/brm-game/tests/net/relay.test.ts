@@ -14,6 +14,7 @@ import {
   type ServerMessage,
 } from '../../src/net/protocol';
 import { COUNTDOWN_MS, NEXT_GUARD_MS, RESULT_MS, createRelay, type Relay, type RelayPeer } from '../../server/relay';
+import { ADVENTURE_STAGES, MAPS_PER_WORLD } from '../../src/sim/adventure';
 
 const TICK_MS = 1000 / 60;
 const HASH = '0badc0de';
@@ -256,6 +257,8 @@ describe('matches', () => {
         { kind: 'human', slot: 1, peer: guest.peer.id, device: 'pad1' },
         { kind: 'bot', slot: 2, difficulty: 'easy' },
       ],
+      mode: 'battle',
+      world: 0,
       arenaId: DEFAULT_ROOM_OPTIONS.arenaId,
       roundsToWin: DEFAULT_ROOM_OPTIONS.roundsToWin,
       roundSeconds: DEFAULT_ROOM_OPTIONS.roundSeconds,
@@ -432,6 +435,101 @@ describe('matches', () => {
     host.peer.leave();
     expect(guest.last('gone')).toEqual({ type: 'gone', players: [0] });
     expect(guest.room().host).toBe(guest.peer.id);
+  });
+});
+
+describe('the adventure', () => {
+  /** Ends the round in progress the same way on both computers, then lets the result go by. */
+  function endRound(host: FakePeer, guest: FakePeer, outcome: 'cleared' | 'failed'): void {
+    const round = host.last('round')!.round;
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    for (const peer of [host, guest]) peer.send({ type: 'over', round, tick: 5, winner: null, hash: HASH, outcome });
+    wait(RESULT_MS);
+  }
+
+  function adventure(world = 0): { host: FakePeer; guest: FakePeer } {
+    const players = twoPlayers();
+    players.host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, mode: 'adventure', world, cpuCount: 2 } });
+    return players;
+  }
+
+  it('starts from the first map of the chosen world, with the humans only', () => {
+    const { host, guest } = adventure(2);
+    expect(host.room().options).toMatchObject({ mode: 'adventure', world: 2 });
+    host.send({ type: 'start' });
+    expect(guest.last('match')?.settings).toMatchObject({ mode: 'adventure', world: 2 });
+    expect(guest.last('match')?.settings.participants.map((participant) => participant.kind)).toEqual([
+      'human',
+      'human',
+    ]);
+    expect(guest.last('round')).toMatchObject({ round: 0, stage: 2 * MAPS_PER_WORLD });
+  });
+
+  it('starts with a single human', () => {
+    const host = connect();
+    host.send({ type: 'create', version: PROTOCOL_VERSION });
+    host.send({ type: 'seat', device: 'kb1' });
+    host.send({ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, mode: 'adventure' } });
+    host.send({ type: 'start' });
+    expect(host.last('match')?.settings.participants).toHaveLength(1);
+  });
+
+  it('goes on to the next map once one is cleared, and plays a lost one again', () => {
+    const { host, guest } = adventure();
+    host.send({ type: 'start' });
+    endRound(host, guest, 'cleared');
+    expect(guest.last('round')).toMatchObject({ round: 1, stage: 1 });
+    endRound(host, guest, 'failed');
+    expect(guest.last('round')).toMatchObject({ round: 2, stage: 1 });
+    endRound(host, guest, 'cleared');
+    expect(guest.last('round')).toMatchObject({ round: 3, stage: 2 });
+    expect(guest.all('ended')).toHaveLength(0);
+  });
+
+  it('ends once the last map is cleared: the host chooses to start again or the room', () => {
+    const { host, guest } = adventure(4);
+    host.send({ type: 'start' });
+    for (let stage = 4 * MAPS_PER_WORLD; stage < ADVENTURE_STAGES; stage++) {
+      expect(guest.last('round')?.stage).toBe(stage);
+      endRound(host, guest, 'cleared');
+    }
+    // No round after the last map.
+    wait(RESULT_MS * 2);
+    expect(guest.all('round')).toHaveLength(MAPS_PER_WORLD);
+    host.send({ type: 'rematch' });
+    expect(guest.all('match')).toHaveLength(2);
+    expect(guest.last('round')).toMatchObject({ round: 0, stage: 4 * MAPS_PER_WORLD });
+  });
+
+  it('stops when an end does not say how the map went, or a battle round says it', () => {
+    const first = adventure();
+    first.host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    first.host.send({ type: 'over', round: 0, tick: 5, winner: null, hash: HASH });
+    expect(first.guest.last('ended')?.reason).toBe('desync');
+
+    const second = adventure();
+    second.host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    second.host.send({ type: 'over', round: 0, tick: 5, winner: null, hash: HASH, outcome: 'cleared' });
+    second.guest.send({ type: 'over', round: 0, tick: 5, winner: null, hash: HASH, outcome: 'failed' });
+    expect(second.guest.last('ended')?.reason).toBe('desync');
+
+    const third = twoPlayers();
+    third.host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 10);
+    third.host.send({ type: 'over', round: 0, tick: 5, winner: 0, hash: HASH, outcome: 'cleared' });
+    expect(third.guest.last('ended')?.reason).toBe('desync');
+  });
+
+  it('leaves out the players of a computer that left, from the next map', () => {
+    const { host, guest } = adventure();
+    host.send({ type: 'start' });
+    wait(COUNTDOWN_MS + TICK_MS * 5);
+    guest.peer.leave();
+    expect(host.last('gone')).toEqual({ type: 'gone', players: [1] });
+    endRound(host, host, 'cleared');
+    expect(host.last('round')).toMatchObject({ round: 1, stage: 1, bots: [1] });
   });
 });
 

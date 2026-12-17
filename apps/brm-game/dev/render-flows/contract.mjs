@@ -174,6 +174,7 @@ export default async function (ctx) {
     s.renderer.syncTick(s.state, []);
     s.renderer.startRound(s.state, s.info);
     s.renderer.celebrate(null);
+    s.renderer.celebrateTeam([0]);
     s.renderer.setQuality('high');
     return { canvases: document.querySelectorAll('canvas').length, stats: s.stats() };
   });

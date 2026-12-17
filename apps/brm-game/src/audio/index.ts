@@ -21,6 +21,8 @@ const OPEN_FILTER_HZ = 18000;
 const MUFFLED_FILTER_HZ = 650;
 /** Blasts that start within this window count as simultaneous. */
 const CROWD_WINDOW = 0.09;
+/** Within this window a trap sound of the same kind plays only once: two graves warning together sound as one. */
+const TRAP_WINDOW = 0.15;
 
 type ContextCtor = typeof AudioContext;
 
@@ -45,6 +47,8 @@ class WebAudioManager implements AudioManager {
   private paused = false;
   private disposed = false;
   private recentBlasts: number[] = [];
+  /** When each trap sound ('trapWarning:hands', …) last played. */
+  private recentTraps = new Map<string, number>();
 
   unlock(): void {
     if (this.disposed) return;
@@ -173,6 +177,27 @@ class WebAudioManager implements AudioManager {
         case 'ringCollapsed':
           sfx.ringCollapsed(voice);
           break;
+        case 'enemySpawned':
+          sfx.enemySpawned(voice, panOf(event.x), event.kind);
+          break;
+        case 'generatorHit': {
+          const most = Math.max(1, state.adventure?.generator.maxHp ?? event.hp + 1);
+          sfx.generatorHit(voice, panOf(event.cx), 1 - event.hp / most);
+          break;
+        }
+        case 'generatorDestroyed':
+          sfx.generatorDestroyed(voice, panOf(event.cx));
+          break;
+        case 'trapWarning':
+          if (this.trapFree(`${event.type}:${event.kind}`, voice.ctx.currentTime)) {
+            sfx.trapWarning(voice, panOf(event.cells[0]?.cx ?? span / 2), event.kind);
+          }
+          break;
+        case 'trapStruck':
+          if (this.trapFree(`${event.type}:${event.kind}`, voice.ctx.currentTime)) {
+            sfx.trapStruck(voice, panOf(event.cells[0]?.cx ?? span / 2), event.kind);
+          }
+          break;
         case 'crateDestroyed':
         case 'roundEnding':
         case 'roundOver':
@@ -201,6 +226,14 @@ class WebAudioManager implements AudioManager {
   private liveVoice(): Voice | null {
     if (this.disposed || this.ctx?.state !== 'running') return null;
     return this.voice;
+  }
+
+  /** May a trap sound of this key play now? Records it when it may. */
+  private trapFree(key: string, now: number): boolean {
+    const last = this.recentTraps.get(key);
+    if (last !== undefined && now - last >= 0 && now - last < TRAP_WINDOW) return false;
+    this.recentTraps.set(key, now);
+    return true;
   }
 
   /** How many other blasts started a moment ago (and records this one). */

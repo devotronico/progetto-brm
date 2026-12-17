@@ -1,10 +1,23 @@
 /**
- * The three music loops, written for this game and played by a tiny step
- * sequencer that schedules notes a little ahead on the audio clock.
+ * The music loops, written for this game and played by a tiny step sequencer
+ * that schedules notes a little ahead on the audio clock.
  *
- *   menu    a calm festival evening: plucked arpeggios and a music-box tune (4/4)
- *   battle  a brisk village-band dance in 6/8: reed lead, oom-pah strings, tambourine
- *   finale  the battle tune pushed: faster, a tone higher, busier percussion
+ *   menu         a calm festival evening: plucked arpeggios and a music-box tune (4/4)
+ *   battle       a brisk village-band dance in 6/8: reed lead, oom-pah strings, tambourine
+ *   finale       the battle tune pushed: faster, a tone higher, busier percussion
+ *
+ * One loop per world of the adventure (named after its theme):
+ *
+ *   cimitero     D harmonic minor, slow 4/4: dark organ, tolling bell, a heartbeat
+ *                drum, a creaking low ostinato and a wavering theremin tune
+ *   fiaba        D Dorian in 3/4: ringing harp arpeggios, a recorder tune, a soft
+ *                tabor and a music box that sparkles
+ *   deserto      E Phrygian dominant (Hijaz) in 4/4: a drone, darbuka (maqsum),
+ *                oud plucks and a sliding, breathy ney
+ *   astronave    C Lydian with augmented chords: a pulsing bass, a warbling arpeggio,
+ *                console bleeps and a gliding theremin
+ *   laboratorio  A minor electro at 127 bpm: four-on-the-floor kick, claps, hats,
+ *                a 16th-note bass, a square arpeggiator and a chiptune lead
  */
 import type { MusicTrack } from '../contracts';
 import { midiToHz } from './synth';
@@ -35,6 +48,12 @@ const CHORDS: Readonly<Record<string, Chord>> = {
   G: chord('G2', 'G3', 'B3', 'D4'),
   F: chord('F2', 'A3', 'C4', 'F4'),
   Em: chord('E2', 'G3', 'B3', 'E4'),
+  Gm: chord('G2', 'G3', 'A#3', 'D4'),
+  A: chord('A2', 'A3', 'C#4', 'E4'),
+  Bb: chord('A#2', 'A#3', 'D4', 'F4'),
+  D: chord('D3', 'A3', 'D4', 'F#4'),
+  Caug: chord('C3', 'G#3', 'C4', 'E4'),
+  Ab: chord('G#2', 'G#3', 'C4', 'D#4'),
 };
 
 interface Bar {
@@ -48,7 +67,7 @@ const bar = (chordName: string, lead: string): Bar => ({
   lead: lead.split(' ').map((token) => (token === '.' ? null : midi(token))),
 });
 
-type Style = 'evening' | 'dance';
+type Style = 'evening' | 'dance' | 'graveyard' | 'fairy' | 'desert' | 'space' | 'machine';
 
 export interface TrackDef {
   style: Style;
@@ -99,18 +118,123 @@ const EVENING_BARS: readonly Bar[] = [
   bar('G', 'D5 . B4 . G4 . . .'),
 ];
 
+/** Cimitero: D harmonic minor, eight eighths to the bar. */
+const GRAVEYARD_BARS: readonly Bar[] = [
+  bar('Dm', 'D5 . . E5 F5 . E5 D5'),
+  bar('Dm', 'C#5 . . . A4 . . .'),
+  bar('Gm', 'D5 . . A#4 G4 . A#4 D5'),
+  bar('A', 'C#5 . . . E5 . . .'),
+  bar('Bb', 'F5 . . E5 D5 . F5 .'),
+  bar('Gm', 'G5 . . F5 E5 . D5 .'),
+  bar('A', 'E5 . C#5 . A4 . C#5 .'),
+  bar('Dm', 'D5 . . . . . . .'),
+  bar('Dm', 'A5 . . G5 F5 . E5 F5'),
+  bar('F', 'C5 . A4 . F4 . A4 .'),
+  bar('Gm', 'A#4 . . A4 G4 . A#4 D5'),
+  bar('Dm', 'F5 . . . A4 . . .'),
+  bar('Bb', 'A#4 . D5 . F5 . A#5 .'),
+  bar('Gm', 'A5 . G5 . D5 . A#4 .'),
+  bar('A', 'C#5 . E5 . G5 . F5 E5'),
+  bar('Dm', 'D5 . . . . . . .'),
+];
+
+/** Fiaba: D Dorian (the B natural), six eighths to the bar of 3/4. */
+const FAIRY_BARS: readonly Bar[] = [
+  bar('Dm', 'A4 . D5 . E5 F5'),
+  bar('C', 'G5 . E5 . C5 .'),
+  bar('Dm', 'D5 . F5 . A5 .'),
+  bar('G', 'B5 . A5 G5 D5 .'),
+  bar('F', 'C6 . A5 . F5 .'),
+  bar('C', 'G5 . E5 . G5 .'),
+  bar('Am', 'A5 . G5 . E5 .'),
+  bar('Dm', 'D5 . . . . .'),
+  bar('Dm', 'F5 . E5 . D5 .'),
+  bar('G', 'B4 . D5 . G5 .'),
+  bar('C', 'E5 . D5 . C5 .'),
+  bar('Am', 'E5 . A5 . C6 .'),
+  bar('F', 'A5 . G5 F5 C5 .'),
+  bar('G', 'D5 . G5 . B5 .'),
+  bar('Am', 'A5 . G5 . E5 F5'),
+  bar('Dm', 'D5 . . . . .'),
+];
+
+/** Deserto: E Phrygian dominant (E F G# A B C D) over a drone on E, eight eighths to the bar. */
+const DESERT_BARS: readonly Bar[] = [
+  bar('E', 'E5 . F5 . G#5 . F5 E5'),
+  bar('E', 'F5 . E5 . D5 . E5 .'),
+  bar('Dm', 'D5 . . E5 F5 . E5 D5'),
+  bar('E', 'E5 . . . B4 . . .'),
+  bar('Am', 'C5 . B4 . A4 . G#4 .'),
+  bar('E', 'B4 . G#4 . F4 . E4 .'),
+  bar('F', 'F4 . A4 . C5 . F5 .'),
+  bar('E', 'E5 . . . . . . .'),
+  bar('E', 'B5 . A5 . G#5 . A5 B5'),
+  bar('F', 'C6 . B5 . A5 . G#5 .'),
+  bar('E', 'G#5 . F5 . E5 . F5 G#5'),
+  bar('Am', 'A5 . . . E5 . . .'),
+  bar('Dm', 'F5 . E5 . D5 . C5 .'),
+  bar('E', 'B4 . C5 . D5 . E5 .'),
+  bar('F', 'F5 . E5 . F5 . G#5 .'),
+  bar('E', 'E5 . . . . . . .'),
+];
+
+/** Astronave: C Lydian (the F#), with augmented and flat-side chords, eight eighths to the bar. */
+const SPACE_BARS: readonly Bar[] = [
+  bar('C', 'E5 . . G5 F#5 . . .'),
+  bar('D', 'A5 . . . F#5 . D5 .'),
+  bar('C', 'E5 . G5 . B5 . . .'),
+  bar('D', 'A5 . . . . . F#5 .'),
+  bar('Caug', 'G#5 . . . E5 . C5 .'),
+  bar('D', 'D5 . F#5 . A5 . . .'),
+  bar('Ab', 'G#5 . . . D#5 . C5 .'),
+  bar('Bb', 'A#4 . D5 . F5 . . .'),
+  bar('C', 'C6 . . B5 A5 . G5 .'),
+  bar('D', 'F#5 . . . A5 . . .'),
+  bar('Em', 'G5 . . . B5 . E5 .'),
+  bar('D', 'D5 . F#5 . A5 . C6 .'),
+  bar('Ab', 'C6 . . . G#5 . D#5 .'),
+  bar('Bb', 'D5 . . . F5 . A#5 .'),
+  bar('D', 'A5 . F#5 . D5 . E5 .'),
+  bar('C', 'C5 . . . . . . .'),
+];
+
+/** Laboratorio: A minor, sixteen sixteenths to the bar. */
+const MACHINE_BARS: readonly Bar[] = [
+  bar('Am', 'A4 . . . C5 . . . E5 . . . D5 . C5 .'),
+  bar('Am', 'E5 . . . . . . . A4 . B4 . C5 . D5 .'),
+  bar('F', 'C5 . . . A4 . . . F5 . . . E5 . C5 .'),
+  bar('G', 'D5 . . . . . . . B4 . . . G4 . B4 .'),
+  bar('Am', 'A5 . . . G5 . . . E5 . . . G5 . A5 .'),
+  bar('F', 'F5 . . . E5 . . . C5 . . . A4 . . .'),
+  bar('C', 'G5 . . . E5 . . . C5 . . . E5 . G5 .'),
+  bar('G', 'B4 . . . D5 . . . G5 . . . . . . .'),
+  bar('Am', 'E5 . E5 . A5 . . . G5 . E5 . D5 . C5 .'),
+  bar('Dm', 'D5 . . . F5 . . . A5 . . . F5 . D5 .'),
+  bar('F', 'C6 . . . A5 . . . F5 . . . A5 . C6 .'),
+  bar('G', 'B5 . . . G5 . . . D5 . . . G5 . B5 .'),
+  bar('Am', 'A5 . . . . . . . E5 . . . A5 . . .'),
+  bar('F', 'F5 . E5 . C5 . A4 . F5 . E5 . C5 . . .'),
+  bar('E', 'G#4 . . . B4 . . . E5 . . . G#5 . B5 .'),
+  bar('Am', 'A5 . . . . . . . . . . . . . . .'),
+];
+
 export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   menu: { style: 'evening', stepSeconds: 0.33, stepsPerBar: 8, transpose: 0, drive: 0, bars: EVENING_BARS },
   battle: { style: 'dance', stepSeconds: 0.19, stepsPerBar: 6, transpose: 0, drive: 0.6, bars: DANCE_BARS },
   finale: { style: 'dance', stepSeconds: 0.158, stepsPerBar: 6, transpose: 2, drive: 1, bars: DANCE_BARS },
+  cimitero: { style: 'graveyard', stepSeconds: 0.3, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: GRAVEYARD_BARS },
+  fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
+  deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
+  astronave: { style: 'space', stepSeconds: 0.17, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: SPACE_BARS },
+  laboratorio: { style: 'machine', stepSeconds: 0.118, stepsPerBar: 16, transpose: 0, drive: 0.9, bars: MACHINE_BARS },
 };
 
 export const totalSteps = (def: TrackDef): number => def.bars.length * def.stepsPerBar;
 
 /**
  * The player loops over two passes of the bars: on the second pass the dance
- * tracks change their arrangement, so a two-minute round does not hear the same
- * twenty seconds six times over.
+ * tracks and the tracks of the adventure change their arrangement, so a
+ * two-minute round does not hear the same twenty seconds six times over.
  */
 export const cycleSteps = (def: TrackDef): number => totalSteps(def) * 2;
 
@@ -198,10 +322,141 @@ function shaker(band: Band, at: number, gain: number, duration: number): void {
   src.stop(at + duration + 0.02);
 }
 
-/** How many steps the lead note starting at `step` rings (until the next note, at most three steps). */
-function heldSteps(lead: readonly (number | null)[], step: number): number {
+interface GlideOptions {
+  /** Seconds the pitch takes to slide from the previous note. */
+  glide: number;
+  vibratoHz: number;
+  /** Vibrato depth in cents, reached gradually. */
+  vibratoCents: number;
+  attack: number;
+  lowpass?: number;
+}
+
+/**
+ * A held note that slides in from `fromPitch` and wavers, its vibrato swelling
+ * in: the theremin of the graveyard and of the spaceship, the ney of the desert,
+ * the recorder of the fairy tale.
+ */
+function glide(
+  band: Band,
+  type: OscillatorType,
+  pitch: number,
+  fromPitch: number,
+  at: number,
+  duration: number,
+  gain: number,
+  o: GlideOptions,
+): void {
+  const osc = band.ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(midiToHz(fromPitch), at);
+  osc.frequency.exponentialRampToValueAtTime(midiToHz(pitch), at + o.glide);
+  const lfo = band.ctx.createOscillator();
+  lfo.frequency.value = o.vibratoHz;
+  const depth = band.ctx.createGain();
+  depth.gain.setValueAtTime(0, at);
+  depth.gain.linearRampToValueAtTime(o.vibratoCents, at + Math.min(duration * 0.6, 0.4));
+  lfo.connect(depth).connect(osc.detune);
+  const amp = band.ctx.createGain();
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(gain, at + o.attack);
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+  if (o.lowpass !== undefined) {
+    const filter = band.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = o.lowpass;
+    osc.connect(filter).connect(amp);
+  } else {
+    osc.connect(amp);
+  }
+  amp.connect(band.out);
+  osc.start(at);
+  osc.stop(at + duration + 0.05);
+  lfo.start(at);
+  lfo.stop(at + duration + 0.05);
+}
+
+/** A burst of filtered noise: hats, claps, breath, sand, wind. */
+function hiss(
+  band: Band,
+  at: number,
+  type: BiquadFilterType,
+  frequency: number,
+  q: number,
+  gain: number,
+  duration: number,
+  attack = 0,
+): void {
+  const src = band.ctx.createBufferSource();
+  src.buffer = band.noise;
+  src.loop = true;
+  const filter = band.ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = frequency;
+  filter.Q.value = q;
+  const amp = band.ctx.createGain();
+  if (attack > 0) {
+    amp.gain.setValueAtTime(0, at);
+    amp.gain.linearRampToValueAtTime(gain, at + attack);
+  } else {
+    amp.gain.setValueAtTime(gain, at);
+  }
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(duration, attack + 0.01));
+  src.connect(filter).connect(amp).connect(band.out);
+  src.start(at, (at * 5.3) % 1);
+  src.stop(at + duration + 0.02);
+}
+
+/** A drum whose pitch falls from `from` to `to` Hz in `length` seconds. */
+function thump(band: Band, at: number, gain: number, from: number, to: number, length: number): void {
+  const osc = band.ctx.createOscillator();
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + length * 0.8);
+  const amp = band.ctx.createGain();
+  amp.gain.setValueAtTime(gain, at);
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(amp).connect(band.out);
+  osc.start(at);
+  osc.stop(at + length + 0.04);
+}
+
+/** A church bell: the hum an octave down, the strike tone and its minor-third partial. */
+function toll(band: Band, pitch: number, at: number, gain: number): void {
+  note(band, 'sine', pitch - 12, at, 3, gain * 0.7, 0.01);
+  note(band, 'sine', pitch, at, 2.4, gain, 0.003);
+  note(band, 'sine', pitch + 15, at, 1.4, gain * 0.35, 0.003);
+}
+
+/** A recorder: a pure tone with a breathy chiff on the attack and a faint overtone. */
+function recorder(band: Band, pitch: number, at: number, duration: number, gain: number): void {
+  glide(band, 'sine', pitch, pitch, at, duration, gain, { glide: 0.01, vibratoHz: 5, vibratoCents: 12, attack: 0.04 });
+  note(band, 'triangle', pitch + 12, at, duration * 0.8, gain * 0.12, 0.04);
+  hiss(band, at, 'bandpass', midiToHz(pitch) * 2, 4, gain * 0.35, 0.09, 0.01);
+}
+
+/** An oud: a bright, quickly fading pick. */
+function oud(band: Band, pitch: number, at: number, gain: number): void {
+  note(band, 'sawtooth', pitch, at, 0.34, gain, 0.003, 0, 1700);
+  note(band, 'triangle', pitch + 12, at, 0.14, gain * 0.35, 0.003);
+}
+
+/** The lead pitch that sounds just before `step` of bar `barIndex` (from the earlier bars too), or null. */
+function previousPitch(def: TrackDef, barIndex: number, step: number): number | null {
+  for (let b = 0; b < def.bars.length; b++) {
+    const index = (barIndex - b + def.bars.length) % def.bars.length;
+    const lead = def.bars[index]!.lead;
+    const from = b === 0 ? step - 1 : lead.length - 1;
+    if (from < 0) continue;
+    const pitch = soundingPitch(lead, from);
+    if (pitch !== null) return pitch;
+  }
+  return null;
+}
+
+/** How many steps the lead note starting at `step` rings (until the next note, at most `most` steps). */
+function heldSteps(lead: readonly (number | null)[], step: number, most = 3): number {
   let held = 1;
-  while (held < 3 && step + held < lead.length && lead[step + held] === null) held += 1;
+  while (held < most && step + held < lead.length && lead[step + held] === null) held += 1;
   return held;
 }
 
@@ -214,11 +469,50 @@ function soundingPitch(lead: readonly (number | null)[], step: number): number |
   return null;
 }
 
+/** Where a step falls: its bar, its place in the bar, and which pass of the loop. */
+interface StepPlace {
+  barIndex: number;
+  step: number;
+  secondPass: boolean;
+  /** In the first half of the bars. */
+  firstHalf: boolean;
+}
+
 /** Schedules everything that sounds on one step of a track, at audio time `at`. */
 export function scheduleStep(band: Band, def: TrackDef, index: number, at: number): void {
   const barIndex = Math.floor(index / def.stepsPerBar) % def.bars.length;
-  const step = index % def.stepsPerBar;
-  const secondPass = Math.floor(index / totalSteps(def)) % 2 === 1;
+  const place: StepPlace = {
+    barIndex,
+    step: index % def.stepsPerBar,
+    secondPass: Math.floor(index / totalSteps(def)) % 2 === 1,
+    firstHalf: barIndex < def.bars.length / 2,
+  };
+  switch (def.style) {
+    case 'evening':
+    case 'dance':
+      scheduleVillage(band, def, place, at);
+      return;
+    case 'graveyard':
+      scheduleGraveyard(band, def, place, at);
+      return;
+    case 'fairy':
+      scheduleFairy(band, def, place, at);
+      return;
+    case 'desert':
+      scheduleDesert(band, def, place, at);
+      return;
+    case 'space':
+      scheduleSpace(band, def, place, at);
+      return;
+    case 'machine':
+      scheduleMachine(band, def, place, at);
+      return;
+  }
+}
+
+/** The tracks of the festival: the menu's evening and the dance of the battle. */
+function scheduleVillage(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass } = place;
   const { chord: c, lead } = def.bars[barIndex]!;
   const t = def.transpose;
   const s = def.stepSeconds;
@@ -255,6 +549,224 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
   if (step === 0) drum(band, at, 0.22 + 0.1 * def.drive);
   if (step === 3 && def.drive >= 1) drum(band, at, 0.2);
   shaker(band, at, (step % 3 === 0 ? 0.05 : 0.02) * (0.5 + def.drive), step % 3 === 0 ? 0.07 : 0.035);
+}
+
+/**
+ * Cimitero. A dark organ holds the chord through the bar over a pedal bass; a
+ * bell tolls; a heartbeat thumps (lub-dub, twice a bar); a low ostinato creaks
+ * through the chord; a theremin sings the tune, sliding from note to note. On
+ * the second pass a music box an octave up takes the first half of the tune, and
+ * the theremin comes back with a ghostly shadow an octave down.
+ */
+function scheduleGraveyard(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const barSeconds = s * def.stepsPerBar;
+  const leadPitch = lead[step] ?? null;
+
+  if (step === 0) {
+    for (const tone of c.tones) note(band, 'square', tone + t, at, barSeconds * 0.98, 0.014, 0.25, 0, 850);
+    note(band, 'sine', c.bass + t, at, barSeconds * 0.98, 0.15, 0.08);
+    if (barIndex % 2 === 0 || secondPass) toll(band, c.bass + 24 + t, at, 0.06);
+  } else {
+    const pattern = [0, 1, 2, 1, 0, 2, 1, 2];
+    pluck(band, c.tones[pattern[step]!]! + t, at, 0.04, 0.55);
+  }
+  if (step === 0 || step === 4) thump(band, at, 0.34, 72, 40, 0.18);
+  if (step === 1 || step === 5) thump(band, at, 0.2, 64, 38, 0.13);
+  if (step === 6 && barIndex % 4 === 3) hiss(band, at, 'bandpass', 650, 3, 0.03, s * 4, 0.5);
+
+  if (leadPitch === null) return;
+  const held = heldSteps(lead, step, 6);
+  if (secondPass && firstHalf) {
+    bell(band, leadPitch + 12 + t, at, s * held * 1.4, 0.06);
+    return;
+  }
+  const from = previousPitch(def, barIndex, step) ?? leadPitch;
+  glide(band, 'sine', leadPitch + t, from + t, at, s * held * 1.05, 0.1, {
+    glide: 0.09,
+    vibratoHz: 5.5,
+    vibratoCents: 24,
+    attack: 0.06,
+  });
+  if (secondPass) note(band, 'triangle', leadPitch - 12 + t, at, s * held, 0.035, 0.08);
+}
+
+/**
+ * Fiaba, in 3/4. A harp runs up the chord over two octaves (down, on the second
+ * pass) and lets it ring; a soft tabor marks the bar; a recorder plays the tune;
+ * a music box sparkles every other bar, and takes the first half of the tune on
+ * the second pass, while a lute doubles the second half an octave down.
+ */
+function scheduleFairy(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step === 0) bassNote(band, c.bass + t, at, s * 3, 0.17);
+  if (step === 3) bassNote(band, c.bass + 7 + t, at, s * 2.5, 0.1);
+  const harp = [c.bass + 12, c.tones[0], c.tones[1], c.tones[2], c.tones[0] + 12, c.tones[1] + 12];
+  const harpPitch = harp[secondPass ? harp.length - 1 - (step % harp.length) : step % harp.length]!;
+  pluck(band, harpPitch + t, at, 0.055, 0.9);
+  if (step === 0) {
+    thump(band, at, 0.16, 210, 120, 0.09);
+    hiss(band, at, 'bandpass', 1500, 1, 0.05, 0.06);
+  }
+  if (step === 3 || (step === 5 && secondPass)) thump(band, at, step === 3 ? 0.08 : 0.05, 230, 130, 0.07);
+  if (step === 0 && barIndex % 2 === 1) bell(band, c.tones[2] + 24 + t, at, s * 4, 0.03);
+
+  if (leadPitch === null) return;
+  const held = heldSteps(lead, step, 5);
+  if (secondPass && firstHalf) {
+    bell(band, leadPitch + 12 + t, at, s * held * 1.6, 0.07);
+    return;
+  }
+  recorder(band, leadPitch + t, at, s * held * 0.95, 0.09);
+  if (secondPass) pluck(band, leadPitch - 12 + t, at, 0.04, s * held);
+}
+
+/** The drone of the desert: E2. */
+const DRONE = midi('E2');
+
+/**
+ * Deserto. A drone on E and B under everything; the darbuka plays maqsum (doum,
+ * tek, -, tek, doum, -, tek, -) with soft "ka" strokes in the gaps; an oud picks
+ * the chord in those gaps; a ney sings the tune, breathy, sliding into each note.
+ * On the second pass the oud takes the first half of the tune in tremolo and a
+ * riq's jingles join.
+ */
+function scheduleDesert(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const barSeconds = s * def.stepsPerBar;
+  const leadPitch = lead[step] ?? null;
+
+  if (step === 0) {
+    note(band, 'sawtooth', DRONE + t, at, barSeconds * 1.02, 0.05, 0.15, -4, 420);
+    note(band, 'sawtooth', DRONE + 7 + t, at, barSeconds * 1.02, 0.03, 0.15, 4, 420);
+    bassNote(band, c.bass + t, at, s * 3, 0.16);
+  }
+  if (step === 0 || step === 4) {
+    thump(band, at, step === 0 ? 0.34 : 0.27, 98, 55, 0.24);
+  } else if (step === 1 || step === 3 || step === 6) {
+    hiss(band, at, 'bandpass', 3200, 2, 0.12, 0.05);
+    note(band, 'triangle', 79 + t, at, 0.03, 0.035, 0.002);
+  } else {
+    hiss(band, at, 'bandpass', 2400, 2, 0.045, 0.035);
+    oud(band, c.tones[(step + barIndex) % 3]! + t, at, 0.05);
+  }
+  if (secondPass && step % 2 === 1) hiss(band, at, 'highpass', 7200, 0.8, 0.025, 0.09);
+
+  if (secondPass && firstHalf) {
+    const pitch = soundingPitch(lead, step);
+    if (pitch !== null) oud(band, pitch + t, at, 0.06);
+    return;
+  }
+  if (leadPitch === null) return;
+  const held = heldSteps(lead, step, 6);
+  const from = previousPitch(def, barIndex, step) ?? leadPitch;
+  const duration = s * held * 1.0;
+  glide(band, 'triangle', leadPitch + t, from + t, at, duration, 0.08, {
+    glide: 0.07,
+    vibratoHz: 4.5,
+    vibratoCents: 20,
+    attack: 0.05,
+    lowpass: 2600,
+  });
+  hiss(band, at, 'bandpass', midiToHz(leadPitch + t), 6, 0.03, duration, 0.05);
+}
+
+/**
+ * Astronave. A sawtooth bass pulses on every other step, root and octave; a
+ * warbling arpeggio runs through the chord high up; the console bleeps in a fixed
+ * pattern; soft hats tick; a theremin glides through the tune. On the second
+ * pass a hollow square voice with a fifth takes the first half of the tune.
+ */
+function scheduleSpace(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step % 2 === 0) note(band, 'sawtooth', c.bass + (step % 4 === 2 ? 12 : 0) + t, at, s * 1.6, 0.14, 0.01, 0, 560);
+  const order = [0, 1, 2, 3, 2, 1, 0, 1];
+  const slot = order[step % order.length]!;
+  const arp = (slot === 3 ? c.tones[0] + 12 : c.tones[slot]!) + 12 + t;
+  glide(band, 'triangle', arp, arp, at, s * 0.9, 0.042, {
+    glide: 0.005,
+    vibratoHz: 14,
+    vibratoCents: 35,
+    attack: 0.005,
+  });
+  if ((barIndex * 5 + step * 3) % 7 === 0) {
+    const bleeps = [88, 91, 93, 95, 98];
+    note(band, 'square', bleeps[(barIndex + step) % bleeps.length]! + t, at, 0.05, 0.018, 0.002);
+  }
+  if (step % 2 === 1) hiss(band, at, 'highpass', 7500, 0.7, 0.02, 0.04);
+
+  if (leadPitch === null) return;
+  const held = heldSteps(lead, step, 6);
+  const duration = s * held * 1.0;
+  if (secondPass && firstHalf) {
+    note(band, 'square', leadPitch + t, at, duration, 0.035, 0.02, 0, 1800);
+    note(band, 'sine', leadPitch + 7 + t, at, duration, 0.03, 0.02, 6);
+    return;
+  }
+  const from = previousPitch(def, barIndex, step) ?? leadPitch;
+  glide(band, 'sine', leadPitch + t, from + t, at, duration, 0.13, {
+    glide: 0.16,
+    vibratoHz: 6.5,
+    vibratoCents: 28,
+    attack: 0.04,
+  });
+}
+
+/**
+ * Laboratorio, electro in sixteenths. Kick on every beat, claps on two and four,
+ * closed hats on the off-sixteenths and open ones on the off-eighths; a square
+ * bass bounces between the root, its octave and its fifth; a square arpeggiator
+ * runs up and down the chord; two detuned squares play the chiptune lead. On the
+ * second pass the arpeggiator comes forward and the first half of the tune turns
+ * into short sawtooth stabs.
+ */
+function scheduleMachine(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step % 4 === 0) thump(band, at, 0.3 + 0.04 * def.drive, 160, 42, 0.2);
+  if (step === 4 || step === 12) {
+    hiss(band, at, 'bandpass', 1500, 1.2, 0.13, 0.12);
+    hiss(band, at, 'highpass', 4200, 0.7, 0.05, 0.05);
+  }
+  if (step % 2 === 1) hiss(band, at, 'highpass', 8500, 0.7, 0.024, 0.03);
+  if (step % 4 === 2) hiss(band, at, 'highpass', 7000, 0.7, 0.028, 0.12);
+  const bounce = [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 0, 12, 7, 12];
+  note(band, 'square', c.bass + bounce[step % bounce.length]! + t, at, s * 0.8, 0.06, 0.003, 0, 700);
+  const order = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+  const slot = order[step % order.length]!;
+  const arp = (slot === 3 ? c.tones[0] + 12 : c.tones[slot]!) + 12 + t;
+  const featured = secondPass && firstHalf;
+  note(band, 'square', arp, at, s * 0.7, featured ? 0.045 : 0.022, 0.002, 0, 3000);
+
+  if (leadPitch === null) return;
+  if (featured) {
+    note(band, 'sawtooth', leadPitch + t, at, s * 1.5, 0.04, 0.003, 0, 1800);
+    return;
+  }
+  const duration = s * heldSteps(lead, step, 8) * 0.92;
+  note(band, 'square', leadPitch + t, at, duration, 0.032, 0.005, -6, 2600);
+  note(band, 'square', leadPitch + t, at, duration, 0.032, 0.005, 6, 2600);
+  if (secondPass) note(band, 'triangle', leadPitch - 12 + t, at, duration, 0.04, 0.005);
 }
 
 // ───────────────────────────── player ─────────────────────────────

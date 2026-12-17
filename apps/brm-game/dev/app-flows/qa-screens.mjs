@@ -138,7 +138,7 @@ export default async function screens({ page, shot, wait, log }) {
   assertEqual(await page.evaluate(contrastProblems), [], 'title: contrast');
   await press(page, 'Space');
   await check('menu');
-  await press(page, 'KeyS');
+  await pressTimes(page, 'KeyS', 2);
   await press(page, 'Space');
   await expectScreen(page, 'online');
   await check('online');
@@ -171,14 +171,14 @@ export default async function screens({ page, shot, wait, log }) {
     await expectFocus(page, `settings row ${row + 2}`);
   }
   await press(page, 'Escape');
-  await pressTimes(page, 'KeyW', 4);
+  await pressTimes(page, 'KeyW', 5);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await check('empty lobby');
   await press(page, 'Space');
   await press(page, 'Enter');
-  // All the way round, through the controls under the first seat, back to the arena.
-  for (let row = 0; row < 8; row++) {
+  // All the way round, through the controls under the first seat and the mode, back to the arena.
+  for (let row = 0; row < 9; row++) {
     await press(page, 'KeyS', 220);
     await expectFocus(page, `lobby row ${row}`);
   }

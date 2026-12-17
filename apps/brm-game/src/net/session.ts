@@ -114,7 +114,8 @@ export function createQueue<T>(): Queue<T> {
 
 export type FeedEntry =
   | { type: 'match'; settings: NetMatchSettings }
-  | { type: 'round'; round: number; seed: number; bots: number[] }
+  /** `stage`: in the adventure, the map of the round. */
+  | { type: 'round'; round: number; seed: number; bots: number[]; stage?: number }
   /** The input codes of one tick, one per participant. */
   | { type: 'frame'; round: number; tick: number; inputs: number[] }
   | { type: 'ended'; reason: EndReason };
@@ -220,7 +221,13 @@ export function openSession(options: SessionOptions): NetSession {
         feed.push({ type: 'match', settings: message.settings });
         return;
       case 'round':
-        feed.push({ type: 'round', round: message.round, seed: message.seed, bots: message.bots });
+        feed.push({
+          type: 'round',
+          round: message.round,
+          seed: message.seed,
+          bots: message.bots,
+          ...(message.stage === undefined ? {} : { stage: message.stage }),
+        });
         return;
       case 'frames':
         message.inputs.forEach((inputs, offset) =>

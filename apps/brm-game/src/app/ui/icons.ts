@@ -24,7 +24,9 @@ export type IconName =
   | 'online'
   | 'mic'
   | 'micOff'
-  | 'voice';
+  | 'voice'
+  | 'generator'
+  | 'skull';
 
 /** Signature colour of each pickup, shared by the HUD and the how-to legend. */
 export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
@@ -145,6 +147,19 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <path d="M10.3 1.5h3.4l.6 2.7 1.9.8 2.4-1.5 2.4 2.4-1.5 2.4.8 1.9 2.7.6v3.4l-2.7.6-.8 1.9 1.5 2.4-2.4 2.4-2.4-1.5-1.9.8-.6 2.7h-3.4l-.6-2.7-1.9-.8-2.4 1.5-2.4-2.4 1.5-2.4-.8-1.9-2.7-.6v-3.4l2.7-.6.8-1.9-1.5-2.4 2.4-2.4 2.4 1.5 1.9-.8z" fill="currentColor"/>
     <circle cx="12" cy="12" r="3.6" fill="${CREAM}"/>`,
   infinity: `<path d="M12 12c-1.8-2.6-3.4-4.3-5.7-4.3A4.3 4.3 0 0 0 2 12a4.3 4.3 0 0 0 4.3 4.3c2.3 0 3.9-1.7 5.7-4.3zm0 0c1.8 2.6 3.4 4.3 5.7 4.3A4.3 4.3 0 0 0 22 12a4.3 4.3 0 0 0-4.3-4.3c-2.3 0-3.9 1.7-5.7 4.3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  // The enemy generator: a squat portal with a glowing eye and a crack on top.
+  generator: `
+    <path d="M3.5 21V10.5a8.5 8.5 0 0 1 17 0V21z" fill="currentColor"/>
+    <path d="M7 21v-8.6a5 5 0 0 1 10 0V21z" fill="${INK}"/>
+    <circle cx="12" cy="14.6" r="2.4" fill="${CREAM}"/>
+    <circle cx="12" cy="14.6" r="1.1" fill="currentColor"/>
+    <path d="M12 2.2l-1.2 2.6 1.9.9-1.1 2.3" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M2 21h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+  // A knocked-out automaton: a round head with crossed eyes.
+  skull: `
+    <path d="M12 2.5c-4.9 0-8.5 3.4-8.5 8 0 2.6 1.2 4.6 3 5.8V20a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-3.7c1.8-1.2 3-3.2 3-5.8 0-4.6-3.6-8-8.5-8z" fill="currentColor"/>
+    <path d="M6.8 8.6l3 3m0-3l-3 3M14.2 8.6l3 3m0-3l-3 3" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M10 17.8v3.4M14 17.8v3.4" stroke="${INK}" stroke-width="1.3"/>`,
   pause: `<rect x="5" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/><rect x="14" y="3.5" width="5" height="17" rx="1.8" fill="currentColor"/>`,
   online: `
     <path d="M2.6 9.4a13.4 13.4 0 0 1 18.8 0M6 12.9a8.6 8.6 0 0 1 12 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>

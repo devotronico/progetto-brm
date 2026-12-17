@@ -275,6 +275,9 @@ export class ArenaView {
 
     let tileCount = 0;
     const counts = [0, 0, 0, 0];
+    // The enemy generator of the adventure stands on a cell that is Wall in the grid: its own view draws it.
+    const generator = state.adventure?.generator;
+    const generatorCell = generator && generator.hp > 0 ? generator.cy * cols + generator.cx : -1;
     for (let cy = 0; cy < rows; cy++) {
       for (let cx = 0; cx < cols; cx++) {
         const i = cy * cols + cx;
@@ -283,7 +286,15 @@ export class ArenaView {
         const border = cx === 0 || cy === 0 || cx === cols - 1 || cy === rows - 1;
         if (!border) this.tileOf[i] = tileCount++;
         const kind =
-          cell === CELL.Wall ? (border ? PROP_BORDER : PROP_INNER) : cell === CELL.Crate ? PROP_CRATE : PROP_NONE;
+          i === generatorCell
+            ? PROP_NONE
+            : cell === CELL.Wall
+              ? border
+                ? PROP_BORDER
+                : PROP_INNER
+              : cell === CELL.Crate
+                ? PROP_CRATE
+                : PROP_NONE;
         this.propKind[i] = kind;
         if (kind !== PROP_NONE) this.propOf[i] = counts[kind]!++;
       }

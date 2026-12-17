@@ -101,6 +101,12 @@ export interface GameRenderer {
   render(alpha: number, dt: number): void;
   /** Round finished: celebrate that player (index in state.players), or null for a draw. */
   celebrate(winner: number | null): void;
+  /**
+   * A map of the adventure was cleared: the listed players (indexes in
+   * state.players, the living ones) cheer together; the view stays wide and the
+   * lights stay up.
+   */
+  celebrateTeam(players: readonly number[]): void;
   /** Releases every GPU resource and removes the canvas. */
   dispose(): void;
 }
@@ -172,8 +178,11 @@ export interface InputManager {
 
 // ───────────────────────────── audio ─────────────────────────────
 
-/** 'finale' is the sudden-death variation of the battle theme. */
-export type MusicTrack = 'menu' | 'battle' | 'finale';
+/** One track per world of the adventure, named after its theme (src/sim/adventure.ts). */
+export const WORLD_TRACKS = ['cimitero', 'fiaba', 'deserto', 'astronave', 'laboratorio'] as const;
+
+/** The menu, the battle and 'finale', its sudden-death variation, then the tracks of the worlds. */
+export type MusicTrack = 'menu' | 'battle' | 'finale' | (typeof WORLD_TRACKS)[number];
 
 export type SoundName =
   | 'uiMove'
@@ -296,15 +305,29 @@ export type Participant =
   | { kind: 'bot'; slot: number; difficulty: BotDifficulty }
   | { kind: 'remote'; slot: number };
 
+/**
+ * The two ways of playing: the battle (every automaton for itself, rounds to win)
+ * and the adventure (up to four humans together through the five worlds of
+ * src/sim/adventure.ts).
+ */
+export type GameMode = 'battle' | 'adventure';
+export const GAME_MODES: readonly GameMode[] = ['battle', 'adventure'];
+
 export interface MatchSettings {
   participants: Participant[];
+  /** In the adventure, the arena of the stage it starts from. */
   arenaId: string;
   /** The arena itself when it is a custom map (src/sim/customMaps.ts), whose id is `arenaId`. */
   arena?: ArenaDef;
-  /** Rounds a player must win to take the match. */
+  /** Rounds a player must win to take the match (1 in the adventure). */
   roundsToWin: number;
-  /** Seconds before sudden death; 0 = no limit. */
+  /** Seconds before sudden death; 0 = no limit (always 0 in the adventure). */
   roundSeconds: number;
+  /**
+   * The adventure: the stage it starts from (src/sim/adventure.ts, the first map of
+   * a world). Absent in a battle. Only humans take part (no CPU).
+   */
+  adventure?: { startStage: number };
 }
 
 // ───────────────────────────── debug hook ─────────────────────────────

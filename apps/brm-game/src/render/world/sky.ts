@@ -1,7 +1,9 @@
 /**
- * Backdrop of every arena: a gradient evening sky with a few stars, and what
- * lies far below the floating stage (a village seen from above, or the sea).
- * Both are single full-screen-ish shaders; they never need textures.
+ * Backdrop of every arena: a gradient evening sky with a few stars (and, in some
+ * worlds, a moon or a ringed planet), and what lies far below the floating stage:
+ * a village seen from above or the sea under the battle arenas, the land of its
+ * world under every map of the adventure. All are single full-screen-ish
+ * shaders; they never need textures.
  */
 import {
   BackSide,
@@ -14,7 +16,7 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three';
-import type { ThemeSpec } from './themeKit';
+import type { GroundKind, ThemeSpec } from './themeKit';
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -35,6 +37,11 @@ uniform vec3 uHaze;
 uniform vec3 uNadir;
 uniform vec3 uSunDir;
 uniform float uTime;
+uniform float uStars;
+uniform vec3 uOrbColor;
+uniform vec3 uOrbDir;
+uniform float uOrbSize;
+uniform float uOrbRing;
 varying vec3 vDir;
 
 float hash21(vec2 p) {
@@ -66,7 +73,36 @@ void main() {
     vec2 off = (vec2(hash21(cell + 3.1), hash21(cell + 7.7)) - 0.5) * 0.7;
     float star = step(0.86, rnd) * smoothstep(0.11, 0.0, length(f - off));
     float twinkle = 0.65 + 0.35 * sin(uTime * (1.2 + rnd * 2.5) + rnd * 60.0);
-    col += vec3(1.0, 0.95, 0.85) * star * twinkle * smoothstep(0.04, 0.3, h) * 1.4;
+    col += vec3(1.0, 0.95, 0.85) * star * twinkle * smoothstep(0.04, 0.3, h) * 1.4 * uStars;
+  }
+
+  // A moon or a planet: a disc lit from the afterglow side, a soft halo, maybe a tilted ring.
+  if (uOrbSize > 0.0) {
+    vec3 od = normalize(uOrbDir);
+    vec3 right = normalize(cross(od, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, od);
+    vec2 q = vec2(dot(d, right), dot(d, up)) / uOrbSize;
+    float facing = step(0.0, dot(d, od));
+    float r = length(q);
+    float disc = smoothstep(1.0, 0.96, r) * facing;
+    vec2 lit = normalize(vec2(dot(uSunDir, right), dot(uSunDir, up)) + vec2(1e-4));
+    float shade = 0.55 + 0.45 * clamp(dot(q, lit) * 0.9 + 0.35, 0.0, 1.0);
+    float craters = 0.9 + 0.1 * hash21(floor(q * 5.0 + 7.0));
+    vec3 body = uOrbColor * shade * craters;
+    float halo = exp(-max(r - 1.0, 0.0) * 2.2) * (1.0 - disc) * facing;
+    col += uOrbColor * halo * 0.22;
+    if (uOrbRing > 0.5) {
+      // The ring is a flat ellipse around the disc; its far half hides behind the planet.
+      float a = -0.35;
+      vec2 rq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+      float rr = length(vec2(rq.x, rq.y * 3.4));
+      float band = smoothstep(1.35, 1.45, rr) * smoothstep(2.25, 2.1, rr) * (0.75 + 0.25 * sin(rr * 30.0));
+      float behind = step(0.0, rq.y) * disc;
+      col = mix(col, body, disc);
+      col = mix(col, mix(uOrbColor, vec3(1.0), 0.35), band * (1.0 - behind) * 0.8 * facing);
+    } else {
+      col = mix(col, body, disc);
+    }
   }
 
   gl_FragColor = vec4(col, 1.0);
@@ -178,13 +214,198 @@ void main() {
 }
 `;
 
+/** Night fog rolling over the graves, a few cold will-o'-wisps drifting in the gaps. */
+const MIST_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  float land = vnoise(p * 0.05) * 0.6 + vnoise(p * 0.16 + 3.0) * 0.4;
+  vec3 col = mix(uNadir * 0.7, uNadir * 1.5, land);
+  // Rows of tiny pale headstones far below, where the fog lets them through.
+  vec2 g = p * vec2(0.9, 1.6);
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float stone = step(0.55, hash21(id)) * step(abs(f.x), 0.12) * step(abs(f.y + 0.05), 0.16);
+  col += uHaze * stone * 0.35;
+  float fog = vnoise(p * 0.05 + vec2(uTime * 0.035, 0.0)) * 0.6 + vnoise(p * 0.16 - vec2(0.0, uTime * 0.05)) * 0.4;
+  fog = smoothstep(0.3, 0.85, fog);
+  col = mix(col, uHaze * 1.3, fog * 0.8);
+  vec2 w = p / 3.4 + vec2(0.0, uTime * 0.04);
+  vec2 wid = floor(w);
+  float rnd = hash21(wid);
+  vec2 off = (vec2(hash21(wid + 1.3), hash21(wid + 5.1)) - 0.5) * 0.55
+    + 0.1 * vec2(sin(uTime * 0.7 + rnd * 20.0), cos(uTime * 0.6 + rnd * 30.0));
+  float dw = length(fract(w) - 0.5 - off);
+  float on = step(0.9, rnd);
+  float pulse = 0.6 + 0.4 * sin(uTime * (1.0 + rnd * 2.0) + rnd * 50.0);
+  float halo = smoothstep(0.45, 0.0, dw);
+  col += vec3(0.45, 1.0, 0.75) * on * pulse * (smoothstep(0.07, 0.02, dw) * 1.3 + halo * halo * 0.3) * (1.0 - fog * 0.5);
+  col = mix(col, uHaze, smoothstep(55.0, 230.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** A slow sea of pastel clouds, their tops lit by the sunset, sparkles drifting over them. */
+const CLOUDS_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  vec2 drift = vec2(uTime * 0.12, uTime * 0.04);
+  float c = vnoise((p + drift) * 0.045) * 0.55 + vnoise((p + drift * 1.6) * 0.12 + 7.0) * 0.3
+    + vnoise((p - drift) * 0.36) * 0.15;
+  float puff = smoothstep(0.32, 0.72, c);
+  vec3 low = uNadir * 1.3;
+  vec3 high = mix(uHaze * 1.5, vec3(1.0, 0.9, 0.97), 0.4);
+  vec3 col = mix(low, high, puff);
+  // Bright rims where a billow rises.
+  col += vec3(1.0, 0.95, 1.0) * smoothstep(0.62, 0.78, c) * 0.12;
+  float toSun = max(dot(normalize(p + vec2(1e-4)), normalize(uSunDir.xz)), 0.0);
+  col += uGlow * pow(toSun, 5.0) * puff * 0.3;
+  vec2 g = p * 0.9 + vec2(0.0, uTime * 0.3);
+  vec2 id = floor(g);
+  float rnd = hash21(id);
+  float sparkle = step(0.94, rnd) * smoothstep(0.1, 0.0, length(fract(g) - 0.5))
+    * max(0.0, sin(uTime * (1.5 + rnd * 3.0) + rnd * 40.0));
+  col += vec3(1.0, 0.92, 0.7) * sparkle * 0.8;
+  col = mix(col, uHaze * 1.2, smoothstep(60.0, 240.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** Desert dunes at sunset: long warped ridges, fine ripples, the sunny flanks glowing. */
+const DUNES_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  float warp = vnoise(p * 0.035) * 7.0 + vnoise(p * 0.09 + 5.0) * 2.0;
+  float ridge = sin(p.x * 0.16 + p.y * 0.06 + warp);
+  float flank = 0.5 + 0.5 * ridge;
+  vec3 col = mix(uNadir * 1.2, uHaze * 1.25, smoothstep(0.0, 1.0, flank));
+  // The crest of every dune catches the sun.
+  col += uGlow * smoothstep(0.86, 0.98, flank) * 0.18;
+  float ripple = sin(p.x * 2.2 + p.y * 0.9 + vnoise(p * 0.5) * 5.0) * 0.5 + 0.5;
+  col *= 0.93 + 0.07 * ripple;
+  // Wind lifts a little sand off the crests.
+  float blown = vnoise(p * 0.2 + vec2(uTime * 0.4, 0.0)) * smoothstep(0.7, 1.0, flank);
+  col += uHaze * blown * 0.08;
+  float toSun = max(dot(normalize(p + vec2(1e-4)), normalize(uSunDir.xz)), 0.0);
+  col += uGlow * pow(toSun, 8.0) * 0.12;
+  col = mix(col, uHaze, smoothstep(55.0, 230.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** The surface of an alien planet: violet rock, craters, glowing pools and crystal veins. */
+const CRATER_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  float rock = vnoise(p * 0.06) * 0.6 + vnoise(p * 0.22 + 9.0) * 0.4;
+  vec3 col = mix(uNadir * 0.9, uNadir * 1.9 + vec3(0.03, 0.0, 0.05), rock);
+  vec2 g = p / 6.0;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float rnd = hash21(id);
+  vec2 off = (vec2(hash21(id + 2.7), hash21(id + 6.1)) - 0.5) * 0.4;
+  float r = 0.12 + 0.22 * rnd;
+  float d = length(f - off);
+  float bowl = smoothstep(r, r * 0.75, d);
+  float rim = smoothstep(r * 1.3, r, d) - bowl;
+  col *= 1.0 - bowl * 0.35 + rim * 0.45;
+  float pulse = 0.7 + 0.3 * sin(uTime * 1.3 + rnd * 30.0);
+  col += vec3(0.1, 0.95, 0.8) * step(0.82, rnd) * smoothstep(r * 0.6, r * 0.2, d) * 0.45 * pulse;
+  float vein = smoothstep(0.025, 0.0, abs(vnoise(p * 0.07 + 3.0) - 0.5));
+  col += vec3(0.7, 0.3, 1.0) * vein * (0.3 + 0.15 * sin(uTime * 0.9 + p.x * 0.1));
+  col = mix(col, uHaze, smoothstep(55.0, 230.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** A huge circuit board: chips, traces and pads, with pulses of light running along the traces. */
+const CIRCUIT_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  vec3 board = uNadir * 1.4;
+  vec3 trace = uHaze * 1.6;
+  vec3 col = board * (0.9 + 0.2 * vnoise(p * 0.1));
+  vec2 g = p / 1.4;
+  vec2 id = floor(g);
+  vec2 f = fract(g);
+  float rnd = hash21(id);
+  float horizontal = step(0.5, rnd);
+  float across = mix(f.x, f.y, horizontal);
+  float along = mix(f.y, f.x, horizontal);
+  float used = step(0.3, hash21(id + 2.0));
+  float line = smoothstep(0.07, 0.03, abs(across - 0.5)) * used;
+  float pad = step(0.82, hash21(id + 4.0)) * smoothstep(0.2, 0.15, length(f - 0.5));
+  col = mix(col, trace, line * 0.55 + pad * 0.7);
+  float run = fract(along * 0.5 - uTime * 0.35 + rnd * 7.0 + (id.x + id.y) * 0.13);
+  float pulse = smoothstep(0.12, 0.0, abs(run - 0.5));
+  col += uGlow * pulse * line * 1.1;
+  // Chips: dark blocks with a light rim, on a coarser grid.
+  vec2 cg = p / 9.0;
+  vec2 cid = floor(cg);
+  vec2 cf = fract(cg) - 0.5;
+  float chip = step(0.6, hash21(cid + 11.0));
+  vec2 hsz = vec2(0.18 + 0.12 * hash21(cid + 3.0), 0.14 + 0.1 * hash21(cid + 8.0));
+  vec2 q = abs(cf) - hsz;
+  float inside = step(max(q.x, q.y), 0.0) * chip;
+  float edge = smoothstep(0.02, 0.0, abs(max(q.x, q.y))) * chip;
+  col = mix(col, board * 0.45, inside);
+  col += trace * edge * 0.5;
+  float led = inside * step(0.5, hash21(cid + 1.0)) * smoothstep(0.03, 0.0, length(cf - hsz * 0.6));
+  col += uGlow * led * (0.6 + 0.4 * sin(uTime * 3.0 + hash21(cid) * 20.0));
+  col = mix(col, uHaze * 0.7, smoothstep(55.0, 230.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 const VILLAGE_DEPTH = 46;
+
+/** How far below the stage each kind of land lies ('water' takes the level of its theme). */
+const GROUND_DEPTH: Readonly<Record<Exclude<GroundKind, 'water'>, number>> = {
+  village: VILLAGE_DEPTH,
+  mist: 6,
+  clouds: 8,
+  dunes: 4.5,
+  crater: 11,
+  circuit: 9,
+};
+
+const GROUND_FRAGMENTS: Readonly<Record<GroundKind, string>> = {
+  village: VILLAGE_FRAGMENT,
+  water: WATER_FRAGMENT,
+  mist: MIST_FRAGMENT,
+  clouds: CLOUDS_FRAGMENT,
+  dunes: DUNES_FRAGMENT,
+  crater: CRATER_FRAGMENT,
+  circuit: CIRCUIT_FRAGMENT,
+};
+
+/** Where the moon or planet of a theme hangs: high up, on the side opposite the afterglow. */
+const ORB_DIRECTION = new Vector3(0.62, 0.42, -0.66).normalize();
 
 export class SkyView {
   private readonly scene: Scene;
   private readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
-  private readonly village: Mesh<CircleGeometry, ShaderMaterial>;
-  private readonly water: Mesh<CircleGeometry, ShaderMaterial>;
+  /** One disc per kind of land; only the one of the current theme is visible. */
+  private readonly grounds = new Map<GroundKind, Mesh<CircleGeometry, ShaderMaterial>>();
   /** Direction towards the afterglow (the sun has just set behind the far side of the stage). */
   readonly sunDirection = new Vector3(-0.35, 0, -1).normalize();
 
@@ -207,6 +428,11 @@ export class SkyView {
           uZenith: { value: new Color() },
           uUpper: { value: new Color() },
           uHorizon: { value: new Color() },
+          uStars: { value: 1 },
+          uOrbColor: { value: new Color() },
+          uOrbDir: { value: ORB_DIRECTION },
+          uOrbSize: { value: 0 },
+          uOrbRing: { value: 0 },
         },
         side: BackSide,
         depthWrite: false,
@@ -217,22 +443,19 @@ export class SkyView {
     this.dome.renderOrder = 10;
     this.dome.matrixAutoUpdate = false;
 
-    const disc = (): CircleGeometry => new CircleGeometry(280, 48).rotateX(-Math.PI / 2);
-    this.village = new Mesh(
-      disc(),
-      new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader: VILLAGE_FRAGMENT, uniforms: shared }),
-    );
-    this.water = new Mesh(
-      disc(),
-      new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms: shared }),
-    );
-    for (const ground of [this.village, this.water]) {
+    scene.add(this.dome);
+    for (const [kind, fragmentShader] of Object.entries(GROUND_FRAGMENTS) as [GroundKind, string][]) {
+      const ground = new Mesh(
+        new CircleGeometry(280, 48).rotateX(-Math.PI / 2),
+        new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader, uniforms: shared }),
+      );
       ground.frustumCulled = false;
       ground.renderOrder = 9;
       ground.visible = false;
+      if (kind !== 'water') ground.position.y = -GROUND_DEPTH[kind];
+      this.grounds.set(kind, ground);
+      scene.add(ground);
     }
-    this.village.position.y = -VILLAGE_DEPTH;
-    scene.add(this.dome, this.village, this.water);
   }
 
   setTheme(spec: ThemeSpec): void {
@@ -243,9 +466,13 @@ export class SkyView {
     (u.uGlow!.value as Color).setHex(spec.sky.glow);
     (u.uHaze!.value as Color).setHex(spec.sky.haze);
     (u.uNadir!.value as Color).setHex(spec.sky.nadir);
-    this.village.visible = spec.ground === 'village';
-    this.water.visible = spec.ground === 'water';
-    this.water.position.y = spec.waterLevel;
+    u.uStars!.value = spec.sky.stars ?? 1;
+    const orb = spec.sky.orb;
+    u.uOrbSize!.value = orb ? orb.size : 0;
+    u.uOrbRing!.value = orb?.ring ? 1 : 0;
+    (u.uOrbColor!.value as Color).setHex(orb ? orb.color : 0);
+    for (const [kind, ground] of this.grounds) ground.visible = kind === spec.ground;
+    this.grounds.get('water')!.position.y = spec.waterLevel;
   }
 
   update(camera: PerspectiveCamera, time: number): void {
@@ -255,7 +482,7 @@ export class SkyView {
   }
 
   dispose(): void {
-    for (const mesh of [this.dome, this.village, this.water]) {
+    for (const mesh of [this.dome, ...this.grounds.values()]) {
       this.scene.remove(mesh);
       mesh.geometry.dispose();
       mesh.material.dispose();

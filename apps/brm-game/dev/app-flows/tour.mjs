@@ -62,7 +62,7 @@ export default async function tour({ page, shot, wait, log }) {
   await expectScreen(page, 'menu');
   await visit('02-menu');
 
-  await pressTimes(page, 'KeyS', 2);
+  await pressTimes(page, 'KeyS', 3);
   await press(page, 'Space');
   await expectScreen(page, 'maps');
   await visit('03-maps');
@@ -87,7 +87,7 @@ export default async function tour({ page, shot, wait, log }) {
   await visit('04-settings');
   await press(page, 'Escape');
 
-  await pressTimes(page, 'KeyW', 4);
+  await pressTimes(page, 'KeyW', 5);
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
   await press(page, 'Space');
@@ -97,7 +97,7 @@ export default async function tour({ page, shot, wait, log }) {
   await pressTimes(page, 'KeyS', 2);
   await visit('05-lobby');
   // On a player's seat the hint says how to give it back; below the seat are its controls.
-  await pressTimes(page, 'KeyW', 4);
+  await pressTimes(page, 'KeyW', 5);
   assertEqual(
     await textOf(page, '.mc-lobby__hints .mc-hint'),
     'Direzioni: sposta il cursore · Giù: cambia i comandi · Tasto azione: libera il posto · Esc o Select: indietro',
@@ -117,7 +117,7 @@ export default async function tour({ page, shot, wait, log }) {
   await visit('05-lobby-controls', 250);
   await pressTimes(page, 'KeyD', 2);
   assertEqual(await textOf(page, '.mc-lobby:not(.mc-room) .mc-seat__control'), 'Tastiera · WASD', 'back to WASD');
-  await pressTimes(page, 'KeyS', 3);
+  await pressTimes(page, 'KeyS', 4);
 
   await press(page, 'KeyP');
   await expectScreen(page, 'countdown');

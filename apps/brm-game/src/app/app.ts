@@ -9,6 +9,7 @@ import {
   type AudioManager,
   type DebugApi,
   type DeviceId,
+  type GameMode,
   type DeviceInfo,
   type GameRenderer,
   type InputManager,
@@ -21,15 +22,18 @@ import {
 } from '../contracts';
 import { INVITE_PARAM, inviteUrl, normalizeRoomCode, type Refusal, type RoomState } from '../net/protocol';
 import { openSession, type NetSession, type SessionIntent, type SessionLoss, type SocketFactory } from '../net/session';
+import { adventureStage, worldStart } from '../sim/adventure';
 import { ARENAS, findArena } from '../sim/arenas';
 import { mapIssue } from '../sim/customMaps';
 import type { ArenaDef } from '../sim/types';
+import { clearStage, loadProgress, saveProgress } from './adventureProgress';
 import { createAttract } from './attract';
 import type { ErrorLog } from './errors';
 import {
   buildMatchSettings,
   createLobby,
   isGamepadDevice,
+  lobbyForMode,
   reduceLobby,
   type LobbyAction,
   type LobbyEffect,
@@ -210,7 +214,9 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   // ───────────────────────────── screens ─────────────────────────────
 
   let screen: MenuScreenId = 'title';
-  let lobby = createLobby();
+  /** How far the adventure has gone on this computer: the worlds that may be chosen as the start. */
+  let progress = loadProgress(context.storage);
+  let lobby = createLobby('battle', progress.worlds);
   /** The custom maps saved in this browser, and the arenas the Arena row goes through: the catalogue, then those that can be played. */
   let maps: ArenaDef[] = loadMaps(context.storage);
   let arenaList: readonly ArenaDef[] = [...ARENAS, ...playableMaps(maps)];
@@ -234,7 +240,8 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   const title = createTitleScreen(() => leaveTitle());
   const menu = createMenuScreen({
     feedback,
-    onPlay: () => enterLobby(),
+    onPlay: () => enterLobby('battle'),
+    onAdventure: () => enterLobby('adventure'),
     onOnline: () => enterOnline(),
     onMaps: () => enterMaps(),
     onHowto: () => showScreen('howto'),
@@ -325,11 +332,22 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     notify: (text) => toasts.show(text, 'online', 'quiet'),
     onMic: () => toggleMic(),
     onExit: enterMenus,
+    onStageCleared: (stage) => {
+      const next = clearStage(progress, stage);
+      if (next === progress) return;
+      progress = next;
+      saveProgress(context.storage, progress);
+      lobby = lobbyForMode(lobby, lobby.mode, progress.worlds);
+      lobbyScreen.render(lobby);
+    },
   });
   cleanup.add(() => matchFlow.dispose());
   cleanup.add(() => closeSession());
 
   const selectedArena = (): ArenaDef => arenaList[lobby.arenaIndex] ?? ARENAS[0]!;
+  /** The arena shown behind the lobby: the selected one, or the first map of the selected world. */
+  const lobbyArena = (): ArenaDef =>
+    lobby.mode === 'adventure' ? adventureStage(worldStart(lobby.world)).arena : selectedArena();
 
   function showScreen(next: MenuScreenId): void {
     screen = next;
@@ -343,8 +361,12 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     setVisible(editorScreen.el, next === 'editor');
     if (next !== 'editor') closeEditor();
     setVisible(howto.el, next === 'howto');
-    // The lobby, the room and the editor have their own lines along the bottom edge: notices go to the top there.
-    toasts.el.classList.toggle('mc-toasts--top', next === 'lobby' || next === 'room' || next === 'editor');
+    // The lobby, the room and the editor have their own lines along the bottom edge, and the how-to its
+    // back button in the corner: notices go to the top there.
+    toasts.el.classList.toggle(
+      'mc-toasts--top',
+      next === 'lobby' || next === 'room' || next === 'editor' || next === 'howto',
+    );
   }
 
   function hideMenus(): void {
@@ -380,7 +402,13 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     }
   }
 
-  function enterLobby(): void {
+  /** Opens the lobby, for that mode when the menu says which (Gioca, Avventura); back from a match it stays as it was. */
+  function enterLobby(mode?: GameMode): void {
+    if (mode !== undefined && (mode !== lobby.mode || progress.worlds !== lobby.worlds)) {
+      lobby = lobbyForMode(lobby, mode, progress.worlds);
+      lobbyScreen.render(lobby);
+      if (!matchFlow.active) attract.show(lobbyArena());
+    }
     syncDevices();
     showScreen('lobby');
   }
@@ -396,7 +424,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
       return;
     }
     closeSession();
-    attract.show(selectedArena());
+    attract.show(lobbyArena());
     if (target === 'lobby') {
       enterLobby();
     } else if (notice === 'lostTrack') {
@@ -472,7 +500,10 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     if (lobby !== previous) {
       lobbyScreen.render(lobby);
       // The show behind the lobby is the preview of the selected arena.
-      if (lobby.arenaIndex !== previous.arenaIndex && !matchFlow.active) attract.show(selectedArena());
+      const shown =
+        lobby.mode !== previous.mode ||
+        (lobby.mode === 'adventure' ? lobby.world !== previous.world : lobby.arenaIndex !== previous.arenaIndex);
+      if (shown && !matchFlow.active) attract.show(lobbyArena());
     }
     if (audible) runLobbyEffects(result.effects);
   }
@@ -519,7 +550,10 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
 
   // ───────────────────────────── online ─────────────────────────────
 
-  const roomArena = (room: RoomState): ArenaDef => room.options.map ?? findArena(room.options.arenaId) ?? ARENAS[0]!;
+  const roomArena = (room: RoomState): ArenaDef =>
+    room.options.mode === 'adventure'
+      ? adventureStage(worldStart(room.options.world)).arena
+      : (room.options.map ?? findArena(room.options.arenaId) ?? ARENAS[0]!);
 
   /**
    * What the Arena row of a room goes through: the catalogue, the host's own custom maps, and
@@ -603,7 +637,9 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     // Every message of the relay brings a new copy of the map: the show restarts only when the map changes.
     if (
       JSON.stringify(previous.options.map) !== JSON.stringify(room.options.map) ||
-      previous.options.arenaId !== room.options.arenaId
+      previous.options.arenaId !== room.options.arenaId ||
+      previous.options.mode !== room.options.mode ||
+      previous.options.world !== room.options.world
     ) {
       attract.show(roomArena(room));
     }
@@ -637,7 +673,8 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
   function roomView(): RoomView | null {
     const room = session?.room ?? null;
     const me = session?.peer ?? null;
-    return room === null || me === null ? null : { room, me, arenas: roomArenas(room, room.host === me) };
+    if (room === null || me === null) return null;
+    return { room, me, arenas: roomArenas(room, room.host === me), worlds: progress.worlds };
   }
 
   function renderRoom(): void {

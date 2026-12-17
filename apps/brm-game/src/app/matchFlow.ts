@@ -1,6 +1,7 @@
 /**
  * Plays a match: countdown → round → result, again and again until somebody has
- * won enough rounds, with the pause on top. Owns the in-match interface (HUD,
+ * won enough rounds - in the adventure, map after map until the last one is
+ * cleared, a lost map played again - with the pause on top. Owns the in-match interface (HUD,
  * announcements, pause, results); the pure rules of the match are in match.ts.
  *
  * Online, the same flow plays what the relay sends (net/session.ts): the start of
@@ -13,6 +14,7 @@ import {
   GAMEPAD_DEVICES,
   KEYBOARD_DEVICES,
   SLOT_LOOKS,
+  WORLD_TRACKS,
   type AudioManager,
   type BotDifficulty,
   type DeviceId,
@@ -33,13 +35,15 @@ import {
   type NetMatchSettings,
 } from '../net/protocol';
 import type { FeedEntry, Queue } from '../net/session';
-import { getArena } from '../sim/arenas';
+import { ADVENTURE_WORLDS, MAPS_PER_WORLD } from '../sim/adventure';
 import { createGame, hashState } from '../sim/game';
-import type { ArenaDef, GameEvent, GameState } from '../sim/types';
+import { NO_OWNER, type ArenaDef, type GameEvent, type GameState } from '../sim/types';
 import {
+  adventureComplete,
   createMatch,
   freshSeed,
   handOverToBots,
+  matchArena,
   matchWinner,
   netMatchSettings,
   participantTag,
@@ -104,6 +108,8 @@ export interface MatchFlowOptions {
   onMic(): void;
   /** The match was finished or abandoned and its interface is gone. */
   onExit(target: MatchExit, notice?: MatchNotice): void;
+  /** Adventure: stage `stage` (adventure.ts) has just been cleared, here or online - to keep the progress. */
+  onStageCleared?(stage: number): void;
 }
 
 export interface MatchFlow {
@@ -230,6 +236,8 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
   /** The players looked away while no round was running: the next round must wait for them. */
   let awayBetweenRounds = false;
   let voices: VoiceView = { mic: 'off', transmitting: false, unavailable: false, speaking: new Set() };
+  /** Adventure: enemies each participant defeated and their hits on the generator, this round. */
+  let tally = { enemies: [] as number[], strikes: [] as number[] };
 
   const hud = createHud();
   const stage = createStageOverlay();
@@ -282,11 +290,19 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     resultShown = false;
     renderer.setCameraMode('game');
     renderer.startRound(state, roundRenderInfo(current.settings, arena!));
+    const count = current.settings.participants.length;
+    tally = { enemies: new Array<number>(count).fill(0), strikes: new Array<number>(count).fill(0) };
+    if (current.adventure !== null) hud.setStage(current.adventure.stage);
     hud.setScores(current.scores);
     hud.update(state);
     results.hide();
     stage.clear();
-    stage.showRound(T.round.label(current.roundsPlayed + 1));
+    if (current.adventure === null) {
+      stage.showRound(T.round.label(current.roundsPlayed + 1));
+    } else {
+      const { stage: at } = current.adventure;
+      stage.showRound(T.adventure.stage(Math.floor(at / MAPS_PER_WORLD), at % MAPS_PER_WORLD), arena!.name);
+    }
     audio.playMusic(null);
   }
 
@@ -294,6 +310,8 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     if (match === null || arena === null) return;
     const seed = pendingSeed ?? freshSeed();
     pendingSeed = undefined;
+    // In the adventure every map has its arena.
+    arena = matchArena(match);
     const state = createGame(roundConfig(match, arena, seed));
     round = { state, drivers: createDrivers(match.settings.participants, seed, options.createBot) };
     presentRound(match, state);
@@ -309,7 +327,10 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     accumulator = 0;
     stage.showGo();
     audio.play('go');
-    audio.playMusic('battle');
+    // The adventure plays the music of the world: its tracks are named after the themes.
+    const run = match?.adventure ?? null;
+    const world = run === null ? undefined : ADVENTURE_WORLDS[Math.floor(run.stage / MAPS_PER_WORLD)];
+    audio.playMusic(WORLD_TRACKS.find((track) => track === world?.theme) ?? 'battle');
     input.reset();
   }
 
@@ -326,8 +347,16 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     }
   }
 
+  function count(list: number[], player: number | null): void {
+    if (player !== null && player !== NO_OWNER && player >= 0 && player < list.length) list[player]! += 1;
+  }
+
   function onGameEvent(event: GameEvent, live: boolean): void {
-    if (event.type === 'suddenDeathStarted') {
+    if (event.type === 'enemyDied') {
+      count(tally.enemies, event.killedBy);
+    } else if (event.type === 'generatorHit') {
+      count(tally.strikes, event.by);
+    } else if (event.type === 'suddenDeathStarted') {
       audio.playMusic('finale');
       stage.showFinale();
     } else if (event.type === 'playerDied' && live) {
@@ -355,11 +384,25 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
 
   function finishRound(state: GameState): void {
     if (match === null) return;
-    match = recordRound(match, { winner: state.winner, kills: state.players.map((player) => player.kills) });
+    const played = match.adventure?.stage ?? null;
+    const outcome = state.adventure?.outcome ?? null;
+    match = recordRound(match, {
+      winner: state.winner,
+      kills: state.players.map((player) => player.kills),
+      ...(match.adventure === null ? {} : { outcome, enemies: tally.enemies, strikes: tally.strikes }),
+    });
     phase = 'roundEnd';
     endElapsed = 0;
     resultShown = false;
-    renderer.celebrate(state.winner);
+    if (played === null) {
+      renderer.celebrate(state.winner);
+    } else if (outcome === 'cleared') {
+      // The whole team cheers: whoever is still standing.
+      renderer.celebrateTeam(state.players.flatMap((player, index) => (player.alive ? [index] : [])));
+      options.onStageCleared?.(played);
+    } else {
+      renderer.celebrate(null);
+    }
     audio.playMusic(null);
     hud.update(state);
     hud.setScores(match.scores);
@@ -373,6 +416,17 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       if (endElapsed < ROUND_END.beat) return;
       resultShown = true;
       endElapsed = 0;
+      if (match.adventure !== null) {
+        if (adventureComplete(match)) {
+          phase = 'matchEnd';
+          results.showAdventureEnd(match, net?.role ?? 'local');
+          audio.play('matchWin');
+        } else {
+          results.showStage(match);
+          audio.play(match.adventure.lastOutcome === 'cleared' ? 'roundWin' : 'draw');
+        }
+        return;
+      }
       const champion = matchWinner(match);
       if (champion !== null) {
         phase = 'matchEnd';
@@ -409,7 +463,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     if (net === null) return;
     const next = createMatch(netMatchSettings(settings, net.link.peer ?? '', isDeviceId));
     match = next;
-    arena = settings.map ?? getArena(settings.arenaId);
+    arena = matchArena(next);
     round = null;
     phase = 'countdown';
     net.round = -1;
@@ -440,11 +494,20 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     if (net === null || match === null || arena === null) return;
     // Every computer plays every round: one that is missing here means the thread is lost.
     if (entry.round !== match.roundsPlayed) return lostTrack();
-    if (entry.bots.some((index) => match!.settings.participants[index]?.kind !== 'bot')) {
+    // So is a map of the adventure other than the one this computer is at.
+    if ((match.adventure?.stage ?? null) !== (entry.stage ?? null)) return lostTrack();
+    const run = match.adventure;
+    const newcomers =
+      run === null
+        ? entry.bots.some((index) => match!.settings.participants[index]?.kind !== 'bot')
+        : entry.bots.some((index) => !run.out.includes(index));
+    if (newcomers) {
+      // In the adventure nobody takes their place: they are out (handOverToBots).
       match = handOverToBots(match, entry.bots, net.difficulty);
       net.local = localPlayers(match.settings.participants);
       hud.setMatch(match);
     }
+    arena = matchArena(match);
     const state = createGame(roundConfig(match, arena, entry.seed));
     round = { state, drivers: createNetDrivers(match.settings.participants, entry.seed, options.createBot) };
     net.round = entry.round;
@@ -518,12 +581,14 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     if (audible) audio.handleGameEvents(events, state);
     for (const event of events) onGameEvent(event, audible);
     if (state.phase === 'over') {
+      const outcome = state.adventure?.outcome ?? null;
       online.link.send({
         type: 'over',
         round: online.round,
         tick: state.tick,
         winner: state.winner,
         hash: hashState(state),
+        ...(outcome === null ? {} : { outcome }),
       });
       finishRound(state);
     } else if (state.tick % CHECK_TICKS === 0) {
@@ -587,7 +652,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
       pause.setQuitDetail(T.pause.quitDetail);
       pause.open(note);
     } else {
-      pause.setQuitDetail(T.online.quitDetail);
+      pause.setQuitDetail(match?.adventure == null ? T.online.quitDetail : T.adventure.quitDetail);
       pause.open(T.online.pauseNote);
       if (phase === 'playing') sendInputs(net);
     }
@@ -625,7 +690,7 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     const next = createMatch(settings);
     stop();
     match = next;
-    arena = settings.arena ?? getArena(settings.arenaId);
+    arena = matchArena(next);
     pendingSeed = seed;
     hud.setMatch(match);
     hud.setVisible(true);
@@ -788,7 +853,8 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
         const participant = match.settings.participants[index];
         if (participant === undefined) continue;
         const look = SLOT_LOOKS[participant.slot] ?? SLOT_LOOKS[0]!;
-        options.notify(T.online.playerLeft(participantTag(participant), look.name));
+        const say = match.adventure === null ? T.online.playerLeft : T.adventure.playerLeft;
+        options.notify(say(participantTag(participant), look.name));
       }
     },
 

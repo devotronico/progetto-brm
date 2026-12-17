@@ -1,23 +1,27 @@
 /**
  * The in-match HUD: one card per participant (seat colour, tag, rounds won, kit,
- * online the voice of whoever speaks) and the round timer in the middle. Built
- * once; a match only re-labels the cards.
+ * online the voice of whoever speaks) and the round timer in the middle - in the
+ * adventure, the goal of the map instead: the map, the enemies on the field and
+ * the hits the generator can still take. Built once; a match only re-labels the cards.
  */
 import { SLOT_COUNT, SLOT_LOOKS } from '../../contracts';
+import { ADVENTURE_WORLDS, MAPS_PER_WORLD } from '../../sim/adventure';
 import type { GameState, PlayerState } from '../../sim/types';
 import { participantTag, type MatchState } from '../match';
 import { T } from '../strings';
 import { timerView } from '../timing';
 import { h, replayAnimation, setChildren, setText, setVisible } from './dom';
-import { PICKUP_COLORS, icon, portrait } from './icons';
+import { ENEMY_COLORS, PICKUP_COLORS, icon, portrait } from './icons';
 import { applySeatLook, voiceBadge } from './widgets';
 
 export interface Hud {
   readonly el: HTMLElement;
   /** Labels the cards for the participants of a match and clears the score. */
   setMatch(match: MatchState): void;
-  /** Rounds won so far, index-aligned with the participants. */
+  /** Rounds won so far, index-aligned with the participants (nothing in the adventure). */
   setScores(scores: readonly number[]): void;
+  /** Adventure: the stage about to be played (adventure.ts), for the goal in the middle. */
+  setStage(stage: number): void;
   /** Kit, knock-outs and timer after a simulation step. */
   update(state: GameState): void;
   /** Online: the participants whose player is heard right now, index-aligned with the participants. */
@@ -131,13 +135,35 @@ export function createHud(): Hud {
     h('span', { class: 'mc-timer__word' }, T.hud.finale),
     icon('infinity', 'mc-icon mc-timer__infinity'),
   );
-  const el = h('div', { class: 'mc-hud', hidden: true }, left, timer, right);
+  // The adventure: the map, the enemies on the field, the generator.
+  const goalStage = h('span', { class: 'mc-goal__stage' });
+  const goalEnemyIcon = h('span', { class: 'mc-goal__icon' });
+  const goalEnemies = h('b', { class: 'mc-goal__value' });
+  const goalGeneratorIcon = h('span', { class: 'mc-goal__icon' }, icon('generator'));
+  const goalGenerator = h('span', { class: 'mc-goal__hp' });
+  const enemiesItem = h('span', { class: 'mc-goal__item', title: T.adventure.enemies }, goalEnemyIcon, goalEnemies);
+  const generatorItem = h(
+    'span',
+    { class: 'mc-goal__item', title: T.adventure.generator },
+    goalGeneratorIcon,
+    goalGenerator,
+  );
+  const goal = h('div', { class: 'mc-goal', hidden: true, role: 'status' }, goalStage, enemiesItem, generatorItem);
+  const el = h('div', { class: 'mc-hud', hidden: true }, left, timer, goal, right);
 
   let count = 0;
   let roundsToWin = 1;
   let shownTimer = '';
+  let adventure = false;
+  let shownGoal = '';
 
   function showScore(card: Card, won: number): void {
+    if (adventure) {
+      // Nobody wins rounds in the adventure: the players are on the same side.
+      card.score.removeAttribute('aria-label');
+      setChildren(card.score);
+      return;
+    }
     card.score.setAttribute('aria-label', T.hud.roundsWon(won, roundsToWin));
     if (roundsToWin > MAX_STARS) {
       setChildren(card.score, icon('star', 'mc-icon mc-star is-won'), h('b', {}, `${won}/${roundsToWin}`));
@@ -163,6 +189,30 @@ export function createHud(): Hud {
     if (view.kind === 'clock') timerCells.forEach((cell, index) => setText(cell, view.text[index] ?? ''));
   }
 
+  /** The goal of the map: enemies on the field, and the generator's hits left as pips. */
+  function showGoal(state: GameState): void {
+    const generator = state.adventure?.generator;
+    if (generator === undefined) return;
+    const key = `${state.enemies.length}/${generator.hp}/${generator.maxHp}`;
+    if (key === shownGoal) return;
+    const hit = shownGoal !== '' && generator.hp < Number(shownGoal.split('/')[1]);
+    shownGoal = key;
+    setText(goalEnemies, String(state.enemies.length));
+    enemiesItem.classList.toggle('is-clear', state.enemies.length === 0);
+    generatorItem.classList.toggle('is-clear', generator.hp <= 0);
+    generatorItem.setAttribute(
+      'aria-label',
+      generator.hp > 0 ? T.adventure.generatorHp(generator.hp, generator.maxHp) : T.adventure.generatorDown,
+    );
+    setChildren(
+      goalGenerator,
+      ...Array.from({ length: generator.maxHp }, (_, index) =>
+        h('i', { class: index < generator.hp ? 'mc-goal__pip is-on' : 'mc-goal__pip' }),
+      ),
+    );
+    if (hit) replayAnimation(generatorItem, 'is-bumping');
+  }
+
   return {
     el,
 
@@ -170,7 +220,11 @@ export function createHud(): Hud {
       const { participants } = match.settings;
       count = participants.length;
       roundsToWin = match.settings.roundsToWin;
+      adventure = match.adventure !== null;
+      setVisible(timer, !adventure);
+      setVisible(goal, adventure);
       shownTimer = '';
+      shownGoal = '';
       const leftCount = Math.ceil(count / 2);
       cards.forEach((card, index) => {
         const participant = participants[index];
@@ -192,6 +246,15 @@ export function createHud(): Hud {
       for (let index = 0; index < count; index++) showScore(cards[index]!, scores[index] ?? 0);
     },
 
+    setStage(stage: number): void {
+      const world = ADVENTURE_WORLDS[Math.floor(stage / MAPS_PER_WORLD)];
+      setText(goalStage, T.adventure.stageShort(Math.floor(stage / MAPS_PER_WORLD), stage % MAPS_PER_WORLD));
+      shownGoal = '';
+      if (world === undefined) return;
+      setChildren(goalEnemyIcon, icon(world.enemy));
+      goal.style.setProperty('--token', ENEMY_COLORS[world.enemy]);
+    },
+
     update(state: GameState): void {
       state.players.forEach((player, index) => {
         const card = cards[index];
@@ -209,7 +272,8 @@ export function createHud(): Hud {
         if (kit.alive !== previous?.alive) card.el.classList.toggle('is-out', !kit.alive);
         card.kit = kit;
       });
-      showTimer(state);
+      if (adventure) showGoal(state);
+      else showTimer(state);
     },
 
     setSpeaking(speaking: readonly boolean[]): void {

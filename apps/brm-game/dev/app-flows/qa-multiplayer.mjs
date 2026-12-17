@@ -86,6 +86,7 @@ export default async function multiplayer({ page, shot, wait, log }) {
   await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.down);
+  await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.a);
   await expectScreen(page, 'howto');
   await padPress(page, 0, PAD.b);
@@ -167,6 +168,8 @@ export default async function multiplayer({ page, shot, wait, log }) {
   assertEqual(await humans(page), 4, 'a controller cannot take a fifth seat');
 
   // ── IJKL leaves (cursor on its seat, its own action key) and comes back ──
+  await press(page, 'KeyI');
+  assertEqual(await focusedRow(page), 'Modalità', 'up from the CPU row: the mode');
   await press(page, 'KeyI');
   assertEqual(
     await page.evaluate(() => document.querySelector('.mc-seat__controls.is-focused') !== null),
@@ -266,6 +269,8 @@ export default async function multiplayer({ page, shot, wait, log }) {
   assertEqual(await humans(page), 2, 'two keyboards left');
   await padPress(page, 0, PAD.a);
   assertEqual((await seatDevices(page))[2], 'Controller 1', 'the controller sits on seat 3');
+  // Down from the seats: the mode, then the CPU row.
+  await padPress(page, 0, PAD.down);
   await padPress(page, 0, PAD.down);
   assertEqual(await focusedRow(page), 'Avversari CPU', 'the controller moves the shared cursor');
   await padPress(page, 0, PAD.right);

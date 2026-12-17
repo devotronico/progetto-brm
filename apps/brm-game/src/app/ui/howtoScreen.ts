@@ -141,7 +141,19 @@ export function createHowtoScreen(options: HowtoScreenOptions): HowtoScreen {
         ),
         pickups,
       ),
-      h('div', { class: 'mc-sheet__foot' }, back),
+      // The adventure shares the row of the back button: the columns already fill a 16:9 window.
+      h(
+        'div',
+        { class: 'mc-sheet__foot mc-howto__foot' },
+        h(
+          'p',
+          { class: 'mc-callout mc-howto__adventure' },
+          h('strong', { class: 'mc-callout__title' }, T.howto.adventureTitle),
+          ' ',
+          T.howto.adventure,
+        ),
+        back,
+      ),
     ),
   );
 

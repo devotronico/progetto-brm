@@ -7,6 +7,8 @@ import { button, garland, logo } from './widgets';
 export interface MenuScreenOptions {
   readonly feedback: UiFeedback;
   onPlay(): void;
+  /** "Avventura": the lobby, set for the adventure. */
+  onAdventure(): void;
   onOnline(): void;
   onMaps(): void;
   onHowto(): void;
@@ -21,9 +23,10 @@ export interface MenuScreen {
   reset(): void;
 }
 
-/** The main menu: Gioca / Gioca online / Editor di mappe / Come si gioca / Impostazioni. */
+/** The main menu: Gioca / Avventura / Gioca online / Editor di mappe / Come si gioca / Impostazioni. */
 export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
   const play = button(T.menu.play, 'primary');
+  const adventure = button(T.menu.adventure);
   const online = button(T.menu.online);
   const maps = button(T.menu.maps);
   const howto = button(T.menu.howto);
@@ -35,6 +38,7 @@ export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
     onBack: options.onBack,
     items: [
       { el: play, activate: options.onPlay },
+      { el: adventure, activate: options.onAdventure },
       { el: online, activate: options.onOnline },
       { el: maps, activate: options.onMaps },
       { el: howto, activate: options.onHowto },
@@ -50,7 +54,7 @@ export function createMenuScreen(options: MenuScreenOptions): MenuScreen {
       { class: 'mc-menu__board' },
       garland('mc-garland--board'),
       logo('compact'),
-      h('nav', { class: 'mc-menu__list' }, play, online, maps, howto, settings),
+      h('nav', { class: 'mc-menu__list' }, play, adventure, online, maps, howto, settings),
       h('p', { class: 'mc-hint' }, T.menu.hint),
     ),
   );

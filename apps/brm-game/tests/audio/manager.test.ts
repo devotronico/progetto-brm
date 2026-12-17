@@ -21,6 +21,8 @@ const SOUNDS: readonly SoundName[] = [
   'matchWin',
 ];
 
+const TRAP_SAMPLE_KINDS = ['hands', 'fire', 'sand', 'beam', 'laser'] as const;
+
 /** At least one sample of every event kind (the mapped type makes a new kind a compile error here). */
 const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
   bombPlaced: [{ type: 'bombPlaced', bombId: 1, owner: 0, cx: 1, cy: 1 }],
@@ -103,7 +105,34 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'playerDied', player: 0, cause: 'enemy', killedBy: 1, x: 5, y: 4 },
     { type: 'playerDied', player: 2, cause: 'spikes', killedBy: null, x: 6, y: 2 },
     { type: 'playerDied', player: 1, cause: 'laser', killedBy: null, x: 6, y: 5 },
+    { type: 'playerDied', player: 3, cause: 'trap', killedBy: null, x: 7, y: 3 },
   ],
+  enemySpawned: (['zombie', 'slime', 'mummy', 'alien', 'robot'] as const).map((kind, i) => ({
+    type: 'enemySpawned' as const,
+    enemyId: 20 + i,
+    kind,
+    x: 5,
+    y: 2 + i,
+    fromX: 5,
+    fromY: 1,
+  })),
+  generatorHit: [
+    { type: 'generatorHit', by: 0, hp: 3, cx: 5, cy: 1 },
+    { type: 'generatorHit', by: -1, hp: 1, cx: 5, cy: 1 },
+  ],
+  generatorDestroyed: [{ type: 'generatorDestroyed', by: 2, cx: 5, cy: 1 }],
+  trapWarning: TRAP_SAMPLE_KINDS.map((kind, i) => ({
+    type: 'trapWarning' as const,
+    trap: i,
+    kind,
+    cells: [{ cx: 1 + i, cy: 3 }],
+  })),
+  trapStruck: TRAP_SAMPLE_KINDS.map((kind, i) => ({
+    type: 'trapStruck' as const,
+    trap: i,
+    kind,
+    cells: [{ cx: 1 + i, cy: 3 }],
+  })),
   suddenDeathStarted: [{ type: 'suddenDeathStarted' }],
   ringWarning: [{ type: 'ringWarning', ring: 0, cells: [] }],
   ringCollapsed: [{ type: 'ringCollapsed', ring: 0, cells: [] }],
@@ -255,6 +284,33 @@ describe('audio manager', () => {
     expect(chain.max).toBeLessThanOrEqual(single.max);
     // A blast a moment later is back to full strength.
     expect(loudness(1).sum).toBeCloseTo(single.sum, 5);
+    audio.dispose();
+  });
+
+  it('plays a trap sound once when traps of the same kind go off together, and again later', () => {
+    installFakeAudio();
+    const audio = createAudioManager();
+    audio.unlock();
+    const ctx = theContext();
+    const state = newState();
+    const warning = (cx: number): GameEvent => ({
+      type: 'trapWarning',
+      trap: cx,
+      kind: 'hands',
+      cells: [{ cx, cy: 3 }],
+    });
+    const sourcesOf = (events: GameEvent[]): number => {
+      const before = ctx.sources.length;
+      audio.handleGameEvents(events, state);
+      return ctx.sources.length - before;
+    };
+    const one = sourcesOf([warning(1)]);
+    ctx.clockOffset += 1;
+    expect(sourcesOf([warning(2), warning(5), warning(8)])).toBe(one);
+    // Another kind is not held back.
+    expect(sourcesOf([{ type: 'trapWarning', trap: 9, kind: 'laser', cells: [{ cx: 3, cy: 1 }] }])).toBeGreaterThan(0);
+    ctx.clockOffset += 1;
+    expect(sourcesOf([warning(3)])).toBe(one);
     audio.dispose();
   });
 

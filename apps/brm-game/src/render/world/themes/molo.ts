@@ -33,6 +33,7 @@ const SPEC: ThemeSpec = {
   floorTintB: [0.8, 0.78, 0.8],
   floorTurn: 'checker',
   crateDebris: [0xb8532a, 0x8f3d1c, 0xd9894a, 0xd39a2e],
+  festive: true,
   bulbs: [0xffd27a, 0xff9a6a, 0xfff1c4, 0x8fdcff],
   pennants: [0xf0503c, 0xfff3dc, 0x3d8bff, 0xffc531, 0xfff3dc],
 };

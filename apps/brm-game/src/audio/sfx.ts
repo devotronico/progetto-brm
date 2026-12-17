@@ -1,9 +1,9 @@
 /**
- * The sound effects of the festival: every sound is a small recipe of tones and
- * filtered noise bursts (see synth.ts). Nothing here keeps state.
+ * The sound effects of the festival and of the adventure: every sound is a small
+ * recipe of tones and filtered noise bursts (see synth.ts). Nothing here keeps state.
  */
 import type { SoundName } from '../contracts';
-import type { EnemyKind } from '../config';
+import type { EnemyKind, TrapKind } from '../config';
 import type { DeathCause, Leftover, PickupKind, PuddleKind } from '../sim/types';
 import { arpeggio, midiToHz, noise, tone, type Voice } from './synth';
 
@@ -232,6 +232,10 @@ export function playerSlowed(v: Voice, pan: number): void {
 }
 
 export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
+  if (cause === 'trap') {
+    // Caught: a dull crunch before the spring lets go.
+    noise(v, { filter: 'bandpass', from: 900, to: 400, q: 1.5, duration: 0.14, gain: 0.2, pan });
+  }
   if (cause === 'spikes') {
     noise(v, { filter: 'highpass', from: 3000, to: 6000, duration: 0.08, gain: 0.2, pan });
   }
@@ -254,6 +258,152 @@ export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
     vibrato: [21, 130],
   });
   noise(v, { filter: 'bandpass', from: 1800, q: 1.5, duration: 0.1, gain: 0.16, pan });
+}
+
+// ───────────────────────────── adventure ─────────────────────────────
+
+/**
+ * The generator sends out an enemy: a swirl rising out of it, then the newcomer's
+ * own touch - earth crumbling for a zombie, a wet blorp for a slime, a hiss of
+ * sand for a mummy, a warble for an alien, a servo and a beep for a robot.
+ */
+export function enemySpawned(v: Voice, pan: number, kind: EnemyKind): void {
+  noise(v, { filter: 'bandpass', from: 300, to: 1500, q: 2.5, duration: 0.35, gain: 0.08, pan, attack: 0.08 });
+  tone(v, { type: 'sine', from: 160, to: 420, duration: 0.32, gain: 0.08, pan, attack: 0.05 });
+  switch (kind) {
+    case 'zombie':
+      noise(v, { filter: 'lowpass', from: 700, to: 150, duration: 0.35, gain: 0.14, pan, at: 0.25 });
+      tone(v, { type: 'sawtooth', from: 120, to: 85, duration: 0.4, gain: 0.06, pan, at: 0.3, vibrato: [7, 10] });
+      break;
+    case 'slime':
+      tone(v, { type: 'sine', from: 120, via: [360, 0.4], to: 200, duration: 0.25, gain: 0.16, pan, at: 0.28 });
+      break;
+    case 'mummy':
+      noise(v, { filter: 'bandpass', from: 1800, to: 700, q: 1.2, duration: 0.4, gain: 0.08, pan, at: 0.25 });
+      tone(v, { type: 'triangle', from: 98, to: 82, duration: 0.5, gain: 0.08, pan, at: 0.28 });
+      break;
+    case 'alien':
+      tone(v, {
+        type: 'sine',
+        from: 600,
+        via: [1400, 0.5],
+        to: 900,
+        duration: 0.3,
+        gain: 0.07,
+        pan,
+        at: 0.25,
+        vibrato: [28, 60],
+      });
+      break;
+    case 'robot':
+      tone(v, { type: 'square', from: 220, to: 330, duration: 0.14, gain: 0.05, pan, at: 0.25 });
+      tone(v, { type: 'sine', from: 1760, duration: 0.06, gain: 0.07, pan, at: 0.42 });
+      break;
+  }
+}
+
+/**
+ * A blast hits the generator: a heavy clang and a crack. `damage` (0..1, how much
+ * of it is gone now) raises the pitch and the crack, so the last hits sound close
+ * to breaking.
+ */
+export function generatorHit(v: Voice, pan: number, damage: number): void {
+  const d = Math.min(1, Math.max(0, damage));
+  const lift = 1 + 0.5 * d;
+  tone(v, { type: 'square', from: 150 * lift, to: 92 * lift, duration: 0.3, gain: 0.12, pan, attack: 0.002 });
+  tone(v, { type: 'triangle', from: 420 * lift, to: 260 * lift, duration: 0.45, gain: 0.2, pan, attack: 0.002 });
+  tone(v, { type: 'sine', from: 1170 * lift, to: 1100 * lift, duration: 0.6, gain: 0.05, pan, attack: 0.002 });
+  noise(v, { filter: 'bandpass', from: 2200, to: 900, q: 1.4, duration: 0.18, gain: 0.16 + 0.12 * d, pan });
+}
+
+/** The generator breaks: stone and metal crumble down, and what powered it dissipates in a rising shimmer. */
+export function generatorDestroyed(v: Voice, pan: number): void {
+  noise(v, { filter: 'lowpass', from: 1400, to: 80, duration: 1.2, gain: 0.55, pan, attack: 0.01 });
+  tone(v, { from: 95, to: 30, duration: 1.0, gain: 0.42, pan, attack: 0.01 });
+  noise(v, { filter: 'bandpass', from: 2600, to: 900, q: 2, duration: 0.4, gain: 0.16, pan, at: 0.08 });
+  tone(v, {
+    type: 'sine',
+    from: 600,
+    to: 2400,
+    duration: 1.1,
+    gain: 0.07,
+    pan,
+    at: 0.2,
+    attack: 0.1,
+    vibrato: [9, 120],
+  });
+  arpeggio(v, [96, 91, 88, 84, 79], 0.08, { type: 'sine', gain: 0.05, duration: 0.18, pan, at: 0.35 });
+}
+
+/**
+ * A trap about to strike (short and soft: traps come round often): the earth
+ * rumbles over a grave, a stone dragon breathes in, quicksand starts to swirl, a
+ * tractor beam hums up, a laser charges.
+ */
+export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
+  switch (kind) {
+    case 'hands':
+      noise(v, { filter: 'lowpass', from: 180, to: 420, duration: 0.7, gain: 0.16, pan, attack: 0.25 });
+      tone(v, { type: 'sine', from: 46, to: 58, duration: 0.7, gain: 0.12, pan, attack: 0.25 });
+      break;
+    case 'fire':
+      noise(v, { filter: 'bandpass', from: 400, to: 1600, q: 1.2, duration: 0.65, gain: 0.2, pan, attack: 0.5 });
+      break;
+    case 'sand':
+      noise(v, { filter: 'bandpass', from: 1200, to: 2600, q: 2, duration: 0.45, gain: 0.14, pan, attack: 0.2 });
+      noise(v, { filter: 'bandpass', from: 2600, to: 1100, q: 2, duration: 0.45, gain: 0.14, pan, at: 0.4 });
+      break;
+    case 'beam':
+      tone(v, { type: 'sine', from: 110, to: 330, duration: 0.8, gain: 0.08, pan, attack: 0.3, vibrato: [8, 12] });
+      tone(v, { type: 'triangle', from: 165, to: 495, duration: 0.8, gain: 0.03, pan, attack: 0.3 });
+      break;
+    case 'laser':
+      tone(v, { type: 'sine', from: 800, to: 3200, duration: 0.55, gain: 0.05, pan, attack: 0.2 });
+      tone(v, { type: 'square', from: 400, to: 1600, duration: 0.55, gain: 0.018, pan, attack: 0.2 });
+      break;
+  }
+}
+
+/**
+ * A trap strikes: bony hands burst out of the earth with a rattle, the dragon
+ * roars fire, the quicksand gulps, the beam whooshes up, the laser zaps and buzzes.
+ */
+export function trapStruck(v: Voice, pan: number, kind: TrapKind): void {
+  switch (kind) {
+    case 'hands':
+      tone(v, { type: 'triangle', from: 130, to: 60, duration: 0.2, gain: 0.22, pan });
+      noise(v, { filter: 'lowpass', from: 900, to: 200, duration: 0.25, gain: 0.16, pan });
+      for (let i = 0; i < 4; i++) {
+        noise(v, {
+          filter: 'bandpass',
+          from: 2600 + i * 300,
+          q: 4,
+          duration: 0.035,
+          gain: 0.12,
+          pan,
+          at: 0.05 + i * 0.055,
+        });
+      }
+      break;
+    case 'fire':
+      noise(v, { filter: 'lowpass', from: 2000, to: 500, duration: 0.75, gain: 0.3, pan, attack: 0.02 });
+      noise(v, { filter: 'bandpass', from: 3500, q: 1.5, duration: 0.5, gain: 0.06, pan, at: 0.1 });
+      tone(v, { type: 'sawtooth', from: 90, to: 60, duration: 0.6, gain: 0.06, pan });
+      break;
+    case 'sand':
+      tone(v, { type: 'sine', from: 260, to: 70, duration: 0.28, gain: 0.24, pan });
+      noise(v, { filter: 'lowpass', from: 700, to: 200, duration: 0.35, gain: 0.14, pan, at: 0.04 });
+      break;
+    case 'beam':
+      noise(v, { filter: 'bandpass', from: 300, to: 3000, q: 1.5, duration: 0.5, gain: 0.16, pan });
+      tone(v, { type: 'sine', from: 200, to: 1200, duration: 0.5, gain: 0.1, pan, vibrato: [18, 40] });
+      break;
+    case 'laser':
+      tone(v, { type: 'sawtooth', from: 2400, to: 300, duration: 0.2, gain: 0.13, pan });
+      tone(v, { type: 'square', from: 120, duration: 1.05, gain: 0.035, pan, attack: 0.02, vibrato: [30, 6] });
+      noise(v, { filter: 'highpass', from: 3000, duration: 0.9, gain: 0.025, pan, attack: 0.05 });
+      break;
+  }
 }
 
 export function suddenDeathStarted(v: Voice): void {

@@ -1,6 +1,7 @@
 import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
 import { inviteUrl, roomSeatViews, roomStartBlocker, type RoomSeatView } from '../../net/protocol';
-import { isSeatDevice, type LobbyRow, type OptionRow } from '../lobby';
+import { ADVENTURE_WORLDS } from '../../sim/adventure';
+import { isSeatDevice, rowInMode, type LobbyRow, type OptionRow } from '../lobby';
 import {
   canAdjustRoom,
   isRoomHost,
@@ -44,9 +45,11 @@ export interface RoomScreen {
 }
 
 const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
+  { row: 'mode', label: T.lobby.rows.mode },
   { row: 'cpu', label: T.lobby.rows.cpu },
   { row: 'difficulty', label: T.lobby.rows.difficulty },
   { row: 'arena', label: T.lobby.rows.arena },
+  { row: 'world', label: T.lobby.rows.world },
   { row: 'rounds', label: T.lobby.rows.rounds },
   { row: 'time', label: T.lobby.rows.time },
 ];
@@ -172,6 +175,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
     }),
   );
   const arenaCard = createArenaCard();
+  const modeNote = h('p', { class: 'mc-lobby__note', hidden: true }, T.lobby.adventureNote);
 
   // ───────────────────────────── start ─────────────────────────────
 
@@ -212,6 +216,7 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
         'div',
         { class: 'mc-sheet mc-lobby__options' },
         h('div', { class: 'mc-rows' }, ...OPTION_ROWS.map(({ row }) => rows.get(row)?.el)),
+        modeNote,
       ),
       arenaCard.el,
     ),
@@ -240,6 +245,10 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
   function optionText(view: RoomView, row: OptionRow): string {
     const { options: values } = view.room;
     switch (row) {
+      case 'mode':
+        return T.modes[values.mode];
+      case 'world':
+        return T.lobby.worldValue(values.world, ADVENTURE_WORLDS[values.world]?.name ?? '');
       case 'cpu':
         return String(values.cpuCount);
       case 'difficulty':
@@ -284,10 +293,16 @@ export function createRoomScreen(options: RoomScreenOptions): RoomScreen {
         widget.el.classList.toggle('is-disabled', row === 'difficulty' && room.options.cpuCount === 0);
         widget.el.classList.toggle('is-readonly', !host);
         widget.el.classList.toggle('is-focused', cursor.row === row && roomRowEnabled(view, cursor, row));
+        // The options of the other mode are not there at all.
+        widget.el.hidden = !rowInMode(room.options.mode, row);
       }
 
+      const adventure = room.options.mode === 'adventure';
+      const world = ADVENTURE_WORLDS[room.options.world];
       const arena = view.arenas.find((entry) => entry.id === room.options.arenaId) ?? view.arenas[0];
-      if (arena !== undefined) arenaCard.show(arena);
+      if (adventure && world !== undefined) arenaCard.showWorld(world);
+      else if (arena !== undefined) arenaCard.show(arena);
+      modeNote.hidden = !adventure;
 
       const blocker = roomStartBlocker(room);
       setVisible(start, host);

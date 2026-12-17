@@ -72,7 +72,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await check('02-menu');
   await gone();
 
-  await pressTimes(page, 'ArrowDown', 3);
+  await pressTimes(page, 'ArrowDown', 4);
   await press(page, 'Enter');
   assertEqual(await screenOf(page), 'howto', 'screen');
   await plug(page, 2, false);
@@ -89,7 +89,7 @@ export default async function noticesFlow({ page, shot, wait, log }) {
   await press(page, 'Escape');
   await wait(SCREEN_GUARD_MS);
 
-  await pressTimes(page, 'ArrowUp', 4);
+  await pressTimes(page, 'ArrowUp', 5);
   await press(page, 'Enter');
   assertEqual(await screenOf(page), 'lobby', 'screen');
   await plug(page, 2, false);

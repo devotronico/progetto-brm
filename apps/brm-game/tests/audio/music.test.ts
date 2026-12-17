@@ -5,14 +5,23 @@ import { createNoiseBuffer } from '../../src/audio/synth';
 import { FakeAudioContext, installFakeAudio } from './fakeAudio';
 
 const TRACK_NAMES = Object.keys(TRACKS) as MusicTrack[];
+const ADVENTURE_TRACKS = [
+  'cimitero',
+  'fiaba',
+  'deserto',
+  'astronave',
+  'laboratorio',
+] as const satisfies readonly MusicTrack[];
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('music tracks', () => {
-  it('has the three tracks of the contract', () => {
-    expect(TRACK_NAMES.sort()).toEqual(['battle', 'finale', 'menu']);
+  it('has the tracks of the contract: the festival three and one per world of the adventure', () => {
+    expect([...TRACK_NAMES].sort()).toEqual(
+      ['astronave', 'battle', 'cimitero', 'deserto', 'fiaba', 'finale', 'laboratorio', 'menu'].sort(),
+    );
   });
 
   it.each(TRACK_NAMES)('%s: every bar fills its steps with playable notes', (name) => {
@@ -37,6 +46,17 @@ describe('music tracks', () => {
     expect(seconds('menu')).toBeGreaterThanOrEqual(30);
     expect(seconds('battle')).toBeGreaterThanOrEqual(30);
     expect(seconds('finale')).toBeGreaterThanOrEqual(20);
+    // A map of the adventure takes minutes: its loop lasts at least half a minute too.
+    for (const name of ADVENTURE_TRACKS) expect(seconds(name), name).toBeGreaterThanOrEqual(30);
+  });
+
+  it('gives every world of the adventure a style of its own', () => {
+    const styles = ADVENTURE_TRACKS.map((name) => TRACKS[name].style);
+    expect(new Set(styles).size).toBe(ADVENTURE_TRACKS.length);
+    for (const style of styles) {
+      expect(style).not.toBe(TRACKS.menu.style);
+      expect(style).not.toBe(TRACKS.battle.style);
+    }
   });
 
   it('the finale is faster and higher than the battle', () => {
@@ -75,7 +95,7 @@ describe('music tracks', () => {
     },
   );
 
-  it('the second pass of the dance tracks is arranged differently from the first', () => {
+  it('the second pass of the dance and adventure tracks is arranged differently from the first', () => {
     installFakeAudio();
     const voicesOf = (name: MusicTrack, from: number, count: number): string[] => {
       const ctx = new FakeAudioContext();
@@ -89,7 +109,7 @@ describe('music tracks', () => {
         source.kind === 'oscillator' ? `${(source as unknown as { type: string }).type}` : 'noise',
       );
     };
-    for (const name of ['battle', 'finale'] as const) {
+    for (const name of ['battle', 'finale', ...ADVENTURE_TRACKS] as const) {
       const bar = TRACKS[name].stepsPerBar;
       const first = voicesOf(name, 0, bar * 4);
       const second = voicesOf(name, totalSteps(TRACKS[name]), bar * 4);

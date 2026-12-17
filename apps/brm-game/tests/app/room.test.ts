@@ -32,7 +32,7 @@ function view(
     options: { ...DEFAULT_ROOM_OPTIONS, ...options },
     phase: 'lobby',
   };
-  return { room, me, arenas: ARENAS };
+  return { room, me, arenas: ARENAS, worlds: 1 };
 }
 
 const sent = (result: RoomResult) =>
@@ -194,5 +194,42 @@ describe('the controls of a seat', () => {
   it('give the cursor back to the seats when the seat is no longer this computer', () => {
     const gone = view('guest', [seat('host', 'kb1'), null, null, null]);
     expect(settleRoomCursor(gone, { row: 'controls', seatCursor: 0 })).toEqual({ row: 'seats', seatCursor: 0 });
+  });
+});
+
+describe('the adventure in a room', () => {
+  const adventure = (me: string, worlds: number, world = 0): RoomView => ({
+    ...view(me, [seat('host', 'kb1'), null, null, null], { mode: 'adventure', world }),
+    worlds,
+  });
+
+  it('is chosen by the host on the mode row', () => {
+    const host = view('host', [seat('host', 'kb1'), null, null, null]);
+    const result = reduceRoom(host, { row: 'mode', seatCursor: 0 }, { type: 'menu', action: 'right', device: 'kb1' });
+    expect(sent(result)).toEqual([{ type: 'options', options: { ...DEFAULT_ROOM_OPTIONS, mode: 'adventure' } }]);
+    expect(roomRowEnabled(view('guest'), { row: 'mode', seatCursor: 0 }, 'mode')).toBe(false);
+  });
+
+  it('has the world row instead of the battle options', () => {
+    const host = adventure('host', 2);
+    const at: RoomCursor = { row: 'world', seatCursor: 0 };
+    expect(roomRowEnabled(host, at, 'world')).toBe(true);
+    for (const row of ['cpu', 'difficulty', 'arena', 'rounds', 'time'] as const) {
+      expect(roomRowEnabled(host, at, row)).toBe(false);
+    }
+    expect(roomRowEnabled(view('host'), at, 'world')).toBe(false);
+  });
+
+  it('starts from the worlds the host has unlocked only', () => {
+    expect(adjustRoomOptions(adventure('host', 2), 'world', 1)).toMatchObject({ world: 1 });
+    expect(adjustRoomOptions(adventure('host', 2, 1), 'world', 1)).toBeNull();
+    expect(adjustRoomOptions(adventure('host', 1), 'world', 1)).toBeNull();
+    expect(adjustRoomOptions(adventure('host', 3, 1), 'world', -1)).toMatchObject({ world: 0 });
+  });
+
+  it('can be started by a host alone', () => {
+    const host = adventure('host', 1);
+    const result = reduceRoom(host, { row: 'start', seatCursor: 0 }, { type: 'requestStart' });
+    expect(sent(result)).toEqual([{ type: 'start' }]);
   });
 });

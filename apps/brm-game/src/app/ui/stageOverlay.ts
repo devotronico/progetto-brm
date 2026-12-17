@@ -1,6 +1,6 @@
 /**
- * What is announced over the arena during a round: the round number, the
- * countdown, "VIA!" and the sudden-death banner. Its timers run on the game's
+ * What is announced over the arena during a round: the round number (in the
+ * adventure, the world and the map with its name), the countdown, "VIA!" and the sudden-death banner. Its timers run on the game's
  * clock (update), so they freeze with the pause.
  */
 import { T } from '../strings';
@@ -9,8 +9,8 @@ import { h, replayAnimation, setText, setVisible } from './dom';
 
 export interface StageOverlay {
   readonly el: HTMLElement;
-  /** Start of a round: shows its label, the number comes with showCount(). */
-  showRound(label: string): void;
+  /** Start of a round: shows its label and, below, an optional line (the name of a map); the number comes with showCount(). */
+  showRound(label: string, detail?: string): void;
   showCount(value: number): void;
   /** "VIA!" - stays up briefly while the round is already running. */
   showGo(): void;
@@ -24,8 +24,9 @@ export interface StageOverlay {
 
 export function createStageOverlay(): StageOverlay {
   const round = h('span', { class: 'mc-count__round' });
+  const detail = h('span', { class: 'mc-count__detail', hidden: true });
   const number = h('span', { class: 'mc-count__number' });
-  const count = h('div', { class: 'mc-count', hidden: true, 'aria-live': 'assertive' }, round, number);
+  const count = h('div', { class: 'mc-count', hidden: true, 'aria-live': 'assertive' }, round, detail, number);
   const banner = h(
     'div',
     { class: 'mc-banner', hidden: true, role: 'status' },
@@ -47,9 +48,11 @@ export function createStageOverlay(): StageOverlay {
   return {
     el,
 
-    showRound(label: string): void {
+    showRound(label: string, line?: string): void {
       goLeft = 0;
       setText(round, label);
+      setText(detail, line ?? '');
+      detail.hidden = line === undefined;
       setText(number, '');
       count.classList.remove('is-go');
       number.classList.remove('is-popping');

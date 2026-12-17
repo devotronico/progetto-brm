@@ -1,8 +1,10 @@
 import { AWAITED_PAD, SLOT_LOOKS, type DeviceId, type DeviceInfo, type SlotLook } from '../../contracts';
+import { ADVENTURE_WORLDS } from '../../sim/adventure';
 import type { ArenaDef } from '../../sim/types';
 import {
   canAdjust,
   isRowEnabled,
+  rowInMode,
   seatViews,
   startBlocker,
   type LobbyAction,
@@ -39,9 +41,11 @@ export interface LobbyScreen {
 }
 
 const OPTION_ROWS: readonly { row: OptionRow; label: string }[] = [
+  { row: 'mode', label: T.lobby.rows.mode },
   { row: 'cpu', label: T.lobby.rows.cpu },
   { row: 'difficulty', label: T.lobby.rows.difficulty },
   { row: 'arena', label: T.lobby.rows.arena },
+  { row: 'world', label: T.lobby.rows.world },
   { row: 'rounds', label: T.lobby.rows.rounds },
   { row: 'time', label: T.lobby.rows.time },
 ];
@@ -111,6 +115,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
   );
 
   const arenaCard = createArenaCard();
+  const modeNote = h('p', { class: 'mc-lobby__note', hidden: true });
 
   // ───────────────────────────── start ─────────────────────────────
 
@@ -135,6 +140,7 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
         'div',
         { class: 'mc-sheet mc-lobby__options' },
         h('div', { class: 'mc-rows' }, ...OPTION_ROWS.map(({ row }) => rows.get(row)?.el)),
+        modeNote,
       ),
       arenaCard.el,
     ),
@@ -144,6 +150,10 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
 
   function optionText(state: LobbyState, row: OptionRow, arenas: readonly ArenaDef[]): string {
     switch (row) {
+      case 'mode':
+        return T.modes[state.mode];
+      case 'world':
+        return T.lobby.worldValue(state.world, ADVENTURE_WORLDS[state.world]?.name ?? '');
       case 'cpu':
         return String(state.cpuCount);
       case 'difficulty':
@@ -182,10 +192,19 @@ export function createLobbyScreen(options: LobbyScreenOptions): LobbyScreen {
         );
         widget.el.classList.toggle('is-disabled', !enabled);
         widget.el.classList.toggle('is-focused', state.row === row);
+        // The options of the other mode are not there at all.
+        widget.el.hidden = !rowInMode(state.mode, row);
       }
 
+      const world = ADVENTURE_WORLDS[state.world];
       const arena = arenas[state.arenaIndex] ?? arenas[0];
-      if (arena !== undefined) arenaCard.show(arena);
+      if (state.mode === 'adventure' && world !== undefined) arenaCard.showWorld(world);
+      else if (arena !== undefined) arenaCard.show(arena);
+      setText(
+        modeNote,
+        state.mode === 'adventure' ? `${T.lobby.adventureNote} ${T.lobby.worldLocked(state.worlds)}` : '',
+      );
+      modeNote.hidden = state.mode !== 'adventure';
 
       const blocker = startBlocker(state);
       start.classList.toggle('is-disabled', blocker !== null);

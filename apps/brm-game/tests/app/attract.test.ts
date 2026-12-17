@@ -37,6 +37,7 @@ function recordingRenderer(): {
     },
     render: unused,
     celebrate: (winner) => void calls.push(`celebrate:${winner}`),
+    celebrateTeam: unused,
     dispose: unused,
   };
   return { renderer, calls, rounds, events, states };

@@ -19,6 +19,8 @@ import { GooPuddles, SlimesView } from './actors/slimes';
 import { MummiesView, SpikeFloors } from './actors/mummies';
 import { AliensView, PortalFloors } from './actors/aliens';
 import { MissilesView, RobotsView } from './actors/robots';
+import { GeneratorView } from './actors/generator';
+import { TrapsView } from './actors/traps';
 import { FlameField } from './actors/flames';
 import { PickupsView } from './actors/pickups';
 import { PlayersView } from './actors/players';
@@ -118,6 +120,9 @@ export interface StageProbe {
   portals: ReturnType<PortalFloors['probe']>;
   robots: ReturnType<RobotsView['probe']>;
   missiles: ReturnType<MissilesView['probe']>;
+  /** The enemy generator of a map of the adventure (null elsewhere). */
+  generator: ReturnType<GeneratorView['probe']>;
+  traps: ReturnType<TrapsView['probe']>;
   frame: ReturnType<CameraRig['frameOf']>;
   /** Reduced motion in effect, and the current screen shake (trauma units). */
   motion: { calm: boolean; shake: number };
@@ -153,6 +158,8 @@ export class StageRenderer implements GameRenderer {
   private readonly portals: PortalFloors;
   private readonly robots: RobotsView;
   private readonly missiles: MissilesView;
+  private readonly generator: GeneratorView;
+  private readonly traps: TrapsView;
   private readonly flames: FlameField;
   private readonly tags: NameTags;
   private readonly rng = new Rng(1);
@@ -228,6 +235,8 @@ export class StageRenderer implements GameRenderer {
     this.portals = new PortalFloors(this.scene, this.effects);
     this.robots = new RobotsView(this.scene, this.effects, this.rng);
     this.missiles = new MissilesView(this.scene, this.effects);
+    this.generator = new GeneratorView(this.scene, this.effects, this.rng);
+    this.traps = new TrapsView(this.scene, this.effects, this.rng);
     this.flames = new FlameField(this.scene, this.effects, this.rng);
     this.tags = new NameTags(this.scene);
 
@@ -281,6 +290,8 @@ export class StageRenderer implements GameRenderer {
     this.calm = this.motionQuery?.matches ?? false;
     this.rig.setShakeScale(this.calm ? CALM_SHAKE : 1);
     this.effects.setCalm(this.calm);
+    this.generator.calm = this.calm;
+    this.traps.calm = this.calm;
     if (this.arena) this.arena.calm = this.calm;
   }
 
@@ -298,6 +309,8 @@ export class StageRenderer implements GameRenderer {
     this.aliens.setShadows(profile.shadows);
     this.robots.setShadows(profile.shadows);
     this.missiles.setShadows(profile.shadows);
+    this.generator.setShadows(profile.shadows);
+    this.traps.setShadows(profile.shadows);
     const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
     if (wantGlow && !this.glow) {
       this.glow = new GlowPipeline(this.gl);
@@ -350,6 +363,8 @@ export class StageRenderer implements GameRenderer {
     this.aliens.startRound(state);
     this.robots.startRound(state);
     this.missiles.startRound(state);
+    this.generator.startRound(state, arena);
+    this.traps.startRound(state, arena);
     this.acid.sync(state);
     this.goo.sync(state, NO_EVENTS, null, true);
     this.spikes.sync(state, NO_EVENTS, null, true);
@@ -363,7 +378,9 @@ export class StageRenderer implements GameRenderer {
   /**
    * Hands every shader the round can need to the driver now, while the round is
    * being set up: flames, sparks, smoke, debris, pickups, the shield bubble, the
-   * acid and goo puddles, the spikes, the portals and a spare charge (charges join the scene only when laid). Compiled at first use
+   * acid and goo puddles, the spikes, the portals, the generator (cracks and rubble
+   * too) and the traps of the adventure (strikes and hazard frames too) and a spare
+   * charge (charges join the scene only when laid). Compiled at first use
    * instead, they froze the frame of the first charge and of the first blast of
    * a session (up to a fifth of a second on an integrated GPU).
    */
@@ -375,6 +392,8 @@ export class StageRenderer implements GameRenderer {
     const hideGoo = this.goo.prepare();
     const hideSpikes = this.spikes.prepare();
     const hidePortals = this.portals.prepare();
+    const hideGenerator = this.generator.prepare();
+    const hideTraps = this.traps.prepare();
     try {
       this.gl.compile(this.scene, this.rig.camera);
       this.glow?.compile(this.scene, this.rig.camera);
@@ -384,6 +403,8 @@ export class StageRenderer implements GameRenderer {
       hideGoo();
       hideSpikes();
       hidePortals();
+      hideGenerator();
+      hideTraps();
     }
   }
 
@@ -400,6 +421,8 @@ export class StageRenderer implements GameRenderer {
     this.aliens.sync(state, events, arena);
     this.robots.sync(state, events, arena);
     this.missiles.sync(state);
+    this.generator.sync(state, events, arena);
+    this.traps.sync(state, events, arena);
     this.acid.sync(state);
     this.goo.sync(state, events, arena);
     this.spikes.sync(state, events, arena);
@@ -419,6 +442,13 @@ export class StageRenderer implements GameRenderer {
     // A draw: the view stays wide and the lights go down a little.
     this.winner = null;
     this.lighting.setMood(DRAW_MOOD);
+  }
+
+  celebrateTeam(players: readonly number[]): void {
+    if (this.disposed || !this.arena) return;
+    // The whole team dances; the view stays wide on the map they cleared and the lights stay up.
+    this.winner = null;
+    for (const index of players) this.players.celebrate(index);
   }
 
   stats(): RenderStats {
@@ -464,6 +494,8 @@ export class StageRenderer implements GameRenderer {
       portals: this.portals.probe(),
       robots: this.robots.probe(),
       missiles: this.missiles.probe(),
+      generator: this.generator.probe(),
+      traps: this.traps.probe(),
       frame: this.rig.frameOf(),
       motion: { calm: this.calm, shake: this.rig.shakeLevel },
     };
@@ -552,6 +584,8 @@ export class StageRenderer implements GameRenderer {
       this.portals.update(dt, time);
       this.robots.update(alpha, dt, time, arena);
       this.missiles.update(alpha, dt, time);
+      this.generator.update(dt);
+      this.traps.update(dt, arena);
       this.flames.update(dt, this.colorOf);
       this.tags.update(alpha, dt, this.players);
       this.festival?.update(time);
@@ -644,6 +678,8 @@ export class StageRenderer implements GameRenderer {
     this.portals.dispose();
     this.robots.dispose();
     this.missiles.dispose();
+    this.generator.dispose();
+    this.traps.dispose();
     this.acid.dispose();
     this.charges.dispose();
     this.players.dispose();

@@ -160,7 +160,8 @@ export default async function seatControls({ page, shot, wait, baseUrl, log }) {
   await press(page, 'KeyW');
   await press(page, 'KeyW');
   await press(page, 'KeyW');
-  assertEqual(await controlsFocus(page), 0, 'up from the CPU count: the controls of the seat under the cursor');
+  await press(page, 'KeyW');
+  assertEqual(await controlsFocus(page), 0, 'up from the mode: the controls of the seat under the cursor');
   assertEqual(
     await hint(page),
     'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: indietro',
@@ -259,6 +260,7 @@ export default async function seatControls({ page, shot, wait, baseUrl, log }) {
 
   // ── online: the host creates a room and the guest comes in by the link ──
   await press(page, 'ArrowDown');
+  await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await expectScreen(page, 'online');
   await press(page, 'Enter');
@@ -286,6 +288,7 @@ export default async function seatControls({ page, shot, wait, baseUrl, log }) {
   );
 
   // ── the host's arrows: up from the options to its own controls ──
+  await press(page, 'KeyW');
   await press(page, 'KeyW');
   await press(page, 'KeyW');
   assertEqual(await controlsFocus(page, ROOM), 0, 'the controls of the host seat');

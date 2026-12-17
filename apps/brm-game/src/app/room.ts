@@ -9,6 +9,7 @@ import { MATCH_DEFAULTS } from '../config';
 import {
   AWAITED_PAD,
   BOT_DIFFICULTIES,
+  GAME_MODES,
   type DeviceId,
   type MenuAction,
   type MicState,
@@ -23,6 +24,7 @@ import {
   isGamepadDevice,
   isKeyboardDevice,
   isSeatDevice,
+  rowInMode,
   stepOption,
   stepSeatDevice,
   type LobbyRow,
@@ -45,6 +47,8 @@ export interface RoomView {
    * maps; the custom map of the room is always among them.
    */
   readonly arenas: readonly ArenaDef[];
+  /** The worlds of the adventure this computer has unlocked: the host may start from any of them. */
+  readonly worlds: number;
 }
 
 /** The voices of the room, as the room screen and the match show them (VoiceChat in contracts.ts). */
@@ -95,9 +99,13 @@ export function createRoomCursor(host: boolean): RoomCursor {
 /** Is the seat one of this computer's? */
 export const isLocalSeat = (view: RoomView, slot: number): boolean => view.room.seats[slot]?.peer === view.me;
 
-/** The options belong to the host, and the difficulty means nothing without CPU opponents. */
+/**
+ * The options belong to the host, each mode has its own, and the difficulty means nothing
+ * without CPU opponents.
+ */
 function optionEnabled(view: RoomView, row: OptionRow): boolean {
-  return isRoomHost(view) && (row !== 'difficulty' || view.room.options.cpuCount > 0);
+  const { options } = view.room;
+  return isRoomHost(view) && rowInMode(options.mode, row) && (row !== 'difficulty' || options.cpuCount > 0);
 }
 
 /**
@@ -126,6 +134,14 @@ export function localSeat(view: RoomView, device: SeatDevice): number {
 export function adjustRoomOptions(view: RoomView, row: OptionRow, delta: -1 | 1): RoomOptions | null {
   const { options, seats } = view.room;
   switch (row) {
+    case 'mode': {
+      const mode = stepOption(GAME_MODES, options.mode, delta);
+      return mode === options.mode ? null : { ...options, mode };
+    }
+    case 'world': {
+      const world = Math.min(Math.max(1, view.worlds) - 1, Math.max(0, options.world + delta));
+      return world === options.world ? null : { ...options, world };
+    }
     case 'cpu': {
       const cpuCount = Math.min(roomCpuLimit(seats), Math.max(0, options.cpuCount + delta));
       return cpuCount === options.cpuCount ? null : { ...options, cpuCount };

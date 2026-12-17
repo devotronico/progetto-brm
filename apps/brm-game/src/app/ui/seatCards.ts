@@ -4,6 +4,7 @@
  * arena card and the line that explains how to join.
  */
 import type { BotDifficulty, DeviceInfo, SlotLook } from '../../contracts';
+import type { AdventureWorld } from '../../sim/adventure';
 import type { ArenaDef } from '../../sim/types';
 import { T } from '../strings';
 import { h, setChildren, setText } from './dom';
@@ -161,6 +162,8 @@ export function arenaBlurb(arena: ArenaDef): string {
 export interface ArenaCard {
   readonly el: HTMLElement;
   show(arena: ArenaDef): void;
+  /** A world of the adventure: the map of its first stage, its name, enemy and a line about it. */
+  showWorld(world: AdventureWorld): void;
 }
 
 /** The selected arena: its map, name, size and a line about it. */
@@ -171,21 +174,33 @@ export function createArenaCard(): ArenaCard {
   const map = h('div', { class: 'mc-arena__map' });
   // By the map itself: a custom map that was edited is another object, with another drawing.
   const maps = new WeakMap<ArenaDef, SVGSVGElement>();
-  let shown: ArenaDef | null = null;
+  let shown: ArenaDef | AdventureWorld | null = null;
+  const drawMap = (arena: ArenaDef): void => {
+    let drawing = maps.get(arena);
+    if (drawing === undefined) {
+      drawing = miniMap(arena);
+      maps.set(arena, drawing);
+    }
+    setChildren(map, drawing);
+  };
   return {
     el: h('div', { class: 'mc-sheet mc-arena' }, map, h('div', { class: 'mc-arena__text' }, name, size, blurb)),
     show(arena: ArenaDef): void {
       if (arena === shown) return;
       shown = arena;
-      let drawing = maps.get(arena);
-      if (drawing === undefined) {
-        drawing = miniMap(arena);
-        maps.set(arena, drawing);
-      }
-      setChildren(map, drawing);
+      drawMap(arena);
       setText(name, arena.name);
       setText(blurb, arenaBlurb(arena));
       setText(size, T.lobby.arenaSize(arena.cols, arena.rows));
+    },
+    showWorld(world: AdventureWorld): void {
+      if (world === shown) return;
+      shown = world;
+      const first = world.maps[0];
+      if (first !== undefined) drawMap(first);
+      setText(name, world.name);
+      setText(blurb, world.blurb);
+      setText(size, T.lobby.worldFacts(T.enemies[world.enemy].name, T.adventure.traps[world.trap]));
     },
   };
 }

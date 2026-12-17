@@ -121,8 +121,21 @@ describe('rooms', () => {
     ]);
   });
 
+  it('in the adventure have no CPUs and start with a single human', () => {
+    const options = { ...DEFAULT_ROOM_OPTIONS, mode: 'adventure' as const, cpuCount: 3 };
+    const room = { seats: seats(null, 'kb1', null, null), options };
+    expect(roomSeatViews(room).map((view) => view.kind)).toEqual(['free', 'human', 'free', 'free']);
+    expect(roomParticipants(room)).toEqual([{ kind: 'human', slot: 1, peer: 'p1', device: 'kb1' }]);
+    expect(roomStartBlocker(room)).toBeNull();
+    expect(roomStartBlocker({ seats: seats(), options })).toBe('noHuman');
+    expect(roomStartBlocker({ seats: seats('kb1', AWAITED_PAD), options })).toBe('awaitingPad');
+  });
+
   it('keep only options the game offers', () => {
     const full = seats('kb1', 'kb2', 'kb3');
+    expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, mode: 'adventure', world: 4 }, full)?.world).toBe(4);
+    expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, world: 5 }, full)).toBeNull();
+    expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, world: 1.5 }, full)).toBeNull();
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, cpuCount: 3 }, full)?.cpuCount).toBe(1);
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, arenaId: 'nowhere' }, full)).toBeNull();
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, roundsToWin: 7 }, full)).toBeNull();
@@ -150,19 +163,37 @@ describe('messages', () => {
       hash: '0a1b2c3d',
     });
     expect(parseClientMessage('{"type":"over","round":0,"tick":90,"winner":1,"hash":"nothex!!"}')).toBeNull();
+    const options = {
+      mode: 'battle',
+      world: 0,
+      cpuCount: 1,
+      difficulty: 'hard',
+      arenaId: 'x',
+      roundsToWin: 3,
+      roundSeconds: 120,
+    };
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options }))).toEqual({ type: 'options', options });
     expect(
-      parseClientMessage(
-        '{"type":"options","options":{"cpuCount":1,"difficulty":"hard","arenaId":"x","roundsToWin":3,"roundSeconds":120}}',
-      ),
-    ).toEqual({
-      type: 'options',
-      options: { cpuCount: 1, difficulty: 'hard', arenaId: 'x', roundsToWin: 3, roundSeconds: 120 },
-    });
-    expect(
-      parseClientMessage(
-        '{"type":"options","options":{"cpuCount":1,"difficulty":"evil","arenaId":"x","roundsToWin":3,"roundSeconds":120}}',
-      ),
+      parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, difficulty: 'evil' } })),
     ).toBeNull();
+    // The mode and the world of the adventure (protocol 6).
+    const adventure = { ...options, mode: 'adventure', world: 4 };
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options: adventure }))).toEqual({
+      type: 'options',
+      options: adventure,
+    });
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, mode: 'party' } }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, world: 5 } }))).toBeNull();
+    const { mode: _mode, ...older } = options;
+    expect(parseClientMessage(JSON.stringify({ type: 'options', options: older }))).toBeNull();
+    // How a map of the adventure ended.
+    const over = { type: 'over', round: 2, tick: 900, winner: null, hash: '0a1b2c3d' };
+    expect(parseClientMessage(JSON.stringify({ ...over, outcome: 'cleared' }))).toEqual({
+      ...over,
+      outcome: 'cleared',
+    });
+    expect(parseClientMessage(JSON.stringify({ ...over, outcome: 'failed' }))).toEqual({ ...over, outcome: 'failed' });
+    expect(parseClientMessage(JSON.stringify({ ...over, outcome: 'won' }))).toBeNull();
     expect(parseClientMessage('{"type":"seat","device":""}')).toBeNull();
     expect(parseClientMessage('{"type":"device","slot":3,"device":"pad"}')).toEqual({
       type: 'device',
@@ -211,6 +242,21 @@ describe('messages', () => {
     });
     expect(parseServerMessage('{"type":"frames","round":1,"tick":0,"inputs":[]}')).toBeNull();
     expect(parseServerMessage('{"type":"frames","round":1,"tick":1,"inputs":[[36,36,36,36,36]]}')).toBeNull();
+    // The map of a round of the adventure.
+    expect(parseServerMessage('{"type":"round","round":3,"seed":7,"bots":[1],"stage":14}')).toEqual({
+      type: 'round',
+      round: 3,
+      seed: 7,
+      bots: [1],
+      stage: 14,
+    });
+    expect(parseServerMessage('{"type":"round","round":3,"seed":7,"bots":[]}')).toEqual({
+      type: 'round',
+      round: 3,
+      seed: 7,
+      bots: [],
+    });
+    expect(parseServerMessage('{"type":"round","round":3,"seed":7,"bots":[],"stage":15}')).toBeNull();
     expect(parseServerMessage('{"type":"refused","reason":"full"}')).toEqual({ type: 'refused', reason: 'full' });
     expect(parseServerMessage('{"type":"refused","reason":"bored"}')).toBeNull();
     expect(
@@ -222,6 +268,8 @@ describe('messages', () => {
               { kind: 'human', slot: 0, peer: 'p1', device: 'kb1' },
               { kind: 'bot', slot: 1, difficulty: 'easy' },
             ],
+            mode: 'battle',
+            world: 0,
             arenaId: 'piazza',
             roundsToWin: 3,
             roundSeconds: 120,
@@ -230,6 +278,20 @@ describe('messages', () => {
         }),
       ),
     ).not.toBeNull();
+    const adventure = {
+      participants: [{ kind: 'human', slot: 0, peer: 'p1', device: 'kb1' }],
+      mode: 'adventure',
+      world: 2,
+      arenaId: 'avventura-3-1',
+      roundsToWin: 1,
+      roundSeconds: 0,
+      difficulty: 'normal',
+    };
+    expect(parseServerMessage(JSON.stringify({ type: 'match', settings: adventure }))).toEqual({
+      type: 'match',
+      settings: adventure,
+    });
+    expect(parseServerMessage(JSON.stringify({ type: 'match', settings: { ...adventure, world: -1 } }))).toBeNull();
   });
 });
 

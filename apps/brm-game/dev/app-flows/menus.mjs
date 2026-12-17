@@ -69,7 +69,7 @@ export default async function menus({ page, shot, wait, log }) {
   );
 
   // ── how to play, reached with the arrow keys ──
-  await pressTimes(page, 'ArrowDown', 3);
+  await pressTimes(page, 'ArrowDown', 4);
   assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Come si gioca', 'cursor moved with the arrows');
   await press(page, 'Enter');
   await expectScreen(page, 'howto');
@@ -77,9 +77,10 @@ export default async function menus({ page, shot, wait, log }) {
   await shot('01-howto');
   assertEqual(
     await page.evaluate(() => document.querySelectorAll('.mc-legend__row').length),
-    6,
-    'six pickups in the legend',
+    11,
+    'six pickups and five enemies in the legend',
   );
+  assert((await textOf(page, '.mc-howto__adventure')).startsWith('Avventura'), 'the adventure beside the back button');
   assertEqual(
     await page.evaluate(() =>
       [...document.querySelectorAll('.mc-controls__device')].map((device) => device.textContent.trim()),
@@ -182,11 +183,12 @@ export default async function menus({ page, shot, wait, log }) {
   await expectScreen(page, 'lobby');
   await wait(SCREEN_GUARD_MS);
   const startRounds = (await renderLog(page)).startRound;
-  await page.click('.mc-lobby__options .mc-row:nth-child(3) .mc-row__arrow:last-child');
+  // The arena is the fourth option, after the mode, the CPU opponents and the difficulty.
+  await page.click('.mc-lobby__options .mc-row:nth-child(4) .mc-row__arrow:last-child');
   assert((await renderLog(page)).startRound === startRounds + 1, 'changing the arena restarts the preview round');
   const arenaName = await textOf(page, '.mc-arena__name');
   assertEqual(
-    await textOf(page, '.mc-lobby__options .mc-row:nth-child(3) .mc-row__value'),
+    await textOf(page, '.mc-lobby__options .mc-row:nth-child(4) .mc-row__value'),
     arenaName,
     'arena row and preview agree',
   );
@@ -201,9 +203,9 @@ export default async function menus({ page, shot, wait, log }) {
     1,
     'the IJKL keyboard joined',
   );
-  await page.click('.mc-lobby__options .mc-row:nth-child(1) .mc-row__arrow:last-child');
-  await page.click('.mc-lobby__options .mc-row:nth-child(1) .mc-row__arrow:last-child');
-  assertEqual(await textOf(page, '.mc-lobby__options .mc-row:nth-child(1) .mc-row__value'), '3', 'three CPU opponents');
+  await page.click('.mc-lobby__options .mc-row:nth-child(2) .mc-row__arrow:last-child');
+  await page.click('.mc-lobby__options .mc-row:nth-child(2) .mc-row__arrow:last-child');
+  assertEqual(await textOf(page, '.mc-lobby__options .mc-row:nth-child(2) .mc-row__value'), '3', 'three CPU opponents');
   await page.click('.mc-seat__leave');
   assertEqual(
     await page.evaluate(() => document.querySelectorAll('.mc-lobby:not(.mc-room) .mc-seat.is-human').length),

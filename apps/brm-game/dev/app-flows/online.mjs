@@ -78,8 +78,8 @@ export default async function online({ page, shot, wait, baseUrl, log }) {
   // ── the host: menu → "Gioca online" → create a room ──
   await press(page, 'Space');
   await expectScreen(page, 'menu');
-  await press(page, 'ArrowDown');
-  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca online', 'the second entry');
+  await pressTimes(page, 'ArrowDown', 2);
+  assertEqual(await textOf(page, '.mc-menu .mc-button.is-focused'), 'Gioca online', 'the third entry');
   await press(page, 'Enter');
   await expectScreen(page, 'online');
   assertEqual(await textOf(page, '.mc-online .mc-button.is-focused'), 'Crea una stanza', 'the cursor on create');
@@ -157,7 +157,7 @@ export default async function online({ page, shot, wait, baseUrl, log }) {
     'guest waits',
   );
   assert(
-    await guest.page.evaluate(() => document.querySelectorAll('.mc-room .mc-row.is-readonly').length === 5),
+    await guest.page.evaluate(() => document.querySelectorAll('.mc-room .mc-row.is-readonly').length === 7),
     'the guest only reads the options',
   );
   await shot('02-room-host');
@@ -173,7 +173,7 @@ export default async function online({ page, shot, wait, baseUrl, log }) {
   // ── a third computer is turned away while the match is on ──
   const late = await openComputer(page, baseUrl, '');
   await press(late.page, 'Space');
-  await press(late.page, 'ArrowDown');
+  await pressTimes(late.page, 'ArrowDown', 2);
   await press(late.page, 'Enter');
   await expectScreen(late.page, 'online');
   await press(late.page, 'ArrowDown');

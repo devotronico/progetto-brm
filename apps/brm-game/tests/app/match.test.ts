@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchSettings, Participant } from '../../src/contracts';
+import { ADVENTURE_STAGES, MAPS_PER_WORLD, adventureStage } from '../../src/sim/adventure';
 import { ARENAS } from '../../src/sim/arenas';
 import { createGame } from '../../src/sim/game';
 import {
+  adventureComplete,
   createMatch,
   freshSeed,
   handOverToBots,
+  matchArena,
   matchWinner,
   netMatchSettings,
   participantTag,
+  playedStage,
   recordRound,
   roundConfig,
   roundRenderInfo,
@@ -245,6 +249,8 @@ describe('online matches', () => {
           { kind: 'bot', slot: 2, difficulty: 'hard' },
           { kind: 'human', slot: 3, peer: 'p1', device: 'pad0' },
         ],
+        mode: 'battle',
+        world: 0,
         arenaId: ARENAS[0]!.id,
         roundsToWin: 2,
         roundSeconds: 90,
@@ -293,5 +299,94 @@ describe('online matches', () => {
     ]);
     expect(handed.scores).toEqual([0, 1]);
     expect(handed.roundsPlayed).toBe(1);
+  });
+});
+
+describe('the adventure', () => {
+  const start = (world = 0, participants: Participant[] = [human(0), human(2)]): MatchSettings => ({
+    participants,
+    arenaId: adventureStage(world * MAPS_PER_WORLD).arena.id,
+    roundsToWin: 1,
+    roundSeconds: 0,
+    adventure: { startStage: world * MAPS_PER_WORLD },
+  });
+  const cleared = { winner: null, kills: [0, 0], outcome: 'cleared' as const, enemies: [3, 1], strikes: [2, 1] };
+  const failed = { winner: null, kills: [0, 1], outcome: 'failed' as const, enemies: [1, 0], strikes: [0, 0] };
+
+  it('takes humans only, from the first map of a world', () => {
+    expect(settingsProblem(start(3))).toBeNull();
+    expect(settingsProblem(start(0, [human(0), bot(1)]))).not.toBeNull();
+    expect(settingsProblem({ ...start(), adventure: { startStage: 1 } })).not.toBeNull();
+    expect(settingsProblem({ ...start(), adventure: { startStage: ADVENTURE_STAGES } })).not.toBeNull();
+    expect(settingsProblem({ ...start(), arenaId: ARENAS[0]!.id })).not.toBeNull();
+    expect(() => createMatch(start(0, [bot(0)]))).toThrow();
+  });
+
+  it('plays the map of its stage, everybody on their own spawn, with no time limit', () => {
+    const match = createMatch(start(1));
+    expect(match.adventure).toMatchObject({ stage: MAPS_PER_WORLD, tries: 1, lastOutcome: null, out: [] });
+    expect(matchArena(match)).toBe(adventureStage(MAPS_PER_WORLD).arena);
+    const config = roundConfig(match, matchArena(match), 9);
+    expect(config.roundSeconds).toBe(0);
+    expect(config.players).toEqual([
+      { slot: 0, spawn: 0 },
+      { slot: 2, spawn: 1 },
+    ]);
+    expect(createGame(config).adventure?.generator.hp).toBeGreaterThan(0);
+  });
+
+  it('goes on to the next map once one is cleared, and tries a lost one again', () => {
+    let match = recordRound(createMatch(start()), failed);
+    expect(match.adventure).toMatchObject({ stage: 0, tries: 2, lastOutcome: 'failed' });
+    expect(playedStage(match)).toEqual({ world: 0, map: 0 });
+    match = recordRound(match, cleared);
+    expect(match.adventure).toMatchObject({ stage: 1, tries: 1, lastOutcome: 'cleared' });
+    expect(match.adventure?.enemies).toEqual([4, 1]);
+    expect(match.adventure?.strikes).toEqual([2, 1]);
+    expect(playedStage(match)).toEqual({ world: 0, map: 0 });
+    expect(matchArena(match)).toBe(adventureStage(1).arena);
+    expect(matchWinner(match)).toBeNull();
+    expect(adventureComplete(match)).toBe(false);
+  });
+
+  it('is won once the last map is cleared', () => {
+    let match = createMatch(start(4));
+    for (let map = 0; map < MAPS_PER_WORLD; map++) match = recordRound(match, cleared);
+    expect(adventureComplete(match)).toBe(true);
+    expect(playedStage(match)).toEqual({ world: 4, map: MAPS_PER_WORLD - 1 });
+    // Whoever defeated more enemies comes first.
+    expect(standings({ ...match, adventure: { ...match.adventure!, enemies: [1, 5] } })).toEqual([1, 0]);
+  });
+
+  it('leaves out the players of a computer that left, from the next map', () => {
+    const match = handOverToBots(createMatch(start()), [1], 'hard');
+    expect(match.settings.participants).toEqual(start().participants);
+    expect(match.adventure?.out).toEqual([1]);
+    const config = roundConfig(match, matchArena(match), 1);
+    expect(config.players[1]).toEqual({ slot: 2, spawn: 1, out: true });
+    expect(createGame(config).players[1]?.alive).toBe(false);
+  });
+
+  it('online starts from the world of the room', () => {
+    const settings = netMatchSettings(
+      {
+        participants: [{ kind: 'human', slot: 0, peer: 'p1', device: 'kb1' }],
+        mode: 'adventure',
+        world: 2,
+        arenaId: 'ignored',
+        roundsToWin: 3,
+        roundSeconds: 90,
+        difficulty: 'easy',
+      },
+      'p1',
+      (device): device is 'kb1' => device === 'kb1',
+    );
+    expect(settings).toEqual({
+      participants: [{ kind: 'human', slot: 0, device: 'kb1' }],
+      arenaId: adventureStage(2 * MAPS_PER_WORLD).arena.id,
+      roundsToWin: 1,
+      roundSeconds: 0,
+      adventure: { startStage: 2 * MAPS_PER_WORLD },
+    });
   });
 });

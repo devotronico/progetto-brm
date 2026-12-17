@@ -1,6 +1,6 @@
 /**
  * The lobby ("Chi gioca?") as a reducer: seats and the controls of their players,
- * CPU opponents, match options and the shared cursor. The screen (ui/lobbyScreen.ts)
+ * the mode (battle or adventure), CPU opponents, match options and the shared cursor. The screen (ui/lobbyScreen.ts)
  * only draws the state and turns input into actions; sounds and navigation come
  * back as effects.
  */
@@ -11,25 +11,49 @@ import {
   GAMEPAD_DEVICES,
   KEYBOARD_DEVICES,
   SLOT_COUNT,
+  GAME_MODES,
   type BotDifficulty,
   type DeviceId,
+  type GameMode,
   type MatchSettings,
   type MenuAction,
   type Participant,
   type SeatDevice,
   type SoundName,
 } from '../contracts';
+import { WORLD_COUNT, adventureStage, worldStart } from '../sim/adventure';
 import type { ArenaDef } from '../sim/types';
 import { stepFocus } from './focus';
 
 /**
  * Rows the cursor goes through, top to bottom. 'controls' are the arrows of the seat
  * under the seat cursor - the way its player plays - and exist only on a player's seat.
+ * The battle has no 'world'; the adventure has 'world' instead of 'cpu' … 'time'.
  */
-export const LOBBY_ROWS = ['seats', 'controls', 'cpu', 'difficulty', 'arena', 'rounds', 'time', 'start'] as const;
+export const LOBBY_ROWS = [
+  'seats',
+  'controls',
+  'mode',
+  'cpu',
+  'difficulty',
+  'arena',
+  'world',
+  'rounds',
+  'time',
+  'start',
+] as const;
 export type LobbyRow = (typeof LOBBY_ROWS)[number];
 /** Rows of the options sheet, whose value changes with left / right. */
 export type OptionRow = Exclude<LobbyRow, 'seats' | 'controls' | 'start'>;
+
+/** The rows of the battle only. */
+const BATTLE_ROWS: readonly LobbyRow[] = ['cpu', 'difficulty', 'arena', 'rounds', 'time'];
+
+/** Does this row belong to the mode? The seats, the controls, the mode and the start are in both. */
+export function rowInMode(mode: GameMode, row: LobbyRow): boolean {
+  if (row === 'world') return mode === 'adventure';
+  return mode === 'battle' || !BATTLE_ROWS.includes(row);
+}
 
 /** At least one seat is always left for a human. */
 export const MAX_CPUS = SLOT_COUNT - 1;
@@ -57,6 +81,11 @@ export function stepSeatDevice(current: SeatDevice, others: readonly string[], d
 export interface LobbyState {
   /** Device of the human on each seat (AWAITED_PAD while it waits for a controller), or null. */
   readonly seats: readonly (SeatDevice | null)[];
+  readonly mode: GameMode;
+  /** Adventure: the world it starts from (from 0), one of the first `worlds`. */
+  readonly world: number;
+  /** Adventure: worlds unlocked so far (1 … WORLD_COUNT). */
+  readonly worlds: number;
   /** CPU opponents; never more than the seats the humans leave free. */
   readonly cpuCount: number;
   readonly difficulty: BotDifficulty;
@@ -103,18 +132,38 @@ export type SeatView = { kind: 'human'; device: SeatDevice } | { kind: 'cpu' } |
 /** Why the match cannot start yet. */
 export type StartBlocker = 'noHuman' | 'awaitingPad' | 'tooFew';
 
-export function createLobby(): LobbyState {
+/**
+ * A fresh lobby for that mode. `worlds`: the worlds of the adventure unlocked so far
+ * (adventureProgress.ts); the world row starts on the last of them.
+ */
+export function createLobby(mode: GameMode = 'battle', worlds = 1): LobbyState {
+  const unlocked = Math.min(WORLD_COUNT, Math.max(1, Math.floor(worlds)));
   return {
     seats: new Array<DeviceId | null>(SLOT_COUNT).fill(null),
+    mode,
+    world: unlocked - 1,
+    worlds: unlocked,
     cpuCount: 1,
     difficulty: 'normal',
     arenaIndex: 0,
     roundsToWin: MATCH_DEFAULTS.roundsToWin,
     roundSeconds: MATCH_DEFAULTS.roundSeconds,
     // Never on the start button: a player who joins with the action key must not start the match by pressing it twice.
-    row: 'arena',
+    row: mode === 'adventure' ? 'world' : 'arena',
     seatCursor: 0,
   };
+}
+
+/**
+ * The lobby as the menu opens it for a mode (Gioca, Avventura), with the worlds unlocked so far: the
+ * players stay seated. The world row follows a newly unlocked world; the cursor goes to the
+ * first option of the mode when its row is not there.
+ */
+export function lobbyForMode(state: LobbyState, mode: GameMode, worlds: number): LobbyState {
+  const unlocked = Math.min(WORLD_COUNT, Math.max(1, Math.floor(worlds)));
+  const world = unlocked > state.worlds ? unlocked - 1 : Math.min(state.world, unlocked - 1);
+  const next = { ...state, mode, world, worlds: unlocked };
+  return rowInMode(mode, next.row) ? next : { ...next, row: mode === 'adventure' ? 'world' : 'arena' };
 }
 
 export function humanCount(state: LobbyState): number {
@@ -126,9 +175,9 @@ export function cpuLimit(state: LobbyState): number {
   return Math.min(MAX_CPUS, SLOT_COUNT - humanCount(state));
 }
 
-/** What sits on each seat: humans where they joined, CPUs on the first free seats. */
+/** What sits on each seat: humans where they joined, CPUs on the first free seats (none in the adventure). */
 export function seatViews(state: LobbyState): SeatView[] {
-  let cpus = Math.min(state.cpuCount, cpuLimit(state));
+  let cpus = state.mode === 'adventure' ? 0 : Math.min(state.cpuCount, cpuLimit(state));
   return state.seats.map((device): SeatView => {
     if (device !== null) return { kind: 'human', device };
     if (cpus > 0) {
@@ -139,21 +188,27 @@ export function seatViews(state: LobbyState): SeatView[] {
   });
 }
 
-/** A match needs at least one human, a controller on every seat that waits for one, and at least two participants. */
+/**
+ * A match needs at least one human, a controller on every seat that waits for one, and at
+ * least two participants - the adventure, one.
+ */
 export function startBlocker(state: LobbyState): StartBlocker | null {
   const humans = humanCount(state);
   if (humans === 0) return 'noHuman';
   if (state.seats.includes(AWAITED_PAD)) return 'awaitingPad';
+  if (state.mode === 'adventure') return null;
   if (humans + Math.min(state.cpuCount, cpuLimit(state)) < 2) return 'tooFew';
   return null;
 }
 
 /**
- * The difficulty means nothing without CPU opponents, and the controls belong to a
- * player's seat: rows that do not apply are skipped by the cursor (the difficulty
- * is also greyed).
+ * The difficulty means nothing without CPU opponents, the controls belong to a
+ * player's seat, and each mode has its own options: rows that do not apply are
+ * skipped by the cursor (the difficulty is also greyed, the rows of the other
+ * mode hidden).
  */
 export function isRowEnabled(state: LobbyState, row: LobbyRow): boolean {
+  if (!rowInMode(state.mode, row)) return false;
   if (row === 'controls') return (state.seats[state.seatCursor] ?? null) !== null;
   return row !== 'difficulty' || state.cpuCount > 0;
 }
@@ -168,6 +223,11 @@ export function buildMatchSettings(state: LobbyState, arenas: readonly ArenaDef[
     if (seat.kind === 'cpu') return [{ kind: 'bot', slot, difficulty: state.difficulty }];
     return [];
   });
+  if (state.mode === 'adventure') {
+    const startStage = worldStart(state.world);
+    const arenaId = adventureStage(startStage).arena.id;
+    return { participants, arenaId, roundsToWin: 1, roundSeconds: 0, adventure: { startStage } };
+  }
   const arena = arenas[state.arenaIndex] ?? arenas[0];
   if (arena === undefined) throw new Error('The arena catalogue is empty');
   const { roundsToWin, roundSeconds } = state;
@@ -189,6 +249,14 @@ export function stepOption<V>(options: readonly V[], current: V, delta: -1 | 1):
  */
 function adjustOption(state: LobbyState, row: OptionRow, delta: -1 | 1, arenaCount: number): LobbyState {
   switch (row) {
+    case 'mode': {
+      const mode = stepOption(GAME_MODES, state.mode, delta);
+      return mode === state.mode ? state : { ...state, mode };
+    }
+    case 'world': {
+      const world = Math.min(state.worlds - 1, Math.max(0, state.world + delta));
+      return world === state.world ? state : { ...state, world };
+    }
     case 'cpu': {
       const cpuCount = Math.min(cpuLimit(state), Math.max(0, state.cpuCount + delta));
       return cpuCount === state.cpuCount ? state : { ...state, cpuCount };
@@ -230,8 +298,10 @@ function settle(state: LobbyState, arenaCount: number): LobbyState {
   const next =
     cpuCount === state.cpuCount && arenaIndex === state.arenaIndex ? state : { ...state, cpuCount, arenaIndex };
   if (isRowEnabled(next, next.row)) return next;
-  // The cursor cannot stay on a row that no longer applies: it goes up one, to the seat or to the CPU count.
-  return { ...next, row: LOBBY_ROWS[LOBBY_ROWS.indexOf(next.row) - 1] ?? 'seats' };
+  // The cursor cannot stay on a row that no longer applies: it goes up to the nearest one that does,
+  // the seat or the CPU count.
+  const above = LOBBY_ROWS.slice(0, LOBBY_ROWS.indexOf(next.row)).findLast((row) => isRowEnabled(next, row));
+  return { ...next, row: above ?? 'seats' };
 }
 
 function withSeat(state: LobbyState, seat: number, device: SeatDevice | null): LobbyState {

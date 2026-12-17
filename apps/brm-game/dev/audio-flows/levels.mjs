@@ -48,7 +48,18 @@ export default async function levels({ page, log }) {
     out.suddenDeath = await measure(2, (v) => sfx.suddenDeathStarted(v));
     out.ringWarning = await measure(3, (v) => sfx.ringWarning(v));
     out.ringCollapsed = await measure(2, (v) => sfx.ringCollapsed(v));
-    for (const track of ['menu', 'battle', 'finale']) {
+    out.diedTrap = await measure(1, (v) => sfx.playerDied(v, 0, 'trap'));
+    for (const kind of ['zombie', 'slime', 'mummy', 'alien', 'robot']) {
+      out[`spawned:${kind}`] = await measure(1, (v) => sfx.enemySpawned(v, 0, kind));
+    }
+    out.generatorHit = await measure(1, (v) => sfx.generatorHit(v, 0, 0.2));
+    out.generatorHitLast = await measure(1, (v) => sfx.generatorHit(v, 0, 1));
+    out.generatorDestroyed = await measure(2, (v) => sfx.generatorDestroyed(v, 0));
+    for (const kind of ['hands', 'fire', 'sand', 'beam', 'laser']) {
+      out[`trapWarning:${kind}`] = await measure(2, (v) => sfx.trapWarning(v, 0, kind));
+      out[`trapStruck:${kind}`] = await measure(2, (v) => sfx.trapStruck(v, 0, kind));
+    }
+    for (const track of Object.keys(music.TRACKS)) {
       const def = music.TRACKS[track];
       out[`music:${track}`] = await measure(10, (v) => {
         let at = 0.05;

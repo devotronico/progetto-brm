@@ -1,0 +1,773 @@
+/**
+ * The enemy generator of a map of the adventure: one model per world (it
+ * follows the kind of enemy it sends out), drawn on the cell the sim keeps as
+ * Wall while it stands. It breathes with a slow pulse, glows brighter and draws
+ * motes in as the next enemy is due, flinches and cracks when a blast reaches
+ * it - the cracks spread as its hits run out - and bursts into debris when it is
+ * destroyed, leaving a low heap of smouldering rubble behind. A ring of light
+ * on the floor marks it as the thing to blow up; it turns faster and brightens
+ * as the next enemy is due.
+ */
+import {
+  AdditiveBlending,
+  Color,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhongMaterial,
+  PlaneGeometry,
+  type BufferGeometry,
+  type CanvasTexture,
+  type Scene,
+} from 'three';
+import { createPainting, paintingToTexture } from '../core/canvas';
+import type { EnemyKind, GameEvent, GameState } from '../../sim/types';
+import { clamp01, damp, easeOutBack, TAU, type Rng } from '../core/math';
+import { ball, cyl, lathe, mergeParts, part, rbox, shadeVertical, torus, xf } from '../core/model';
+import type { Effects } from '../fx/effects';
+import type { ArenaView } from '../world/arena';
+
+/** Seconds a hit keeps the generator shaking and its core blazing white. */
+const HIT_SECONDS = 0.35;
+/** The last stretch of the cooldown, in ticks, during which it visibly gathers the next enemy. */
+const CHARGE_TICKS = 75;
+/** Seconds the core flares after sending out an enemy. */
+const SPAWN_FLARE_SECONDS = 0.4;
+const CRACK_COUNT = 6;
+/** The generator is a little larger than a cell: it is the target of the map. */
+const SCALE = 1.2;
+/** Seconds the rubble keeps smoking. */
+const SMOULDER_SECONDS = 5;
+/** Side of the ring of light on the floor (world units). */
+const AURA_SIZE = 2;
+
+const _white = new Color(1, 1, 1);
+const _color = new Color();
+
+/** A world's generator: the solid body, the glowing part, where its cracks go, what it leaves behind. */
+interface GeneratorLook {
+  readonly body: BufferGeometry;
+  /** The glowing part (a portal, a brew, an eye, an egg, a lens), drawn with the core material. */
+  readonly core: BufferGeometry;
+  /** Something of the core that floats and turns above or in front of the body (optional). */
+  readonly orb: BufferGeometry | null;
+  readonly orbY: number;
+  /** Height of the middle of the glowing part, for the effects. */
+  readonly coreY: number;
+  readonly height: number;
+  /** Colour of the glow (HDR: over 1 it blooms). */
+  readonly glow: Color;
+  /** Colour of its sparks and motes. */
+  readonly spark: Color;
+  /** Colour of the cracks: they leak the glow, or show dark on a glowing shell. */
+  readonly crack: Color;
+  /** Colours of the chips and debris. */
+  readonly palette: readonly Color[];
+  readonly cracks: readonly Matrix4[];
+  readonly rubble: BufferGeometry;
+}
+
+/** The ring of light under a generator: a band with ticks and a soft inner glow, white on black (additive). */
+function paintAura(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  const glow = ctx.createRadialGradient(c, c, c * 0.25, c, c, c * 0.95);
+  glow.addColorStop(0, 'rgba(255,255,255,0)');
+  glow.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+  glow.addColorStop(0.8, 'rgba(255,255,255,0.05)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = size * 0.022;
+  ctx.beginPath();
+  ctx.arc(c, c, c * 0.8, 0, TAU);
+  ctx.stroke();
+  ctx.lineWidth = size * 0.01;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  ctx.arc(c, c, c * 0.66, 0, TAU);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = size * 0.026;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const r0 = c * (i % 3 === 0 ? 0.84 : 0.86);
+    const r1 = c * (i % 3 === 0 ? 0.95 : 0.91);
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+    ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  return paintingToTexture(p);
+}
+
+/** One crack: a jagged line of three thin slivers, ~0.26 long, on the XY plane (it faces +Z). */
+function buildCrack(): BufferGeometry {
+  return mergeParts([
+    part(rbox(0.028, 0.11, 0.012, 0.004), 0xffffff, xf(0, 0.06, 0, 0, 0, 0.45)),
+    part(rbox(0.024, 0.1, 0.012, 0.004), 0xffffff, xf(-0.02, -0.025, 0, 0, 0, -0.35)),
+    part(rbox(0.02, 0.08, 0.012, 0.004), 0xffffff, xf(0.012, -0.1, 0, 0, 0, 0.3)),
+    part(rbox(0.016, 0.06, 0.012, 0.004), 0xffffff, xf(0.05, 0.02, 0, 0, 0, 1.2)),
+  ]);
+}
+
+/** A low heap of broken pieces in the colours of the body (deterministic). */
+function buildRubble(palette: readonly number[]): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  const pieces: readonly [number, number, number, number, number][] = [
+    [-0.22, -0.18, 0.24, 0.1, 0.4],
+    [0.18, -0.2, 0.2, 0.12, -0.6],
+    [0.05, 0.15, 0.28, 0.09, 1.1],
+    [-0.25, 0.2, 0.16, 0.08, 0.2],
+    [0.27, 0.16, 0.18, 0.1, -0.3],
+    [0, -0.02, 0.22, 0.14, 0.8],
+    [-0.08, 0.32, 0.12, 0.06, 0.5],
+    [0.32, -0.02, 0.12, 0.07, 1.4],
+  ];
+  pieces.forEach(([x, z, size, height, turn], i) => {
+    parts.push(
+      part(
+        rbox(size, height, size * 0.8, 0.02),
+        palette[i % palette.length]!,
+        xf(x, height / 2, z, (i % 3) * 0.12, turn, (i % 2) * 0.15),
+      ),
+    );
+  });
+  return shadeVertical(mergeParts(parts), 0, 0.15, 0.55);
+}
+
+/** A crack placed on a surface at (x, y, z), turned `ry` around Y (0 = facing +Z) and `rz` in its plane. */
+const crackAt = (x: number, y: number, z: number, ry: number, rz: number, size = 1): Matrix4 =>
+  xf(x, y, z, 0, ry, rz, size);
+
+// ───────────────────────────── the five looks ─────────────────────────────
+
+/** Cimitero: a little stone crypt whose doorway is a portal of green mist. */
+function buildCrypt(): GeneratorLook {
+  const STONE = 0x7a7686;
+  const STONE_DARK = 0x4c4858;
+  const MOSS = 0x587a40;
+  const RECESS = 0x15131c;
+  const parts = [
+    part(rbox(0.94, 0.1, 0.9, 0.03), STONE_DARK, xf(0, 0.05, 0)),
+    part(rbox(0.66, 0.06, 0.18, 0.02), STONE, xf(0, 0.13, 0.33)),
+    part(rbox(0.84, 0.92, 0.2, 0.03), STONE, xf(0, 0.56, -0.33)),
+    part(rbox(0.5, 0.78, 0.06, 0.01), RECESS, xf(0, 0.5, -0.21)),
+    part(rbox(0.17, 0.86, 0.17, 0.03), STONE, xf(-0.33, 0.53, 0.0)),
+    part(rbox(0.17, 0.86, 0.17, 0.03), STONE, xf(0.33, 0.53, 0.0)),
+    part(rbox(0.22, 0.06, 0.22, 0.02), STONE_DARK, xf(-0.33, 0.13, 0)),
+    part(rbox(0.22, 0.06, 0.22, 0.02), STONE_DARK, xf(0.33, 0.13, 0)),
+    part(rbox(0.92, 0.16, 0.42, 0.03), STONE, xf(0, 1.02, -0.12)),
+    // The pediment: a squat triangle of stone over the lintel.
+    part(cyl(0.34, 0.34, 0.36, 3), STONE_DARK, xf(0, 1.12, -0.12, -Math.PI / 2, 0, 0, 1, 1, 0.42)),
+    part(rbox(0.07, 0.34, 0.07, 0.015), STONE, xf(0, 1.38, -0.12)),
+    part(rbox(0.22, 0.07, 0.07, 0.015), STONE, xf(0, 1.44, -0.12)),
+    part(rbox(0.26, 0.04, 0.22, 0.02), MOSS, xf(-0.28, 1.11, 0.02, 0, 0.3, 0)),
+    part(rbox(0.16, 0.035, 0.12, 0.015), MOSS, xf(0.36, 0.1, 0.36, 0, -0.4, 0)),
+    part(rbox(0.12, 0.3, 0.05, 0.015), MOSS, xf(0.36, 0.3, 0.09)),
+  ];
+  // An arched doorway of mist, a brighter swirl in the middle.
+  const core = mergeParts([
+    part(rbox(0.44, 0.5, 0.03, 0.012), 0xffffff, xf(0, 0.39, -0.17)),
+    part(cyl(0.22, 0.22, 0.03, 18), 0xffffff, xf(0, 0.63, -0.17, Math.PI / 2, 0, 0)),
+    part(ball(0.1, 10, 8), 0xffffff, xf(0, 0.5, -0.15, 0, 0, 0, 1.6, 2.4, 0.3)),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.2, 0.55),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: 0.5,
+    height: 1.45,
+    glow: new Color(0.42, 2.3, 0.55),
+    spark: new Color(0.5, 1, 0.42),
+    crack: new Color(0.5, 2.4, 0.55),
+    palette: [new Color(STONE), new Color(STONE_DARK), new Color(MOSS)],
+    cracks: [
+      crackAt(-0.33, 0.36, 0.09, 0, 0.2),
+      crackAt(0.33, 0.7, 0.09, 0, -0.3),
+      crackAt(-0.2, 1.02, 0.095, 0, 1.3),
+      crackAt(0.24, 1.0, 0.095, 0, -1.1),
+      crackAt(0.33, 0.3, 0.09, 0, 2.6),
+      crackAt(-0.33, 0.78, 0.09, 0, 3.4),
+    ],
+    rubble: buildRubble([STONE, STONE_DARK, STONE, MOSS]),
+  };
+}
+
+/** Fiaba: an iron cauldron over a log fire, brimming with glowing pink brew, a crystal turning above it. */
+function buildCauldron(): GeneratorLook {
+  const IRON = 0x36313f;
+  const IRON_HI = 0x5d566c;
+  const WOOD = 0x7b4a2a;
+  const EMBER = 0xe0702a;
+  const GOLD = 0xd8a640;
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + 0.3;
+    parts.push(part(rbox(0.56, 0.08, 0.09, 0.03), WOOD, xf(0, 0.05 + i * 0.012, 0, 0, a, 0)));
+    parts.push(part(cyl(0.035, 0.028, 0.24, 8), IRON, xf(Math.cos(a) * 0.25, 0.12, Math.sin(a) * 0.25, 0, 0, 0)));
+  }
+  parts.push(part(ball(0.12, 10, 6), EMBER, xf(0, 0.06, 0, 0, 0, 0, 1.4, 0.35, 1.4)));
+  parts.push(
+    part(
+      lathe(
+        [
+          [0, 0.17],
+          [0.2, 0.17],
+          [0.33, 0.22],
+          [0.42, 0.36],
+          [0.43, 0.48],
+          [0.39, 0.6],
+          [0.36, 0.66],
+          [0, 0.66],
+        ],
+        22,
+      ),
+      IRON,
+    ),
+  );
+  parts.push(part(torus(0.37, 0.045, 8, 28), IRON_HI, xf(0, 0.665, 0, Math.PI / 2)));
+  parts.push(part(torus(0.43, 0.018, 6, 28), GOLD, xf(0, 0.46, 0, Math.PI / 2)));
+  parts.push(part(torus(0.07, 0.018, 6, 12), IRON_HI, xf(-0.45, 0.55, 0, 0, Math.PI / 2, 0)));
+  parts.push(part(torus(0.07, 0.018, 6, 12), IRON_HI, xf(0.45, 0.55, 0, 0, Math.PI / 2, 0)));
+  const core = mergeParts([
+    part(cyl(0.34, 0.34, 0.03, 22), 0xffffff, xf(0, 0.675, 0)),
+    part(ball(0.08, 10, 6), 0xffffff, xf(0.12, 0.7, 0.06, 0, 0, 0, 1, 0.7, 1)),
+    part(ball(0.06, 10, 6), 0xffffff, xf(-0.14, 0.7, -0.05, 0, 0, 0, 1, 0.7, 1)),
+    part(ball(0.05, 10, 6), 0xffffff, xf(-0.02, 0.69, 0.16, 0, 0, 0, 1, 0.6, 1)),
+    // Brew running down over the rim.
+    part(ball(0.05, 8, 6), 0xffffff, xf(0.3, 0.6, 0.2, 0, 0, 0, 0.7, 1.6, 0.7)),
+    part(ball(0.04, 8, 6), 0xffffff, xf(-0.33, 0.58, 0.14, 0, 0, 0, 0.7, 1.8, 0.7)),
+  ]);
+  const orb = mergeParts([
+    part(cyl(0, 0.1, 0.16, 6), 0xffffff, xf(0, 0.08, 0)),
+    part(cyl(0.1, 0, 0.12, 6), 0xffffff, xf(0, -0.06, 0)),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 0.7, 0.5),
+    core,
+    orb,
+    orbY: 1.08,
+    coreY: 0.72,
+    height: 1.25,
+    glow: new Color(2.1, 0.55, 1.75),
+    spark: new Color(1, 0.45, 0.85),
+    crack: new Color(2.2, 0.6, 1.8),
+    palette: [new Color(IRON), new Color(IRON_HI), new Color(WOOD), new Color(GOLD)],
+    cracks: [0.2, -0.55, 0.9, -1.2, 0.45, -0.15].map((a, i) =>
+      crackAt(Math.sin(a) * 0.43, 0.32 + (i % 3) * 0.1, Math.cos(a) * 0.43, a, i * 1.3),
+    ),
+    rubble: buildRubble([IRON, IRON_HI, WOOD, IRON]),
+  };
+}
+
+/** Deserto: an obelisk on a stepped sandstone shrine, a glowing eye carved in its face. */
+function buildObelisk(): GeneratorLook {
+  const SAND = 0xd6b47c;
+  const SAND_DARK = 0xa98650;
+  const GOLD = 0xe8b640;
+  const LAPIS = 0x2c4f9e;
+  const parts = [
+    part(rbox(0.94, 0.12, 0.94, 0.02), SAND_DARK, xf(0, 0.06, 0)),
+    part(rbox(0.72, 0.12, 0.72, 0.02), SAND, xf(0, 0.18, 0)),
+    part(cyl(0.17, 0.25, 0.96, 4), SAND, xf(0, 0.72, 0, 0, Math.PI / 4, 0)),
+    part(cyl(0.245, 0.25, 0.07, 4), LAPIS, xf(0, 0.31, 0, 0, Math.PI / 4, 0)),
+    part(cyl(0.2, 0.205, 0.05, 4), GOLD, xf(0, 1.06, 0, 0, Math.PI / 4, 0)),
+    part(cyl(0, 0.175, 0.18, 4), GOLD, xf(0, 1.29, 0, 0, Math.PI / 4, 0)),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(
+      part(
+        lathe(
+          [
+            [0, 0],
+            [0.06, 0.01],
+            [0.08, 0.08],
+            [0.06, 0.16],
+            [0.035, 0.18],
+            [0, 0.2],
+          ],
+          10,
+        ),
+        side < 0 ? GOLD : SAND_DARK,
+        xf(side * 0.36, 0.24, 0.32),
+      ),
+    );
+    parts.push(part(ball(0.035, 8, 6), GOLD, xf(side * 0.36, 0.46, 0.32)));
+  }
+  const core = mergeParts([
+    part(ball(0.1, 14, 8), 0xffffff, xf(0, 0.8, 0.15, 0, 0, 0, 1.25, 0.62, 0.25)),
+    part(rbox(0.024, 0.16, 0.02, 0.008), 0xffffff, xf(0.02, 0.66, 0.155, 0, 0, 0.25)),
+    part(rbox(0.12, 0.02, 0.02, 0.008), 0xffffff, xf(0.1, 0.735, 0.155, 0, 0, -0.35)),
+    part(cyl(0.05, 0.05, 0.02, 14), 0xffffff, xf(0, 0.98, 0.135, Math.PI / 2, 0, 0)),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.0, 0.6),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: 0.82,
+    height: 1.4,
+    glow: new Color(2.3, 1.45, 0.42),
+    spark: new Color(1, 0.78, 0.35),
+    crack: new Color(2.3, 1.45, 0.42),
+    palette: [new Color(SAND), new Color(SAND_DARK), new Color(GOLD)],
+    cracks: [
+      crackAt(-0.06, 0.48, 0.17, 0, 0.3),
+      crackAt(0.08, 0.95, 0.135, 0, -0.4),
+      crackAt(0.17, 0.6, 0.02, Math.PI / 2, 1.2),
+      crackAt(-0.17, 0.75, 0.0, -Math.PI / 2, -0.8),
+      crackAt(0.25, 0.18, 0.37, 0, 1.5, 0.8),
+      crackAt(-0.06, 0.58, 0.165, 0, 2.8),
+    ],
+    rubble: buildRubble([SAND, SAND_DARK, SAND, GOLD]),
+  };
+}
+
+/** Astronave: a dark hatchery cradle whose three claws hold a glowing alien egg. */
+function buildHatchery(): GeneratorLook {
+  const HULL = 0x4c4868;
+  const HULL_DARK = 0x2e2b42;
+  const CHROME = 0xbac0d2;
+  const VIOLET = 0x8a5be0;
+  const parts = [
+    part(cyl(0.44, 0.47, 0.12, 24), HULL_DARK, xf(0, 0.06, 0)),
+    part(torus(0.41, 0.035, 8, 32), CHROME, xf(0, 0.13, 0, Math.PI / 2)),
+    part(cyl(0.3, 0.36, 0.1, 20), HULL, xf(0, 0.17, 0)),
+  ];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + Math.PI / 6;
+    const claw = new Matrix4()
+      .makeTranslation(Math.cos(a) * 0.36, 0.2, Math.sin(a) * 0.36)
+      .multiply(new Matrix4().makeRotationY(-a))
+      .multiply(new Matrix4().makeRotationZ(0.2));
+    parts.push(part(rbox(0.09, 0.66, 0.13, 0.04), HULL, claw.clone().multiply(xf(0, 0.33, 0))));
+    parts.push(part(ball(0.05, 8, 6), VIOLET, claw.clone().multiply(xf(0, 0.68, 0))));
+    parts.push(part(rbox(0.03, 0.4, 0.14, 0.01), CHROME, claw.clone().multiply(xf(0.045, 0.3, 0))));
+  }
+  const core = mergeParts([part(ball(0.25, 18, 14), 0xffffff, xf(0, 0.52, 0, 0, 0, 0, 1, 1.38, 1))]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 0.8, 0.55),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: 0.52,
+    height: 1.0,
+    glow: new Color(0.5, 1.95, 2.5),
+    spark: new Color(0.42, 0.95, 1),
+    crack: new Color(0.1, 0.03, 0.22),
+    palette: [new Color(HULL), new Color(CHROME), new Color(VIOLET)],
+    cracks: [0.15, -0.5, 0.75, -0.95, 0.4, -0.2].map((a, i) =>
+      crackAt(Math.sin(a) * 0.25, 0.42 + (i % 3) * 0.14, Math.cos(a) * 0.25, a, i * 1.1, 0.8),
+    ),
+    rubble: buildRubble([HULL, HULL_DARK, CHROME, VIOLET]),
+  };
+}
+
+/** Laboratorio: the core of an AI, a steel cabinet with a big red lens, vents and hazard stripes. */
+function buildAiCore(): GeneratorLook {
+  const STEEL = 0x8f96a4;
+  const STEEL_DARK = 0x3f4551;
+  const ORANGE = 0xf08a2c;
+  const BLACK = 0x22252b;
+  const parts = [
+    part(rbox(0.92, 0.12, 0.92, 0.03), STEEL_DARK, xf(0, 0.06, 0)),
+    part(rbox(0.68, 0.92, 0.58, 0.06), STEEL, xf(0, 0.58, -0.02)),
+    part(rbox(0.74, 0.08, 0.64, 0.03), STEEL_DARK, xf(0, 1.08, -0.02)),
+    part(cyl(0.23, 0.23, 0.06, 24), BLACK, xf(0, 0.66, 0.28, Math.PI / 2, 0, 0)),
+    part(torus(0.215, 0.026, 8, 28), STEEL_DARK, xf(0, 0.66, 0.31)),
+    part(cyl(0.018, 0.018, 0.3, 6), STEEL_DARK, xf(-0.22, 1.26, -0.1)),
+    part(cyl(0.018, 0.018, 0.2, 6), STEEL_DARK, xf(0.24, 1.21, 0.05)),
+    part(ball(0.04, 8, 6), ORANGE, xf(-0.22, 1.42, -0.1)),
+    part(ball(0.035, 8, 6), ORANGE, xf(0.24, 1.32, 0.05)),
+  ];
+  for (let i = 0; i < 6; i++) {
+    parts.push(
+      part(rbox(0.12, 0.05, 0.02, 0.005), i % 2 === 0 ? ORANGE : BLACK, xf(-0.3 + i * 0.12, 0.06, 0.465, 0, 0, 0.5)),
+    );
+  }
+  for (let i = 0; i < 3; i++) {
+    for (const side of [-1, 1]) {
+      parts.push(part(rbox(0.02, 0.035, 0.38, 0.008), STEEL_DARK, xf(side * 0.345, 0.38 + i * 0.12, -0.02)));
+    }
+  }
+  const core = mergeParts([
+    part(cyl(0.155, 0.155, 0.03, 24), 0xffffff, xf(0, 0.66, 0.315, Math.PI / 2, 0, 0)),
+    part(rbox(0.44, 0.03, 0.012, 0.006), 0xffffff, xf(0, 0.98, 0.27)),
+    part(rbox(0.44, 0.03, 0.012, 0.006), 0xffffff, xf(0, 0.34, 0.27)),
+  ]);
+  const orb = mergeParts([
+    part(torus(0.25, 0.012, 6, 32, Math.PI * 1.2), 0xffffff, xf(0, 0, 0)),
+    part(ball(0.025, 6, 4), 0xffffff, xf(0.25, 0, 0)),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.1, 0.6),
+    core,
+    orb,
+    orbY: 0.66,
+    coreY: 0.66,
+    height: 1.45,
+    glow: new Color(2.4, 0.5, 0.28),
+    spark: new Color(1, 0.45, 0.22),
+    crack: new Color(2.4, 0.9, 0.3),
+    palette: [new Color(STEEL), new Color(STEEL_DARK), new Color(ORANGE)],
+    cracks: [
+      crackAt(-0.22, 0.9, 0.275, 0, 0.4),
+      crackAt(0.24, 0.4, 0.275, 0, -0.5),
+      crackAt(0.345, 0.75, 0.05, Math.PI / 2, 1.0),
+      crackAt(-0.345, 0.55, -0.1, -Math.PI / 2, -0.7),
+      crackAt(0.2, 0.92, 0.275, 0, 2.2),
+      crackAt(-0.25, 0.3, 0.275, 0, 1.6),
+    ],
+    rubble: buildRubble([STEEL, STEEL_DARK, ORANGE, BLACK]),
+  };
+}
+
+const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
+  zombie: buildCrypt,
+  slime: buildCauldron,
+  mummy: buildObelisk,
+  alien: buildHatchery,
+  robot: buildAiCore,
+};
+
+// ───────────────────────────── the view ─────────────────────────────
+
+export interface GeneratorProbe {
+  kind: EnemyKind;
+  cx: number;
+  cy: number;
+  hp: number;
+  maxHp: number;
+  /** Is the model on stage (false once destroyed)? */
+  standing: boolean;
+  rubble: boolean;
+  /** 0..1: how far it has gathered its next enemy. */
+  charge: number;
+  cracks: number;
+  x: number;
+  z: number;
+}
+
+export class GeneratorView {
+  private readonly scene: Scene;
+  private readonly effects: Effects;
+  private readonly rng: Rng;
+  private readonly looks = new Map<EnemyKind, GeneratorLook>();
+  private readonly crackGeometry = buildCrack();
+  private readonly bodyMaterial = new MeshPhongMaterial({ vertexColors: true, shininess: 26, specular: 0x302c3a });
+  private readonly coreMaterial = new MeshBasicMaterial({ color: new Color() });
+  private readonly crackMaterial = new MeshBasicMaterial({ color: new Color() });
+  private readonly root = new Group();
+  private readonly frame = new Group();
+  private readonly body = new Mesh(undefined, this.bodyMaterial);
+  private readonly core = new Mesh(undefined, this.coreMaterial);
+  private readonly orb = new Mesh(undefined, this.coreMaterial);
+  private readonly cracks: Mesh[] = [];
+  private readonly rubble = new Mesh(undefined, this.bodyMaterial);
+  private readonly auraTexture = paintAura(256);
+  private readonly auraMaterial = new MeshBasicMaterial({
+    map: this.auraTexture,
+    color: new Color(),
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  private readonly aura = new Mesh(new PlaneGeometry(AURA_SIZE, AURA_SIZE).rotateX(-Math.PI / 2), this.auraMaterial);
+  /** Seconds since it was destroyed (the rubble smokes for a while). */
+  private ruin = SMOULDER_SECONDS;
+  private look: GeneratorLook | null = null;
+  private kind: EnemyKind = 'zombie';
+  private cx = 0;
+  private cy = 0;
+  private hp = 0;
+  private maxHp = 1;
+  private cooldown = 0;
+  private standing = false;
+  private charge = 0;
+  private hit = 0;
+  private flare = 0;
+  private flicker = 0;
+  private wispIn = 0;
+  private moteIn = 0;
+  private time = 0;
+  /** Reduced motion: no shaking, no flicker. */
+  calm = false;
+
+  constructor(scene: Scene, effects: Effects, rng: Rng) {
+    this.scene = scene;
+    this.effects = effects;
+    this.rng = rng;
+    for (let i = 0; i < CRACK_COUNT; i++) {
+      const crack = new Mesh(this.crackGeometry, this.crackMaterial);
+      crack.matrixAutoUpdate = false;
+      crack.visible = false;
+      this.cracks.push(crack);
+    }
+    this.body.receiveShadow = true;
+    this.rubble.receiveShadow = true;
+    this.frame.add(this.body, this.core, this.orb, ...this.cracks);
+    this.frame.scale.setScalar(SCALE);
+    this.rubble.scale.setScalar(SCALE);
+    this.aura.position.y = 0.014;
+    this.aura.renderOrder = 2;
+    this.root.add(this.frame, this.rubble, this.aura);
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  setShadows(enabled: boolean): void {
+    this.body.castShadow = enabled;
+    this.rubble.castShadow = enabled;
+  }
+
+  private lookOf(kind: EnemyKind): GeneratorLook {
+    let look = this.looks.get(kind);
+    if (!look) {
+      look = BUILDERS[kind]();
+      this.looks.set(kind, look);
+    }
+    return look;
+  }
+
+  /** A new round: on stage when the map has a generator, standing or already in ruins. */
+  startRound(state: GameState, arena: ArenaView): void {
+    const generator = state.adventure?.generator ?? null;
+    this.time = 0;
+    this.hit = 0;
+    this.flare = 0;
+    this.flicker = 0;
+    this.ruin = SMOULDER_SECONDS;
+    if (!generator) {
+      this.root.visible = false;
+      this.look = null;
+      return;
+    }
+    const look = this.lookOf(generator.kind);
+    this.look = look;
+    this.kind = generator.kind;
+    this.cx = generator.cx;
+    this.cy = generator.cy;
+    this.maxHp = Math.max(1, generator.maxHp);
+    this.body.geometry = look.body;
+    this.core.geometry = look.core;
+    this.orb.geometry = look.orb ?? look.core;
+    this.orb.visible = look.orb !== null;
+    this.rubble.geometry = look.rubble;
+    this.crackMaterial.color.copy(look.crack);
+    look.cracks.forEach((matrix, i) => {
+      const crack = this.cracks[i];
+      if (crack) crack.matrix.copy(matrix);
+    });
+    this.root.position.set(arena.cellX(generator.cx), 0, arena.cellZ(generator.cy));
+    this.root.visible = true;
+    this.read(state);
+    this.charge = this.chargeTarget();
+  }
+
+  private read(state: GameState): void {
+    const generator = state.adventure?.generator;
+    if (!generator) return;
+    this.hp = generator.hp;
+    this.cooldown = generator.cooldown;
+    this.standing = generator.hp > 0;
+    this.frame.visible = this.standing;
+    this.aura.visible = this.standing;
+    this.rubble.visible = !this.standing;
+    const damage = 1 - this.hp / this.maxHp;
+    const shown = this.standing ? Math.min(CRACK_COUNT, Math.ceil(damage * CRACK_COUNT - 1e-6)) : 0;
+    this.cracks.forEach((crack, i) => {
+      crack.visible = i < shown;
+    });
+  }
+
+  private chargeTarget(): number {
+    if (!this.standing) return 0;
+    return clamp01(1 - this.cooldown / CHARGE_TICKS);
+  }
+
+  sync(state: GameState, events: readonly GameEvent[], arena: ArenaView): void {
+    const look = this.look;
+    if (!look) return;
+    this.read(state);
+    const x = arena.cellX(this.cx);
+    const z = arena.cellZ(this.cy);
+    const coreY = look.coreY * SCALE;
+    for (const event of events) {
+      if (event.type === 'generatorHit') {
+        this.hit = HIT_SECONDS;
+        this.effects.generatorHit(x, coreY, z, look.palette, look.spark);
+      } else if (event.type === 'generatorDestroyed') {
+        this.hit = 0;
+        this.ruin = 0;
+        this.effects.generatorBurst(x, coreY, z, look.palette, look.spark);
+      } else if (event.type === 'enemySpawned') {
+        this.flare = SPAWN_FLARE_SECONDS;
+        this.charge = 0;
+        this.effects.enemySpawn(
+          arena.cellX(event.fromX),
+          coreY,
+          arena.cellZ(event.fromY),
+          arena.cellX(event.x),
+          arena.cellZ(event.y),
+          look.spark,
+        );
+      }
+    }
+  }
+
+  /** Shows the hidden parts for a moment, so that their shaders get compiled; returns the undo. */
+  prepare(): () => void {
+    if (!this.look) return () => undefined;
+    const hidden = [this.frame, this.rubble, this.aura, ...this.cracks].filter((object) => !object.visible);
+    for (const object of hidden) object.visible = true;
+    return () => {
+      for (const object of hidden) object.visible = false;
+    };
+  }
+
+  probe(): GeneratorProbe | null {
+    if (!this.look) return null;
+    return {
+      kind: this.kind,
+      cx: this.cx,
+      cy: this.cy,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      standing: this.frame.visible && this.root.visible,
+      rubble: this.rubble.visible,
+      charge: this.charge,
+      cracks: this.cracks.filter((crack) => crack.visible).length,
+      x: this.root.position.x,
+      z: this.root.position.z,
+    };
+  }
+
+  update(dt: number): void {
+    const look = this.look;
+    if (!look || !this.root.visible) return;
+    this.time += dt;
+    const time = this.time;
+    if (!this.standing) {
+      const x = this.root.position.x;
+      const z = this.root.position.z;
+      this.effects.blobs.add(x, z, 0.6 * SCALE);
+      // The rubble smokes for a while, less and less.
+      this.ruin += dt;
+      if (this.ruin < SMOULDER_SECONDS) {
+        this.wispIn -= dt * 5 * (1 - this.ruin / SMOULDER_SECONDS);
+        if (this.wispIn <= 0) {
+          this.wispIn += 1;
+          this.effects.generatorWisp(x, 0.2, z, look.spark);
+        }
+      }
+      return;
+    }
+    this.charge = damp(this.charge, this.chargeTarget(), 8, dt);
+    this.hit = Math.max(0, this.hit - dt);
+    this.flare = Math.max(0, this.flare - dt);
+    const hit = this.hit / HIT_SECONDS;
+    const damage = 1 - this.hp / this.maxHp;
+    const charge = this.charge;
+
+    // Shaken by a hit, trembling as the next enemy comes through.
+    const shake = this.calm ? 0 : hit * 0.06 + charge * charge * 0.012;
+    this.frame.position.set(Math.sin(time * 71) * shake, 0, Math.cos(time * 63) * shake);
+    this.frame.rotation.set(Math.sin(time * 53) * shake * 0.6, 0, Math.cos(time * 47) * shake * 0.6);
+
+    // The glow: a slow breath, brighter as the charge builds, a flare when an enemy leaves, white on a hit.
+    if (!this.calm && damage > 0 && this.flicker <= 0 && this.rng.next() < damage * dt * 3) {
+      this.flicker = 0.05 + this.rng.next() * 0.08;
+    }
+    this.flicker = Math.max(0, this.flicker - dt);
+    const breath = 0.5 + 0.5 * Math.sin(time * (2 + 6 * charge));
+    let level = 0.55 + 0.2 * breath + 0.75 * charge * charge + 1.2 * (this.flare / SPAWN_FLARE_SECONDS);
+    if (this.flicker > 0) level *= 0.2;
+    _color
+      .copy(look.glow)
+      .multiplyScalar(level)
+      .lerp(_white, Math.min(1, hit * 1.4) * 0.8);
+    if (hit > 0) _color.multiplyScalar(1 + hit * 1.5);
+    this.coreMaterial.color.copy(_color);
+    this.crackMaterial.color.copy(look.crack).multiplyScalar(0.7 + 0.5 * breath + hit);
+    // The ring on the floor: turning, faster and brighter as the next enemy is due.
+    this.aura.rotation.y = this.calm ? 0 : -time * (0.35 + 2.2 * charge * charge);
+    const auraLevel =
+      0.22 + 0.1 * breath + 0.45 * charge * charge + 0.6 * (this.flare / SPAWN_FLARE_SECONDS) + hit * 0.4;
+    this.auraMaterial.color.copy(look.glow).multiplyScalar(auraLevel);
+
+    // The kind's own motion of its glowing part.
+    switch (this.kind) {
+      case 'slime':
+        this.core.scale.set(1, 1 + 0.25 * Math.sin(time * 3.2) + charge * 0.4, 1);
+        this.core.position.y = (this.core.scale.y - 1) * -0.6;
+        break;
+      case 'alien': {
+        const pulse = 1 + 0.04 * Math.sin(time * (2.5 + 7 * charge)) + charge * 0.06;
+        this.core.scale.set(pulse, pulse, pulse);
+        this.core.position.y = (1 - pulse) * 0.52;
+        break;
+      }
+      case 'zombie':
+        this.core.scale.set(1 + 0.04 * Math.sin(time * 4.1), 1, 1);
+        break;
+      default:
+        this.core.scale.set(1, 1, 1);
+        this.core.position.y = 0;
+    }
+    if (look.orb) {
+      if (this.kind === 'robot') {
+        this.orb.position.set(0, look.orbY, 0.33);
+        this.orb.rotation.set(0, 0, time * (1.2 + 5 * charge));
+      } else {
+        this.orb.position.set(0, look.orbY + Math.sin(time * 1.6) * 0.05, 0);
+        this.orb.rotation.set(0, time * (0.9 + 3 * charge), 0);
+        const s = easeOutBack(clamp01(1 - this.flare / SPAWN_FLARE_SECONDS)) * 0.25 + 0.75;
+        this.orb.scale.setScalar(s);
+      }
+    }
+
+    const x = this.root.position.x;
+    const z = this.root.position.z;
+    // Motes drawn in while it charges; smoke and sparks from a damaged one.
+    this.moteIn -= dt * charge * charge * 14;
+    if (this.moteIn <= 0) {
+      this.moteIn += 1;
+      if (charge > 0.2) this.effects.generatorMote(x, look.coreY * SCALE, z, look.spark);
+    }
+    this.wispIn -= dt * damage * 4;
+    if (this.wispIn <= 0) {
+      this.wispIn += 1;
+      if (damage > 0) this.effects.generatorWisp(x, look.height * SCALE * (0.6 + this.rng.next() * 0.4), z, look.spark);
+    }
+    this.effects.blobs.add(x, z, 0.95 * SCALE);
+  }
+
+  dispose(): void {
+    this.scene.remove(this.root);
+    for (const look of this.looks.values()) {
+      look.body.dispose();
+      look.core.dispose();
+      look.orb?.dispose();
+      look.rubble.dispose();
+    }
+    this.looks.clear();
+    this.crackGeometry.dispose();
+    this.bodyMaterial.dispose();
+    this.coreMaterial.dispose();
+    this.crackMaterial.dispose();
+    this.aura.geometry.dispose();
+    this.auraMaterial.dispose();
+    this.auraTexture.dispose();
+  }
+}

@@ -25,6 +25,10 @@ export interface SkyPalette {
   haze: number;
   /** Colour straight down, behind the pits. */
   nadir: number;
+  /** How bright the stars are (default 1, 0 = none). */
+  stars?: number;
+  /** A big body hanging in the sky, opposite the afterglow: a moon, or a planet with a ring. */
+  orb?: { color: number; size: number; ring: boolean };
 }
 
 export interface LightPalette {
@@ -37,12 +41,19 @@ export interface LightPalette {
   rimIntensity: number;
 }
 
+/**
+ * What lies far below the stage: a village or the sea under the battle arenas,
+ * the land of its world under every map of the adventure (fog over the graves,
+ * a sea of clouds, desert dunes, the craters of an alien planet, a circuit board).
+ */
+export type GroundKind = 'village' | 'water' | 'mist' | 'clouds' | 'dunes' | 'crater' | 'circuit';
+
 export interface ThemeSpec {
   id: ThemeId;
   sky: SkyPalette;
   light: LightPalette;
   /** What lies far below the stage. */
-  ground: 'village' | 'water';
+  ground: GroundKind;
   /** Height of the water surface (only for `ground: 'water'`). */
   waterLevel: number;
   /** The two instance tints of the floor checker (linear multipliers of the tile texture). */
@@ -52,9 +63,14 @@ export interface ThemeSpec {
   floorTurn: 'random' | 'checker';
   /** Colours of the splinters a crate of this theme bursts into. */
   crateDebris: readonly number[];
-  /** Colours of the string-light bulbs. */
+  /**
+   * Does the village festival (poles, string lights, pennants, lanterns) dress the
+   * stage? The four village themes have it, the worlds of the adventure do not.
+   */
+  festive: boolean;
+  /** Colours of the string-light bulbs (festive themes only). */
   bulbs: readonly number[];
-  /** Colours of the pennants. */
+  /** Colours of the pennants (festive themes only). */
   pennants: readonly number[];
 }
 

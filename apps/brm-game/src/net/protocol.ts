@@ -7,16 +7,25 @@
  * player, a charge press delivered exactly once - and every computer steps the
  * same simulation with it. The rounds stay identical without the game state ever
  * travelling; CPU opponents are worked out by each computer from that same state.
- * The relay only knows rooms, seats, the clock and the score; the rules stay in
- * src/sim. Voices travel apart, in binary messages ("voices", at the end).
+ * The relay only knows rooms, seats, the clock, the score and, in the adventure,
+ * the map being played; the rules stay in src/sim. Voices travel apart, in binary messages ("voices", at the end).
  *
  * Plain data and pure functions only: the relay runs this file under Node.
  */
 import { MATCH_DEFAULTS } from '../config';
-import { AWAITED_PAD, BOT_DIFFICULTIES, SLOT_COUNT, VOICE_FRAME_SAMPLES, type BotDifficulty } from '../contracts';
+import {
+  AWAITED_PAD,
+  BOT_DIFFICULTIES,
+  GAME_MODES,
+  SLOT_COUNT,
+  VOICE_FRAME_SAMPLES,
+  type BotDifficulty,
+  type GameMode,
+} from '../contracts';
+import { ADVENTURE_STAGES, WORLD_COUNT } from '../sim/adventure';
 import { ARENAS } from '../sim/arenas';
 import { readPlayableMap } from '../sim/customMaps';
-import type { ArenaDef, Dir, PlayerInput } from '../sim/types';
+import type { AdventureOutcome, ArenaDef, Dir, PlayerInput } from '../sim/types';
 
 /**
  * Raised whenever a message or the rules change in a way an older game cannot follow.
@@ -24,8 +33,9 @@ import type { ArenaDef, Dir, PlayerInput } from '../sim/types';
  * 3: voices - the 'mic' message, the microphone of every computer of the room, voice packets.
  * 4: custom maps - the options of a room and the settings of a match may carry the map itself.
  * 5: enemies - a custom map may carry zombies, slimes, mummies, aliens and robots, which every computer of the room simulates.
+ * 6: the adventure - the mode and the world of a room, the stage of a round, the outcome of a map.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';
@@ -65,6 +75,10 @@ export function decodeInput(code: number): PlayerInput {
 
 /** The match options of a room, chosen by its host. */
 export interface RoomOptions {
+  /** Battle or adventure: in the adventure only `world` counts, and no CPU plays. */
+  mode: GameMode;
+  /** Adventure: the world it starts from (0 to WORLD_COUNT - 1), among those the host has unlocked. */
+  world: number;
   cpuCount: number;
   difficulty: BotDifficulty;
   arenaId: string;
@@ -109,6 +123,8 @@ export interface RoomState {
 }
 
 export const DEFAULT_ROOM_OPTIONS: Readonly<RoomOptions> = Object.freeze({
+  mode: 'battle',
+  world: 0,
   cpuCount: 0,
   difficulty: 'normal',
   arenaId: ARENAS[0]!.id,
@@ -130,9 +146,9 @@ export function roomCpuLimit(seats: readonly (RoomSeat | null)[]): number {
   return Math.min(SLOT_COUNT - 1, SLOT_COUNT - seatedHumans(seats));
 }
 
-/** What sits on each seat: humans where they joined, CPUs on the first free seats. */
+/** What sits on each seat: humans where they joined, CPUs on the first free seats (none in the adventure). */
 export function roomSeatViews(room: Pick<RoomState, 'seats' | 'options'>): RoomSeatView[] {
-  let cpus = Math.min(room.options.cpuCount, roomCpuLimit(room.seats));
+  let cpus = room.options.mode === 'adventure' ? 0 : Math.min(room.options.cpuCount, roomCpuLimit(room.seats));
   return room.seats.map((seat): RoomSeatView => {
     if (seat !== null) return { kind: 'human', seat };
     if (cpus > 0) {
@@ -143,11 +159,12 @@ export function roomSeatViews(room: Pick<RoomState, 'seats' | 'options'>): RoomS
   });
 }
 
-/** As in the lobby: a human, a controller on every seat that waits for one, two participants. */
+/** As in the lobby: a human, a controller on every seat that waits for one, two participants (one in the adventure). */
 export function roomStartBlocker(room: Pick<RoomState, 'seats' | 'options'>): RoomBlocker | null {
   const humans = seatedHumans(room.seats);
   if (humans === 0) return 'noHuman';
   if (room.seats.some((seat) => seat?.device === AWAITED_PAD)) return 'awaitingPad';
+  if (room.options.mode === 'adventure') return null;
   if (humans + Math.min(room.options.cpuCount, roomCpuLimit(room.seats)) < 2) return 'tooFew';
   return null;
 }
@@ -158,6 +175,7 @@ export function roomStartBlocker(room: Pick<RoomState, 'seats' | 'options'>): Ro
  */
 export function normalizeRoomOptions(options: RoomOptions, seats: readonly (RoomSeat | null)[]): RoomOptions | null {
   if (!BOT_DIFFICULTIES.includes(options.difficulty)) return null;
+  if (!GAME_MODES.includes(options.mode) || !isInt(options.world, 0, WORLD_COUNT - 1)) return null;
   const { map, ...rest } = options;
   const custom = map !== undefined && map.id === options.arenaId;
   if (!custom && !ARENAS.some((arena) => arena.id === options.arenaId)) return null;
@@ -202,6 +220,9 @@ export type NetParticipant =
   | { kind: 'bot'; slot: number; difficulty: BotDifficulty };
 
 export interface NetMatchSettings {
+  mode: GameMode;
+  /** Adventure: the world it starts from. */
+  world: number;
   participants: NetParticipant[];
   arenaId: string;
   roundsToWin: number;
@@ -241,8 +262,8 @@ export type ClientMessage =
   | { type: 'input'; round: number; player: number; code: number }
   /** Fingerprint of the state after `tick` (see CHECK_TICKS). */
   | { type: 'check'; round: number; tick: number; hash: string }
-  /** The simulation ended the round at `tick`. */
-  | { type: 'over'; round: number; tick: number; winner: number | null; hash: string }
+  /** The simulation ended the round at `tick`; in the adventure, with the map cleared or lost (`outcome`). */
+  | { type: 'over'; round: number; tick: number; winner: number | null; hash: string; outcome?: AdventureOutcome }
   /** "Avanti" on the result of `round`. */
   | { type: 'next'; round: number }
   | { type: 'rematch' }
@@ -256,11 +277,15 @@ export type ServerMessage =
   | { type: 'refused'; reason: Refusal }
   | { type: 'room'; room: RoomState }
   | { type: 'match'; settings: NetMatchSettings }
-  /** Round `round` begins: its countdown starts now. `bots` are participants a CPU drives from this round on. */
-  | { type: 'round'; round: number; seed: number; bots: number[] }
+  /**
+   * Round `round` begins: its countdown starts now. `bots` are the participants whose computer
+   * left: in a battle a CPU drives them from this round on, in the adventure they are out.
+   * `stage`: in the adventure, the map of the round (src/sim/adventure.ts).
+   */
+  | { type: 'round'; round: number; seed: number; bots: number[]; stage?: number }
   /** Input frames of `round` from `tick` on, one array of input codes per tick (one code per participant). */
   | { type: 'frames'; round: number; tick: number; inputs: number[][] }
-  /** The computer of these participants left: they stand still, and a CPU takes over from the next round. */
+  /** The computer of these participants left: they stand still; from the next round a CPU takes over, or in the adventure they are out. */
   | { type: 'gone'; players: number[] }
   | { type: 'ended'; reason: EndReason }
   | { type: 'pong'; id: number };
@@ -303,15 +328,20 @@ function asMap(value: unknown, arenaId: string): ArenaDef | null | undefined {
   return map !== null && map.id === arenaId ? map : null;
 }
 
+const isMode = (value: unknown): value is GameMode => (GAME_MODES as readonly unknown[]).includes(value);
+
 function asOptions(value: unknown): RoomOptions | null {
   if (!isFields(value)) return null;
-  const { cpuCount, difficulty, arenaId, roundsToWin, roundSeconds } = value;
+  const { mode, world, cpuCount, difficulty, arenaId, roundsToWin, roundSeconds } = value;
+  if (!isMode(mode) || !isInt(world, 0, WORLD_COUNT - 1)) return null;
   if (!isInt(cpuCount, 0, SLOT_COUNT) || typeof difficulty !== 'string' || !isText(arenaId, 64)) return null;
   if (!isInt(roundsToWin, 1, 99) || !isInt(roundSeconds, 0, 3600)) return null;
   if (!(BOT_DIFFICULTIES as readonly string[]).includes(difficulty)) return null;
   const map = asMap(value.map, arenaId);
   if (map === null) return null;
   const options: RoomOptions = {
+    mode,
+    world,
     cpuCount,
     difficulty: difficulty as BotDifficulty,
     arenaId,
@@ -356,13 +386,19 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return isInt(data.round, 0, BIG) && isInt(data.tick, 0, BIG) && isHash(data.hash)
         ? { type: 'check', round: data.round, tick: data.tick, hash: data.hash }
         : null;
-    case 'over':
-      return isInt(data.round, 0, BIG) &&
-        isInt(data.tick, 0, BIG) &&
-        (data.winner === null || isPlayer(data.winner)) &&
-        isHash(data.hash)
-        ? { type: 'over', round: data.round, tick: data.tick, winner: data.winner, hash: data.hash }
-        : null;
+    case 'over': {
+      if (
+        !isInt(data.round, 0, BIG) ||
+        !isInt(data.tick, 0, BIG) ||
+        !(data.winner === null || isPlayer(data.winner)) ||
+        !isHash(data.hash)
+      ) {
+        return null;
+      }
+      const over = { type: 'over', round: data.round, tick: data.tick, winner: data.winner, hash: data.hash } as const;
+      if (data.outcome === undefined) return over;
+      return data.outcome === 'cleared' || data.outcome === 'failed' ? { ...over, outcome: data.outcome } : null;
+    }
     case 'next':
       return isInt(data.round, 0, BIG) ? { type: 'next', round: data.round } : null;
     case 'ping':
@@ -412,7 +448,8 @@ function asParticipant(value: unknown): NetParticipant | null {
 
 function asSettings(value: unknown): NetMatchSettings | null {
   if (!isFields(value) || !Array.isArray(value.participants)) return null;
-  const { arenaId, roundsToWin, roundSeconds, difficulty } = value;
+  const { mode, world, arenaId, roundsToWin, roundSeconds, difficulty } = value;
+  if (!isMode(mode) || !isInt(world, 0, WORLD_COUNT - 1)) return null;
   if (!isText(arenaId, 64) || !isInt(roundsToWin, 1, 99) || !isInt(roundSeconds, 0, 3600)) return null;
   if (!(BOT_DIFFICULTIES as readonly unknown[]).includes(difficulty)) return null;
   const participants: NetParticipant[] = [];
@@ -425,6 +462,8 @@ function asSettings(value: unknown): NetMatchSettings | null {
   const map = asMap(value.map, arenaId);
   if (map === null) return null;
   const settings: NetMatchSettings = {
+    mode,
+    world,
     participants,
     arenaId,
     roundsToWin,
@@ -467,10 +506,12 @@ export function parseServerMessage(text: string): ServerMessage | null {
       const settings = asSettings(data.settings);
       return settings === null ? null : { type: 'match', settings };
     }
-    case 'round':
-      return isInt(data.round, 0, BIG) && isInt(data.seed, 0, 2 ** 32 - 1) && isPlayerList(data.bots)
-        ? { type: 'round', round: data.round, seed: data.seed, bots: data.bots }
-        : null;
+    case 'round': {
+      if (!isInt(data.round, 0, BIG) || !isInt(data.seed, 0, 2 ** 32 - 1) || !isPlayerList(data.bots)) return null;
+      const round = { type: 'round', round: data.round, seed: data.seed, bots: data.bots } as const;
+      if (data.stage === undefined) return round;
+      return isInt(data.stage, 0, ADVENTURE_STAGES - 1) ? { ...round, stage: data.stage } : null;
+    }
     case 'frames':
       return isInt(data.round, 0, BIG) && isInt(data.tick, 1, BIG) && isFrameList(data.inputs)
         ? { type: 'frames', round: data.round, tick: data.tick, inputs: data.inputs }

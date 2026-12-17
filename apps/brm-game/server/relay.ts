@@ -3,7 +3,8 @@
  * rounds. It never runs the rules. During a round it stamps every player's latest
  * input with the tick it applies to and sends each computer the same frames
  * (src/net/protocol.ts); the computers step identical simulations and report how
- * the round ended, which also keeps the score here. A computer that falls behind
+ * the round ended, which also keeps the score here - or, in the adventure, the map
+ * the next round is played on. A computer that falls behind
  * never holds the others up: the clock does not wait, the late one catches up.
  * Voices go through too, from a computer whose microphone is on to the others of
  * its room, and the relay never looks inside them.
@@ -14,6 +15,8 @@
 import { COUNTDOWN, ROUND_END } from '../src/app/timing';
 import { TICK_RATE } from '../src/config';
 import { AWAITED_PAD, GAMEPAD_DEVICES, SLOT_COUNT } from '../src/contracts';
+import { ADVENTURE_STAGES, worldStart } from '../src/sim/adventure';
+import type { AdventureOutcome } from '../src/sim/types';
 import {
   CHECK_TICKS,
   DEFAULT_ROOM_OPTIONS,
@@ -95,16 +98,22 @@ interface Peer {
 }
 
 /**
- * countdown → playing → result → countdown … until somebody has won enough rounds: then 'over',
- * where the host chooses between a rematch and the room.
+ * countdown → playing → result → countdown … until somebody has won enough rounds (in the
+ * adventure: until the last map is cleared): then 'over', where the host chooses between a
+ * rematch and the room.
  */
 type MatchPhase = 'countdown' | 'playing' | 'result' | 'over';
 
 interface MatchRun {
   readonly settings: NetMatchSettings;
   readonly scores: number[];
-  /** Participants whose computer left: they stand still, and a CPU drives them from the next round. */
+  /**
+   * Participants whose computer left: they stand still, and from the next round a CPU drives
+   * them - in the adventure they are out.
+   */
   readonly bots: Set<number>;
+  /** Adventure: the stage of the round being played, or of the next one once a map is cleared. */
+  stage: number;
   round: number;
   phase: MatchPhase;
   /** When tick 1 of the round is due. */
@@ -116,7 +125,13 @@ interface MatchRun {
   /** A charge press waiting for the next frame: it goes out exactly once. */
   readonly charge: boolean[];
   /** How the round ended, as first reported; the later reports must agree. */
-  end: { readonly tick: number; readonly winner: number | null; readonly hash: string; readonly at: number } | null;
+  end: {
+    readonly tick: number;
+    readonly winner: number | null;
+    readonly hash: string;
+    readonly outcome: AdventureOutcome | null;
+    readonly at: number;
+  } | null;
   /** When the next round starts (phase 'result'). */
   nextAt: number;
   /** Fingerprints of the round's states by tick, as first reported. */
@@ -286,7 +301,10 @@ export function createRelay(options: RelayOptions = {}): Relay {
   function startMatch(room: Room): boolean {
     if (roomStartBlocker(room) !== null) return false;
     const participants = roomParticipants(room);
+    const { mode, world } = room.options;
     const settings: NetMatchSettings = {
+      mode,
+      world,
       participants,
       arenaId: room.options.arenaId,
       roundsToWin: room.options.roundsToWin,
@@ -299,6 +317,7 @@ export function createRelay(options: RelayOptions = {}): Relay {
       settings,
       scores: participants.map(() => 0),
       bots: new Set(),
+      stage: mode === 'adventure' ? worldStart(world) : 0,
       round: 0,
       phase: 'countdown',
       startAt: 0,
@@ -325,7 +344,9 @@ export function createRelay(options: RelayOptions = {}): Relay {
     run.end = null;
     run.checks.clear();
     const seed = Math.floor(random() * 0x1_0000_0000);
-    broadcast(room, { type: 'round', round, seed, bots: [...run.bots].sort((a, b) => a - b) });
+    const bots = [...run.bots].sort((a, b) => a - b);
+    const adventure = run.settings.mode === 'adventure';
+    broadcast(room, { type: 'round', round, seed, bots, ...(adventure ? { stage: run.stage } : {}) });
   }
 
   function endMatch(room: Room, reason: EndReason): void {
@@ -357,21 +378,39 @@ export function createRelay(options: RelayOptions = {}): Relay {
     }
   }
 
-  function over(room: Room, run: MatchRun, round: number, tick: number, winner: number | null, hash: string): void {
+  function over(
+    room: Room,
+    run: MatchRun,
+    round: number,
+    tick: number,
+    winner: number | null,
+    hash: string,
+    outcome: AdventureOutcome | null,
+  ): void {
     if (round !== run.round) return;
     if (run.end !== null) {
       // Every computer must have ended the round at the same tick, the same way.
-      if (run.end.tick !== tick || run.end.winner !== winner || run.end.hash !== hash) endMatch(room, 'desync');
+      const { end } = run;
+      if (end.tick !== tick || end.winner !== winner || end.hash !== hash || end.outcome !== outcome) {
+        endMatch(room, 'desync');
+      }
       return;
     }
-    if (run.phase !== 'playing' || tick > run.lastTick || (winner !== null && winner >= run.scores.length)) {
+    const adventure = run.settings.mode === 'adventure';
+    // A map of the adventure ends cleared or lost, with no winner; a round of a battle has no outcome.
+    const fits = adventure ? outcome !== null && winner === null : outcome === null;
+    if (run.phase !== 'playing' || tick > run.lastTick || !fits || (winner !== null && winner >= run.scores.length)) {
       // An end the frames sent so far cannot have produced.
       endMatch(room, 'desync');
       return;
     }
-    run.end = { tick, winner, hash, at: now() };
+    run.end = { tick, winner, hash, outcome, at: now() };
     if (winner !== null) run.scores[winner] = (run.scores[winner] ?? 0) + 1;
-    if (winner !== null && run.scores[winner]! >= run.settings.roundsToWin) {
+    if (outcome === 'cleared') run.stage += 1;
+    const done = adventure
+      ? run.stage >= ADVENTURE_STAGES
+      : winner !== null && run.scores[winner]! >= run.settings.roundsToWin;
+    if (done) {
       run.phase = 'over';
     } else {
       run.phase = 'result';
@@ -464,7 +503,9 @@ export function createRelay(options: RelayOptions = {}): Relay {
         if (run !== null) check(room, run, message.round, message.tick, message.hash);
         return;
       case 'over':
-        if (run !== null) over(room, run, message.round, message.tick, message.winner, message.hash);
+        if (run !== null) {
+          over(room, run, message.round, message.tick, message.winner, message.hash, message.outcome ?? null);
+        }
         return;
       case 'next':
         if (run !== null) next(run, message.round);

@@ -4,6 +4,7 @@
  * independently of) the real one. Every call is also counted on
  * `window.__renderLog`, for the flow scripts.
  */
+import { ADVENTURE } from '../../src/config';
 import {
   SLOT_LOOKS,
   type CameraMode,
@@ -13,7 +14,15 @@ import {
   type RoundRenderInfo,
   type ViewInsets,
 } from '../../src/contracts';
-import { CELL, type GameEvent, type GameState, type PickupKind } from '../../src/sim/types';
+import {
+  DIR_DX,
+  DIR_DY,
+  CELL,
+  type GameEvent,
+  type GameState,
+  type PickupKind,
+  type TrapKind,
+} from '../../src/sim/types';
 
 export interface RenderLog {
   created: number;
@@ -24,6 +33,8 @@ export interface RenderLog {
   /** Frames drawn with dt = 0 (the game was paused). */
   frozenFrames: number;
   celebrate: (number | null)[];
+  /** The teams that cheered at the end of a cleared map of the adventure. */
+  celebrateTeam: number[][];
   quality: GraphicsQuality;
   screenShake: boolean;
   cameraMode: CameraMode;
@@ -47,6 +58,22 @@ const PICKUP_STYLE: Readonly<Record<PickupKind, { color: string; letter: string 
   shield: { color: '#8fa3c4', letter: 'S' },
 };
 
+const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
+  hands: '134, 217, 74',
+  fire: '255, 122, 32',
+  sand: '224, 180, 106',
+  beam: '95, 227, 240',
+  laser: '255, 50, 70',
+};
+
+const GENERATOR_STYLE: Readonly<Record<string, string>> = {
+  zombie: '#86d94a',
+  slime: '#f25fd0',
+  mummy: '#e6c98a',
+  alien: '#5fe3f0',
+  robot: '#ff9a3c',
+};
+
 interface Point {
   x: number;
   y: number;
@@ -68,6 +95,7 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
     frames: 0,
     frozenFrames: 0,
     celebrate: [],
+    celebrateTeam: [],
     quality: 'high',
     screenShake: true,
     cameraMode: 'game',
@@ -158,6 +186,46 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+
+    // The adventure: traps (their cells glow in the warning, fill while they strike) and the generator.
+    for (const trap of current.adventure?.traps ?? []) {
+      const rgb = TRAP_STYLE[trap.kind];
+      const line = trap.kind === 'fire' || trap.kind === 'laser';
+      const tx = px(trap.cx) + cell / 2 + (line ? DIR_DX[trap.dir]! * cell * 0.4 : 0);
+      const ty = py(trap.cy) + cell / 2 + (line ? DIR_DY[trap.dir]! * cell * 0.4 : 0);
+      ctx.fillStyle = `rgb(${rgb})`;
+      ctx.beginPath();
+      ctx.arc(tx, ty, cell * (line ? 0.14 : 0.2), 0, Math.PI * 2);
+      ctx.fill();
+      if (trap.stage === 'idle') continue;
+      const blink = trap.stage === 'active' || Math.floor(clock * 8) % 2 === 0;
+      for (const c of trap.cells) {
+        ctx.fillStyle = `rgba(${rgb}, ${trap.stage === 'active' ? 0.7 : blink ? 0.35 : 0.15})`;
+        ctx.fillRect(px(c.cx) + cell * 0.06, py(c.cy) + cell * 0.06, cell * 0.88, cell * 0.88);
+      }
+    }
+    const generator = current.adventure?.generator;
+    if (generator && generator.hp > 0) {
+      const gx = px(generator.cx);
+      const gy = py(generator.cy);
+      ctx.fillStyle = (generator.cx + generator.cy) % 2 === 0 ? '#e7d3a6' : '#dcc693';
+      ctx.fillRect(gx, gy, cell, cell);
+      ctx.fillStyle = '#2a1f3d';
+      ctx.fillRect(gx + cell * 0.1, gy + cell * 0.1, cell * 0.8, cell * 0.8);
+      ctx.fillStyle = GENERATOR_STYLE[generator.kind] ?? '#ffffff';
+      ctx.beginPath();
+      ctx.arc(
+        gx + cell / 2,
+        gy + cell / 2,
+        cell * (0.18 + 0.12 * (1 - generator.cooldown / ADVENTURE.spawnTicks)),
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${Math.round(cell * 0.26)}px sans-serif`;
+      ctx.fillText(String(generator.hp), gx + cell / 2, gy + cell * 0.82);
+    }
 
     for (const pickup of current.pickups) {
       const style = PICKUP_STYLE[pickup.kind];
@@ -357,6 +425,10 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
     celebrate(who: number | null): void {
       winner = who;
       log.celebrate.push(who);
+    },
+    celebrateTeam(players: readonly number[]): void {
+      winner = null;
+      log.celebrateTeam.push([...players]);
     },
     dispose(): void {
       observer.disconnect();

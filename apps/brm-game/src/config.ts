@@ -151,3 +151,41 @@ export const MATCH_DEFAULTS = {
   /** 0 means "no time limit" (the arena never collapses). */
   roundSecondsOptions: [60, 90, 120, 180, 0],
 } as const;
+
+// ───────────────────────────── adventure ─────────────────────────────
+
+/** The traps of the adventure, one kind per world (see ADVENTURE in sim/types.ts). */
+export const TRAP_KINDS = ['hands', 'fire', 'sand', 'beam', 'laser'] as const;
+export type TrapKind = (typeof TRAP_KINDS)[number];
+
+/** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
+export const LINE_TRAPS: readonly TrapKind[] = ['fire', 'laser'];
+
+/**
+ * The cycle of every trap, in ticks: quiet (`idle`), warning (`warn`, it shows
+ * where it will strike) and striking (`active`, lethal to the players on its cells).
+ */
+export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; active: number }>> = {
+  /** Cimitero: hands that burst out of a grave. */
+  hands: { idle: 150, warn: 60, active: 50 },
+  /** Fiaba: a stone dragon that breathes fire from a wall. */
+  fire: { idle: 180, warn: 60, active: 45 },
+  /** Deserto: quicksand that swallows. */
+  sand: { idle: 150, warn: 75, active: 50 },
+  /** Astronave: a tractor beam that pulls up. */
+  beam: { idle: 200, warn: 70, active: 45 },
+  /** Laboratorio: a laser barrier shot from a wall. */
+  laser: { idle: 120, warn: 50, active: 70 },
+};
+
+export const ADVENTURE = {
+  /** Most enemies on a map at a time; a slime that has not split yet counts for two. */
+  maxEnemies: 10,
+  /** The enemy generator sends out an enemy at most this often. */
+  spawnTicks: secondsToTicks(5),
+  /** Cells a line trap reaches at most (it stops before a wall, a crate or the generator). */
+  lineLength: 6,
+  /** The first strike of a trap comes at least this late, and the traps of a map take turns. */
+  trapLeadTicks: 90,
+  trapStaggerTicks: 53,
+} as const;

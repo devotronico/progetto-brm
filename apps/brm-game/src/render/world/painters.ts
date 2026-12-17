@@ -457,6 +457,760 @@ export function paintPlaster(size: number, base: string, stains: readonly string
   return p;
 }
 
+// ───────────────────────────── worlds of the adventure ─────────────────────────────
+
+/** Draws `draw` at (x, y) and again across the edges it overlaps, so that a repeating texture wraps seamlessly. */
+function wrapped(size: number, x: number, y: number, reach: number, draw: (x: number, y: number) => void): void {
+  for (const ox of [-size, 0, size]) {
+    if (x + ox < -reach || x + ox > size + reach) continue;
+    for (const oy of [-size, 0, size]) {
+      if (y + oy < -reach || y + oy > size + reach) continue;
+      draw(x + ox, y + oy);
+    }
+  }
+}
+
+/** A jagged crack from (x, y), a few short segments in roughly one direction. */
+function crack(ctx: Ctx, rng: Rng, x: number, y: number, length: number, angle: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  let a = angle;
+  let px = x;
+  let py = y;
+  for (let i = 0; i < 4; i++) {
+    a += rng.signed() * 0.7;
+    px += Math.cos(a) * length * 0.25;
+    py += Math.sin(a) * length * 0.25;
+    ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+
+/**
+ * Cimitero: old flagstones of uneven shapes (a jittered 3 x 3 grid), cracked,
+ * with moss in the joints and grave soil showing between them.
+ */
+export function paintFlagstones(size: number, stones: readonly string[], soil: string, moss: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(131);
+  ctx.fillStyle = soil;
+  ctx.fillRect(0, 0, size, size);
+  const n = 3;
+  const step = size / n;
+  // Shared corners: the outer ones stay on the edges so that the stones fill the tile.
+  const corner: [number, number][][] = [];
+  for (let j = 0; j <= n; j++) {
+    const row: [number, number][] = [];
+    for (let i = 0; i <= n; i++) {
+      const inner = (k: number): number => (k > 0 && k < n ? rng.signed() * step * 0.22 : 0);
+      row.push([i * step + inner(i), j * step + inner(j)]);
+    }
+    corner.push(row);
+  }
+  const gap = size * 0.022;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const quad = [corner[j]![i]!, corner[j]![i + 1]!, corner[j + 1]![i + 1]!, corner[j + 1]![i]!];
+      const cx = quad.reduce((s, c) => s + c[0], 0) / 4;
+      const cy = quad.reduce((s, c) => s + c[1], 0) / 4;
+      ctx.beginPath();
+      quad.forEach(([x, y], k) => {
+        // Pull every corner a little towards the centre: that is the joint.
+        const dx = cx - x;
+        const dy = cy - y;
+        const d = Math.hypot(dx, dy) || 1;
+        const px = x + (dx / d) * gap;
+        const py = y + (dy / d) * gap;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fillStyle = rng.pick(stones);
+      ctx.fill();
+      bevelShade(ctx, cx - step / 2, cy - step / 2, step, step, 0.8);
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(10,10,20,0.45)';
+      ctx.lineWidth = size * 0.007;
+      if (rng.next() < 0.6) crack(ctx, rng, cx + rng.signed() * step * 0.2, cy, step * 0.9, rng.next() * TAU);
+      // Moss creeping in from the joints.
+      ctx.fillStyle = moss;
+      for (let k = 0; k < 7; k++) {
+        const [x, y] = quad[Math.floor(rng.next() * 4)]!;
+        ctx.globalAlpha = 0.35 + rng.next() * 0.3;
+        ctx.beginPath();
+        ctx.arc(
+          x + rng.signed() * step * 0.25,
+          y + rng.signed() * step * 0.25,
+          size * (0.012 + rng.next() * 0.02),
+          0,
+          TAU,
+        );
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+  }
+  speckle(ctx, size, rng, 220, 0.05, size * 0.006);
+  return p;
+}
+
+/**
+ * Dressed stone blocks of uneven lengths in running courses, with chipped
+ * corners and, optionally, moss or sand gathered along the bottom of each block.
+ */
+export function paintAshlar(
+  size: number,
+  blocks: readonly string[],
+  mortar: string,
+  rows: number,
+  seed: number,
+  dirt: string | null,
+): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(seed);
+  ctx.fillStyle = mortar;
+  ctx.fillRect(0, 0, size, size);
+  const h = size / rows;
+  const gap = size * 0.018;
+  for (let row = 0; row < rows; row++) {
+    // Joints at random places, but the row starts and ends on the same joint so that it wraps.
+    const joints = [0];
+    let x = size * (0.3 + rng.next() * 0.25);
+    while (x < size - size * 0.22) {
+      joints.push(x);
+      x += size * (0.3 + rng.next() * 0.3);
+    }
+    joints.push(size);
+    const shift = rng.next() * size;
+    for (let k = 0; k < joints.length - 1; k++) {
+      const w = joints[k + 1]! - joints[k]!;
+      const color = rng.pick(blocks);
+      for (const wrap of [-size, 0]) {
+        const bx = ((joints[k]! + shift) % size) + wrap + gap / 2;
+        const by = row * h + gap / 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w - gap, h - gap, size * 0.02);
+        ctx.fillStyle = color;
+        ctx.fill();
+        bevelShade(ctx, bx, by, w - gap, h - gap, 0.9);
+        if (dirt) {
+          const g = ctx.createLinearGradient(0, by + (h - gap) * 0.55, 0, by + h - gap);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(1, dirt);
+          ctx.fillStyle = g;
+          ctx.fill();
+        }
+      }
+    }
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = size * 0.006;
+  for (let i = 0; i < 5; i++) crack(ctx, rng, rng.next() * size, rng.next() * size, size * 0.18, rng.next() * TAU);
+  speckle(ctx, size, rng, 200, 0.06, size * 0.007);
+  return p;
+}
+
+/**
+ * Fiaba: large rounded pastel paving stones set in bright moss, with a few
+ * tiny white flowers and golden sparkles.
+ */
+export function paintPavers(size: number, stones: readonly string[], moss: string, flowers: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(149);
+  ctx.fillStyle = moss;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  for (let i = 0; i < 90; i++) {
+    ctx.beginPath();
+    ctx.arc(rng.next() * size, rng.next() * size, size * 0.008, 0, TAU);
+    ctx.fill();
+  }
+  const pavers: readonly [number, number, number, number][] = [
+    [0.04, 0.05, 0.5, 0.42],
+    [0.58, 0.04, 0.38, 0.5],
+    [0.05, 0.52, 0.42, 0.43],
+    [0.52, 0.6, 0.44, 0.36],
+  ];
+  for (const [x, y, w, h] of pavers) {
+    const px = x * size + rng.signed() * size * 0.01;
+    const py = y * size + rng.signed() * size * 0.01;
+    ctx.beginPath();
+    ctx.roundRect(px, py, w * size, h * size, size * 0.09);
+    ctx.fillStyle = rng.pick(stones);
+    ctx.fill();
+    bevelShade(ctx, px, py, w * size, h * size, 1.1);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const r = size * 0.012;
+    ctx.fillStyle = flowers;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * TAU;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.75, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe27a';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.6, 0, TAU);
+    ctx.fill();
+  }
+  // Little four-pointed sparkles.
+  ctx.fillStyle = 'rgba(255,246,200,0.85)';
+  for (let i = 0; i < 5; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const r = size * (0.018 + rng.next() * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.quadraticCurveTo(x, y, x, y + r);
+    ctx.quadraticCurveTo(x, y, x - r, y);
+    ctx.quadraticCurveTo(x, y, x, y - r);
+    ctx.fill();
+  }
+  return p;
+}
+
+/** A side of a treasure chest: boards held by two metal bands with studs. */
+export function paintChestSide(size: number, boards: readonly string[], band: string, stud: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(151);
+  const count = 4;
+  const h = size / count;
+  for (let i = 0; i < count; i++) {
+    ctx.fillStyle = boards[i % boards.length]!;
+    ctx.fillRect(0, i * h, size, h);
+    ctx.strokeStyle = 'rgba(60,25,8,0.18)';
+    ctx.lineWidth = size * 0.006;
+    for (let k = 0; k < 3; k++) {
+      const gy = i * h + h * (0.2 + 0.6 * rng.next());
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.bezierCurveTo(size * 0.3, gy + rng.signed() * h * 0.1, size * 0.7, gy + rng.signed() * h * 0.1, size, gy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(40,15,5,0.55)';
+    ctx.fillRect(0, i * h, size, size * 0.012);
+  }
+  for (const bx of [0.16, 0.84]) {
+    const w = size * 0.13;
+    const x = size * bx - w / 2;
+    ctx.fillStyle = band;
+    ctx.fillRect(x, 0, w, size);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(x, 0, w * 0.25, size);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(x + w * 0.85, 0, w * 0.15, size);
+    for (let k = 0; k < 4; k++) {
+      ctx.fillStyle = stud;
+      ctx.beginPath();
+      ctx.arc(size * bx, size * (0.12 + k * 0.25), size * 0.022, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = band;
+  ctx.lineWidth = size * 0.05;
+  ctx.strokeRect(size * 0.025, size * 0.025, size * 0.95, size * 0.95);
+  return p;
+}
+
+/** The hieroglyphs carved on the slabs of the desert: simple shapes in a 100 x 100 box. */
+const GLYPHS: readonly ((ctx: Ctx) => void)[] = [
+  // eye
+  (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(10, 50);
+    ctx.quadraticCurveTo(50, 15, 90, 50);
+    ctx.quadraticCurveTo(50, 80, 10, 50);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(50, 48, 12, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(40, 70);
+    ctx.quadraticCurveTo(35, 90, 20, 88);
+    ctx.stroke();
+  },
+  // ankh
+  (ctx) => {
+    ctx.beginPath();
+    ctx.ellipse(50, 28, 14, 18, 0, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(50, 46);
+    ctx.lineTo(50, 92);
+    ctx.moveTo(24, 54);
+    ctx.lineTo(76, 54);
+    ctx.stroke();
+  },
+  // bird
+  (ctx) => {
+    ctx.beginPath();
+    ctx.ellipse(48, 55, 24, 14, -0.2, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(70, 36, 9, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(78, 36);
+    ctx.lineTo(90, 40);
+    ctx.moveTo(40, 68);
+    ctx.lineTo(36, 90);
+    ctx.moveTo(52, 68);
+    ctx.lineTo(54, 90);
+    ctx.moveTo(26, 58);
+    ctx.lineTo(10, 70);
+    ctx.stroke();
+  },
+  // water
+  (ctx) => {
+    for (const y of [32, 50, 68]) {
+      ctx.beginPath();
+      ctx.moveTo(10, y);
+      for (let x = 10; x <= 90; x += 10) ctx.lineTo(x, y + (x % 20 === 0 ? -8 : 8));
+      ctx.stroke();
+    }
+  },
+  // sun
+  (ctx) => {
+    ctx.beginPath();
+    ctx.arc(50, 50, 22, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(50, 50, 7, 0, TAU);
+    ctx.fill();
+  },
+  // reed
+  (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(50, 92);
+    ctx.lineTo(50, 30);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(50, 22, 10, 16, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(50, 60);
+    ctx.lineTo(70, 46);
+    ctx.stroke();
+  },
+];
+
+/** Deserto: one big sandstone slab with a carved border and a few hieroglyphs. */
+export function paintGlyphSlab(size: number, stones: readonly string[], joint: string, carve: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(163);
+  ctx.fillStyle = joint;
+  ctx.fillRect(0, 0, size, size);
+  const gap = size * 0.02;
+  ctx.beginPath();
+  ctx.roundRect(gap, gap, size - gap * 2, size - gap * 2, size * 0.03);
+  ctx.fillStyle = stones[0]!;
+  ctx.fill();
+  // Sun-bleached patches.
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = rng.pick(stones);
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.ellipse(rng.next() * size, rng.next() * size, size * 0.2, size * 0.12, rng.next() * Math.PI, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  bevelShade(ctx, gap, gap, size - gap * 2, size - gap * 2, 0.6);
+  ctx.strokeStyle = carve;
+  ctx.lineWidth = size * 0.012;
+  ctx.strokeRect(size * 0.11, size * 0.11, size * 0.78, size * 0.78);
+  // Two glyphs, carved: a dark stroke with a light edge below it.
+  const picks = [rng.next(), rng.next()].map((v) => Math.floor(v * GLYPHS.length));
+  const spots: readonly [number, number][] = [
+    [0.18, 0.2],
+    [0.52, 0.5],
+  ];
+  spots.forEach(([gx, gy], k) => {
+    for (const [dy, style] of [
+      [0.006, 'rgba(255,240,210,0.45)'],
+      [0, carve],
+    ] as const) {
+      ctx.save();
+      ctx.translate(size * gx, size * (gy + dy));
+      ctx.scale(size * 0.0032, size * 0.0032);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = style;
+      ctx.fillStyle = style;
+      GLYPHS[picks[k]!]!(ctx);
+      ctx.restore();
+    }
+  });
+  speckle(ctx, size, rng, 260, 0.05, size * 0.005);
+  return p;
+}
+
+/** Deserto: wind ripples in the sand of the walkway (repeats seamlessly). */
+export function paintSandRipples(size: number, base: string, dark: string, light: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(167);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  const waves = 6;
+  ctx.lineWidth = size * 0.014;
+  for (let i = 0; i < waves; i++) {
+    for (const [offset, color] of [
+      [0, dark],
+      [size * 0.018, light],
+    ] as const) {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      for (let x = 0; x <= size; x += size / 32) {
+        const y = ((i + 0.5) / waves) * size + offset + Math.sin((x / size) * TAU * 2 + i) * size * 0.03;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 260; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    ctx.fillStyle = rng.next() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(90,40,10,0.08)';
+    wrapped(size, x, y, 3, (wx, wy) => ctx.fillRect(wx, wy, 2, 2));
+  }
+  return p;
+}
+
+/** Wrap of a clay jar (U runs around it): terracotta with painted bands, zigzags and lotus petals. */
+export function paintJarWrap(size: number, clay: string, paint: string, accent: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(173);
+  ctx.fillStyle = clay;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 30; i++) {
+    ctx.fillStyle = rng.next() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(80,20,0,0.08)';
+    ctx.beginPath();
+    ctx.ellipse(rng.next() * size, rng.next() * size, size * 0.08, size * 0.03, 0, 0, TAU);
+    ctx.fill();
+  }
+  const band = (y: number, h: number, color: string): void => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, size * y, size, size * h);
+  };
+  band(0.2, 0.035, paint);
+  band(0.27, 0.02, accent);
+  band(0.62, 0.02, accent);
+  band(0.67, 0.035, paint);
+  // A zigzag between the bands.
+  ctx.strokeStyle = paint;
+  ctx.lineWidth = size * 0.02;
+  ctx.beginPath();
+  const teeth = 12;
+  for (let i = 0; i <= teeth; i++) {
+    const x = (i / teeth) * size;
+    const y = size * (i % 2 === 0 ? 0.36 : 0.44);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  // Lotus petals below.
+  const petals = 8;
+  for (let i = 0; i < petals; i++) {
+    const x = ((i + 0.5) / petals) * size;
+    ctx.fillStyle = i % 2 === 0 ? accent : paint;
+    ctx.beginPath();
+    ctx.moveTo(x - size * 0.035, size * 0.6);
+    ctx.quadraticCurveTo(x, size * 0.47, x + size * 0.035, size * 0.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+  return p;
+}
+
+/** Astronave: riveted deck plates with tread lines and a glowing strip (repeats seamlessly). */
+export function paintDeckPlate(size: number, base: string, seam: string, rivet: string, strip: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(181);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // Brushed metal.
+  for (let i = 0; i < 80; i++) {
+    ctx.fillStyle = rng.next() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)';
+    ctx.fillRect(0, rng.next() * size, size, size * 0.004);
+  }
+  // Diamond tread on the two big plates.
+  ctx.fillStyle = 'rgba(255,255,255,0.09)';
+  for (let y = size * 0.08; y < size; y += size / 10) {
+    for (let x = size * 0.08; x < size; x += size / 10) {
+      const odd = Math.round(y / (size / 10)) % 2 === 1;
+      ctx.save();
+      ctx.translate(x + (odd ? size / 20 : 0), y);
+      ctx.rotate(odd ? 0.8 : -0.8);
+      ctx.fillRect(-size * 0.022, -size * 0.006, size * 0.044, size * 0.012);
+      ctx.restore();
+    }
+  }
+  ctx.fillStyle = seam;
+  ctx.fillRect(0, 0, size, size * 0.016);
+  ctx.fillRect(0, 0, size * 0.016, size);
+  ctx.fillRect(size * 0.5 - size * 0.008, 0, size * 0.016, size);
+  // The glowing strip runs across, between two dark rails.
+  ctx.fillStyle = seam;
+  ctx.fillRect(0, size * 0.44, size, size * 0.12);
+  ctx.fillStyle = strip;
+  ctx.fillRect(0, size * 0.475, size, size * 0.05);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, size * 0.49, size, size * 0.012);
+  for (const x of [0.06, 0.44, 0.56, 0.94]) {
+    for (const y of [0.08, 0.36, 0.64, 0.92]) {
+      ctx.fillStyle = rivet;
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, size * 0.014, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.arc(size * x - size * 0.004, size * y - size * 0.004, size * 0.005, 0, TAU);
+      ctx.fill();
+    }
+  }
+  return p;
+}
+
+/** Astronave: hull panels with rounded seams, a porthole row and a light line. */
+export function paintHullPanels(size: number, base: string, panel: string, seam: string, light: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(191);
+  ctx.fillStyle = seam;
+  ctx.fillRect(0, 0, size, size);
+  const gap = size * 0.02;
+  const rows: readonly [number, number][] = [
+    [0, 0.4],
+    [0.4, 0.6],
+  ];
+  for (const [y0, h] of rows) {
+    const split = 0.35 + rng.next() * 0.3;
+    for (const [x0, w] of [
+      [0, split],
+      [split, 1 - split],
+    ] as const) {
+      const x = x0 * size + gap / 2;
+      const y = y0 * size + gap / 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w * size - gap, h * size - gap, size * 0.04);
+      ctx.fillStyle = rng.next() < 0.5 ? base : panel;
+      ctx.fill();
+      bevelShade(ctx, x, y, w * size - gap, h * size - gap, 0.9);
+    }
+  }
+  ctx.fillStyle = light;
+  ctx.fillRect(0, size * 0.385, size, size * 0.03);
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fillRect(0, size * 0.395, size, size * 0.01);
+  for (const x of [0.25, 0.75]) {
+    ctx.fillStyle = seam;
+    ctx.beginPath();
+    ctx.arc(size * x, size * 0.72, size * 0.1, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.arc(size * x, size * 0.72, size * 0.07, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.arc(size * x - size * 0.025, size * 0.7, size * 0.022, 0, TAU);
+    ctx.fill();
+  }
+  return p;
+}
+
+/** Laboratorio: a steel floor grate, square holes in a frame with bolts. */
+export function paintGrating(size: number, steel: string, hole: string, frame: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(197);
+  ctx.fillStyle = steel;
+  ctx.fillRect(0, 0, size, size);
+  const border = size * 0.1;
+  const n = 7;
+  const cell = (size - border * 2) / n;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x = border + i * cell + cell * 0.18;
+      const y = border + j * cell + cell * 0.18;
+      ctx.fillStyle = hole;
+      ctx.fillRect(x, y, cell * 0.64, cell * 0.64);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(x, y + cell * 0.64, cell * 0.64, size * 0.006);
+    }
+  }
+  ctx.strokeStyle = frame;
+  ctx.lineWidth = border * 0.9;
+  ctx.strokeRect(border * 0.45, border * 0.45, size - border * 0.9, size - border * 0.9);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(0, 0, size, size * 0.012);
+  for (const [bx, by] of [
+    [0.05, 0.05],
+    [0.95, 0.05],
+    [0.05, 0.95],
+    [0.95, 0.95],
+  ] as const) {
+    ctx.fillStyle = '#20242c';
+    ctx.beginPath();
+    ctx.arc(size * bx, size * by, size * 0.022, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(size * bx - size * 0.014, size * by - size * 0.003, size * 0.028, size * 0.006);
+  }
+  speckle(ctx, size, rng, 120, 0.05, size * 0.005);
+  return p;
+}
+
+/** Laboratorio: the front of a server rack, units with vents and rows of status lights. */
+export function paintServerRack(size: number, body: string, unit: string, leds: readonly string[]): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(199);
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, size, size);
+  const units = 6;
+  const margin = size * 0.08;
+  const h = (size - margin * 2) / units;
+  for (let i = 0; i < units; i++) {
+    const y = margin + i * h;
+    ctx.fillStyle = unit;
+    ctx.fillRect(margin, y + h * 0.08, size - margin * 2, h * 0.84);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(margin, y + h * 0.08, size - margin * 2, h * 0.08);
+    // Vents.
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    for (let k = 0; k < 7; k++) ctx.fillRect(size * 0.42 + k * size * 0.06, y + h * 0.3, size * 0.03, h * 0.42);
+    // Status lights.
+    for (let k = 0; k < 3; k++) {
+      ctx.fillStyle = rng.pick(leds);
+      ctx.beginPath();
+      ctx.arc(margin + size * (0.07 + k * 0.07), y + h / 2, size * 0.018, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = size * 0.02;
+  ctx.strokeRect(margin * 0.5, margin * 0.5, size - margin, size - margin);
+  return p;
+}
+
+/** Laboratorio: a side of a steel crate, riveted frame and a hazard band across. */
+export function paintHazardCrate(
+  size: number,
+  steel: string,
+  frame: string,
+  stripeA: string,
+  stripeB: string,
+): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  ctx.fillStyle = steel;
+  ctx.fillRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, size * 0.38, size, size * 0.24);
+  ctx.clip();
+  ctx.fillStyle = stripeA;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = stripeB;
+  const w = size / 8;
+  for (let x = -size; x < size * 2; x += w * 2) {
+    ctx.beginPath();
+    ctx.moveTo(x, size * 0.62);
+    ctx.lineTo(x + w, size * 0.62);
+    ctx.lineTo(x + w + size * 0.24, size * 0.38);
+    ctx.lineTo(x + size * 0.24, size * 0.38);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  const f = size * 0.1;
+  ctx.fillStyle = frame;
+  ctx.fillRect(0, 0, size, f);
+  ctx.fillRect(0, size - f, size, f);
+  ctx.fillRect(0, 0, f, size);
+  ctx.fillRect(size - f, 0, f, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(0, 0, size, size * 0.02);
+  ctx.fillRect(0, 0, size * 0.02, size);
+  for (const [nx, ny] of [
+    [f / 2, f / 2],
+    [size - f / 2, f / 2],
+    [f / 2, size - f / 2],
+    [size - f / 2, size - f / 2],
+  ] as const) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.arc(nx, ny, size * 0.02, 0, TAU);
+    ctx.fill();
+  }
+  return p;
+}
+
+/** Diagonal warning stripes (repeats seamlessly). */
+export function paintHazardStripes(size: number, a: string, b: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  ctx.fillStyle = a;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = b;
+  const w = size / 4;
+  for (let x = -size; x < size * 2; x += w * 2) {
+    ctx.beginPath();
+    ctx.moveTo(x, size);
+    ctx.lineTo(x + w, size);
+    ctx.lineTo(x + w + size, 0);
+    ctx.lineTo(x + size, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let i = 0; i < 40; i++) ctx.fillRect((i * 37) % size, (i * 61) % size, 3, 3);
+  return p;
+}
+
+/** Fine gravel (repeats seamlessly): the paths of the cemetery. */
+export function paintGravel(size: number, base: string, pebbles: readonly string[]): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(211);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 520; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const r = size * (0.006 + rng.next() * 0.012);
+    const angle = rng.next() * Math.PI;
+    const color = rng.pick(pebbles);
+    wrapped(size, x, y, r, (wx, wy) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, r, r * 0.7, angle, 0, TAU);
+      ctx.fill();
+    });
+  }
+  return p;
+}
+
 // ───────────────────────────── small utility textures ─────────────────────────────
 
 /** White radial falloff used for glow halos and blob shadows (tinted by the material). */

@@ -16,6 +16,11 @@ const THEME_TINTS: Readonly<Record<string, MapTint>> = {
   giardino: { floor: '#cfe3a1', wall: '#3f5a3a', crate: '#b9803f' },
   molo: { floor: '#c9d9e4', wall: '#33506b', crate: '#b88a55' },
   tetti: { floor: '#e9c4a8', wall: '#6b3b34', crate: '#a8703f' },
+  cimitero: { floor: '#7e7972', wall: '#2e3140', crate: '#6b5a48' },
+  fiaba: { floor: '#ecdcf4', wall: '#6a5a8c', crate: '#c08a5a' },
+  deserto: { floor: '#f2dcae', wall: '#a8743c', crate: '#8a5a32' },
+  astronave: { floor: '#a2a8c0', wall: '#3a2f5c', crate: '#7a4fa8' },
+  laboratorio: { floor: '#a6b0c2', wall: '#2f3a44', crate: '#d0a13a' },
 };
 
 /** The colours a plan of an arena of that theme is drawn with (the mini map, the map editor). */
@@ -33,6 +38,8 @@ function square(cx: number, cy: number, inset: number): string {
  * the crates that are always there, the cells where a crate may appear, the
  * four spawn points - unless the map picks them every round - the pickups
  * placed by hand, as dots of their colour, and the enemies, as dark dots ringed in theirs.
+ * A map of the adventure also shows its enemy generator (a ringed square in the
+ * colour of its enemies) and its traps (small diamonds).
  */
 export function miniMap(arena: ArenaDef): SVGSVGElement {
   const tint = mapTint(arena.theme);
@@ -63,6 +70,12 @@ export function miniMap(arena: ArenaDef): SVGSVGElement {
         `<circle cx="${cx + 0.5}" cy="${cy + 0.5}" r=".3" fill="#2a1f3d" stroke="${ENEMY_COLORS[kind]}" stroke-width=".16"/>`,
     )
     .join('');
+  const generator = arena.generator
+    ? `<rect x="${arena.generator.cx + 0.1}" y="${arena.generator.cy + 0.1}" width=".8" height=".8" rx=".18" fill="#2a1f3d" stroke="${ENEMY_COLORS[arena.generator.kind]}" stroke-width=".18"/>`
+    : '';
+  const traps = (arena.traps ?? [])
+    .map(({ cx, cy }) => `<path d="M${cx + 0.5} ${cy + 0.18}l.32 .32l-.32 .32l-.32 -.32z"/>`)
+    .join('');
   return svg(
     `<svg viewBox="0 0 ${arena.cols} ${arena.rows}" preserveAspectRatio="xMidYMid meet">
       <rect width="${arena.cols}" height="${arena.rows}" fill="${tint.floor}"/>
@@ -72,6 +85,8 @@ export function miniMap(arena: ArenaDef): SVGSVGElement {
       <g fill="#fff4dc" stroke="#2a1f3d" stroke-width=".14">${spawns}</g>
       <g stroke="#2a1f3d" stroke-width=".1">${pickups}</g>
       ${enemies}
+      ${generator}
+      <g fill="#ff4f3a" stroke="#2a1f3d" stroke-width=".08">${traps}</g>
     </svg>`,
     'mc-minimap',
   );

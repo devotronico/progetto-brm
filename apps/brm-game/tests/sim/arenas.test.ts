@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARENAS, DEFAULT_ARENA_ID, findArena, getArena, parseArena } from '../../src/sim/arenas';
+import { ADVENTURE_WORLDS } from '../../src/sim/adventure';
 import { collapseRingCount, createGame, ringOf } from '../../src/sim/game';
 import { CELL, THEME_IDS, type ArenaDef, type ParsedArena } from '../../src/sim/types';
 
@@ -46,9 +47,11 @@ function reachableCount(parsed: ParsedArena, cells: readonly number[]): number {
 const SWAP_HALF_TURN: Readonly<Record<string, string>> = { '1': '2', '2': '1', '3': '4', '4': '3' };
 
 describe('arena catalogue', () => {
-  it('offers six arenas and every theme', () => {
+  it('offers six arenas and every theme of the village (the others are the worlds of the adventure)', () => {
     expect(ARENAS.length).toBe(6);
-    for (const theme of THEME_IDS) expect(ARENAS.some((a) => a.theme === theme)).toBe(true);
+    const village = THEME_IDS.filter((theme) => !ADVENTURE_WORLDS.some((world) => world.theme === theme));
+    expect(village).toEqual(['piazza', 'giardino', 'molo', 'tetti']);
+    for (const theme of village) expect(ARENAS.some((a) => a.theme === theme)).toBe(true);
   });
 
   it('has unique ids, names and blurbs, and a stable default', () => {

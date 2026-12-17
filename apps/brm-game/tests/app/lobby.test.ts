@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MATCH_DEFAULTS } from '../../src/config';
 import { AWAITED_PAD, type DeviceId, type MenuAction, type SeatDevice, type SoundName } from '../../src/contracts';
+import { ADVENTURE_WORLDS, MAPS_PER_WORLD, WORLD_COUNT, adventureStage } from '../../src/sim/adventure';
 import { ARENAS } from '../../src/sim/arenas';
 import {
   LOBBY_ROWS,
@@ -11,7 +12,9 @@ import {
   createLobby,
   humanCount,
   isRowEnabled,
+  lobbyForMode,
   reduceLobby,
+  rowInMode,
   seatViews,
   startBlocker,
   stepSeatDevice,
@@ -172,11 +175,12 @@ describe('the cursor', () => {
     // On a player's seat, so that its controls are on the way.
     let state = onRow(run(createLobby(), menu('confirm', 'kb1')).state, 'seats');
     const visited: LobbyRow[] = [];
-    for (let i = 0; i < LOBBY_ROWS.length; i++) {
+    const battleRows = LOBBY_ROWS.filter((row) => row !== 'world');
+    for (let i = 0; i < battleRows.length; i++) {
       visited.push(state.row);
       state = run(state, menu('down')).state;
     }
-    expect(visited).toEqual([...LOBBY_ROWS]);
+    expect(visited).toEqual(battleRows);
     expect(state.row).toBe('seats');
     expect(run(state, menu('up')).state.row).toBe('start');
   });
@@ -327,11 +331,11 @@ describe('the controls of a seat', () => {
   it("are reached from a player's seat, and only from there", () => {
     const below = run({ ...seated, row: 'seats', seatCursor: 1 }, menu('down')).state;
     expect([below.row, below.seatCursor]).toEqual(['controls', 1]);
-    expect(run(below, menu('down')).state.row).toBe('cpu');
+    expect(run(below, menu('down')).state.row).toBe('mode');
     expect(run(below, menu('up')).state.row).toBe('seats');
     // A free seat has no controls: the cursor goes straight on.
-    expect(run({ ...seated, row: 'seats', seatCursor: 3 }, menu('down')).state.row).toBe('cpu');
-    expect(run({ ...seated, row: 'cpu', seatCursor: 3 }, menu('up')).state.row).toBe('seats');
+    expect(run({ ...seated, row: 'seats', seatCursor: 3 }, menu('down')).state.row).toBe('mode');
+    expect(run({ ...seated, row: 'mode', seatCursor: 3 }, menu('up')).state.row).toBe('seats');
   });
 
   it('go round the keyboard schemes nobody else plays with and a controller, both ways', () => {
@@ -507,5 +511,73 @@ describe('a shrinking arena catalogue', () => {
   it('pulls the selection back inside', () => {
     const lobby: LobbyState = { ...createLobby(), arenaIndex: 2 };
     expect(reduceLobby(lobby, { type: 'syncDevices', connected: [] }, 2).state.arenaIndex).toBe(1);
+  });
+});
+
+describe('the adventure', () => {
+  const fresh = createLobby('adventure', 3);
+  const seated = run(fresh, menu('confirm', 'kb1')).state;
+
+  it('opens on the world row, on the last world unlocked', () => {
+    expect(fresh.mode).toBe('adventure');
+    expect([fresh.row, fresh.world, fresh.worlds]).toEqual(['world', 2, 3]);
+    expect(createLobby('adventure', 0).worlds).toBe(1);
+    expect(createLobby('adventure', 99).worlds).toBe(WORLD_COUNT);
+  });
+
+  it('has its own rows: the world instead of the CPUs, the arena, the rounds and the time', () => {
+    const rows = LOBBY_ROWS.filter((row) => isRowEnabled({ ...seated, seatCursor: 0 }, row));
+    expect(rows).toEqual(['seats', 'controls', 'mode', 'world', 'start']);
+    expect(rowInMode('battle', 'world')).toBe(false);
+    expect(rowInMode('adventure', 'cpu')).toBe(false);
+    expect(isRowEnabled(createLobby(), 'world')).toBe(false);
+  });
+
+  it('seats no CPU and starts with a single human', () => {
+    const withCpus = { ...seated, cpuCount: 3 };
+    expect(kinds(withCpus)).toEqual(['human', 'free', 'free', 'free']);
+    expect(startBlocker(withCpus)).toBeNull();
+    expect(startBlocker(fresh)).toBe('noHuman');
+    expect(run(withCpus, menu('start')).effects).toContainEqual({ type: 'start' });
+  });
+
+  it('chooses among the worlds unlocked only', () => {
+    expect(run(seated, menu('right')).state.world).toBe(2);
+    expect(canAdjust(seated, 'world', 1, ARENA_COUNT)).toBe(false);
+    const left = run(seated, menu('left'), menu('left'), menu('left'));
+    expect(left.state.world).toBe(0);
+    expect(sounds(left.effects)).toEqual(['uiMove', 'uiMove']);
+  });
+
+  it('switches mode on the mode row, keeping the players seated', () => {
+    const battle = run(onRow(seated, 'mode'), menu('left')).state;
+    expect(battle.mode).toBe('battle');
+    expect(battle.seats).toEqual(seated.seats);
+    expect(kinds(battle)).toEqual(['human', 'cpu', 'free', 'free']);
+    expect(run(onRow(battle, 'mode'), menu('right')).state.mode).toBe('adventure');
+  });
+
+  it('starts the match from the first map of the chosen world, without CPUs or time limit', () => {
+    const settings = buildMatchSettings({ ...seated, world: 1, cpuCount: 2 }, ARENAS);
+    expect(settings).toEqual({
+      participants: [{ kind: 'human', slot: 0, device: 'kb1' }],
+      arenaId: adventureStage(MAPS_PER_WORLD).arena.id,
+      roundsToWin: 1,
+      roundSeconds: 0,
+      adventure: { startStage: MAPS_PER_WORLD },
+    });
+    expect(ADVENTURE_WORLDS[1]!.maps[0]!.id).toBe(settings.arenaId);
+  });
+
+  it('is opened by the menu for a mode with the worlds unlocked so far', () => {
+    const battle = createLobby();
+    const opened = lobbyForMode(run(battle, menu('confirm', 'kb2')).state, 'adventure', 2);
+    expect([opened.mode, opened.row, opened.world, opened.worlds]).toEqual(['adventure', 'world', 1, 2]);
+    expect(opened.seats[0]).toBe('kb2');
+    // A world that was chosen stays chosen while nothing new is unlocked.
+    expect(lobbyForMode({ ...opened, world: 0 }, 'adventure', 2).world).toBe(0);
+    expect(lobbyForMode({ ...opened, world: 0 }, 'adventure', 3).world).toBe(2);
+    const back = lobbyForMode(onRow(opened, 'world'), 'battle', 2);
+    expect([back.mode, back.row]).toEqual(['battle', 'arena']);
   });
 });
