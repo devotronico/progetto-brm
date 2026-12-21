@@ -2,7 +2,7 @@
  * Blast forecast for the CPU players.
  *
  * Replays the fuse of every charge on the field (and when a robot's mine may be
- * set off) — chain reactions, crates that
+ * set off; Pulcinella's firecracker only by its fuse) — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
  * about to collapse, acid puddles, the enemies walking about, the players
  * turned zombie and the robots' mines — and records for each cell when it will be lethal ("spans",
@@ -102,6 +102,8 @@ export class BlastForecast {
   private readonly chargeRange = new Uint8Array(MAX_CHARGES);
   private readonly chargePierce = new Uint8Array(MAX_CHARGES);
   private readonly chargeBlind = new Uint8Array(MAX_CHARGES);
+  /** 1 for Pulcinella's firecracker: only its fuse sets it off, never a flame. */
+  private readonly chargeSteady = new Uint8Array(MAX_CHARGES);
   private readonly chargeOwn = new Uint8Array(MAX_CHARGES);
   private readonly chargeOwner = new Int8Array(MAX_CHARGES);
   private readonly chargeDone = new Uint8Array(MAX_CHARGES);
@@ -156,9 +158,10 @@ export class BlastForecast {
       this.chargeCell[count] = cell;
       this.chargeTime[count] = isWaitingMine(b)
         ? mineFuse(state, b, view.viewer)
-        : flameNow[cell] === 1
+        : flameNow[cell] === 1 && !b.firecracker
           ? Math.min(b.timer, SIM.chainTicks)
           : b.timer;
+      this.chargeSteady[count] = b.firecracker ? 1 : 0;
       this.chargeFrom[count] = 0;
       this.chargeRange[count] = b.range;
       this.chargePierce[count] = b.pierce ? 1 : 0;
@@ -248,6 +251,7 @@ export class BlastForecast {
     this.chargeRange[index] = planned.range;
     this.chargePierce[index] = planned.pierce ? 1 : 0;
     this.chargeBlind[index] = 0;
+    this.chargeSteady[index] = 0;
     this.chargeOwn[index] = 0;
     this.chargeDone[index] = 0;
     if (grid[planned.cell] === CELL.Empty) this.openAt[planned.cell] = NEVER;
@@ -292,7 +296,11 @@ export class BlastForecast {
         }
         this.addSpan(c, at, until);
         if (other >= 0) {
-          if (this.chargeBlind[other] === 0 && chargeTime[other] > at + SIM.chainTicks) {
+          if (
+            this.chargeBlind[other] === 0 &&
+            this.chargeSteady[other] === 0 &&
+            chargeTime[other] > at + SIM.chainTicks
+          ) {
             chargeTime[other] = at + SIM.chainTicks;
           }
           break;
@@ -340,7 +348,7 @@ export class BlastForecast {
     for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
     for (const p of state.portals) this.addSpan(p.cy * cols + p.cx, 0, NEVER);
     for (const e of state.enemies) {
-      // Ticks per cell at its fastest: a zombie or a mummy may break into a chase at any moment.
+      // Ticks per cell at its fastest: a zombie, a mummy or Pulcinella may break into a chase at any moment.
       const fastest =
         e.kind === 'slime'
           ? ENEMY.slime.speed
@@ -350,10 +358,18 @@ export class BlastForecast {
               ? ENEMY.alien.speed
               : e.kind === 'robot'
                 ? ENEMY.robot.speed
-                : ENEMY.zombie.chaseSpeed;
+                : e.kind === 'pulcinella'
+                  ? ENEMY.pulcinella.chaseSpeed
+                  : ENEMY.zombie.chaseSpeed;
       // How far down the lane ahead it may run after somebody: an alien or a robot never does.
       const sight =
-        e.kind === 'mummy' ? ENEMY.mummy.sight : e.kind === 'alien' || e.kind === 'robot' ? 0 : ENEMY.zombie.sight;
+        e.kind === 'mummy'
+          ? ENEMY.mummy.sight
+          : e.kind === 'pulcinella'
+            ? ENEMY.pulcinella.sight
+            : e.kind === 'alien' || e.kind === 'robot'
+              ? 0
+              : ENEMY.zombie.sight;
       if (e.kind === 'alien') this.addLaser(state, e);
       if (e.kind === 'robot') this.addLaunches(state, e);
       // A pyramid is solid for as long as the bot can tell.

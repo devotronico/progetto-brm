@@ -1,6 +1,7 @@
 /**
- * Renders every sound effect and a stretch of every music track through an
- * OfflineAudioContext and prints peak / RMS, to catch silent or clipping sounds.
+ * Renders every sound effect and a stretch of both passes of every music track
+ * through an OfflineAudioContext and prints peak / RMS, to catch silent or
+ * clipping sounds.
  * Levels are measured before the buses (sfx ×0.58, music ×0.31 at default volumes).
  *
  *   node scripts/shot.mjs --url "?debug=1" --script dev/audio-flows/levels.mjs --out .shots/audio/levels
@@ -49,27 +50,41 @@ export default async function levels({ page, log }) {
     out.ringWarning = await measure(3, (v) => sfx.ringWarning(v));
     out.ringCollapsed = await measure(2, (v) => sfx.ringCollapsed(v));
     out.diedTrap = await measure(1, (v) => sfx.playerDied(v, 0, 'trap'));
-    for (const kind of ['zombie', 'slime', 'mummy', 'alien', 'robot']) {
+    for (const kind of ['zombie', 'pulcinella', 'slime', 'mummy', 'alien', 'robot']) {
       out[`spawned:${kind}`] = await measure(1, (v) => sfx.enemySpawned(v, 0, kind));
     }
+    for (const kind of ['zombie', 'pulcinella', 'mummy']) {
+      out[`spotted:${kind}`] = await measure(1, (v) => sfx.enemySpotted(v, 0, kind));
+    }
+    for (const puddle of [null, 'acid', 'goo', 'spikes', 'portal', 'mine', 'firecracker']) {
+      out[`enemyDied:${puddle ?? 'none'}`] = await measure(2, (v) => sfx.enemyDied(v, 0, puddle));
+    }
+    out.mummySheltered = await measure(1, (v) => sfx.mummySheltered(v, 0));
+    out.crateRaised = await measure(1, (v) => sfx.crateRaised(v, 0));
     out.generatorHit = await measure(1, (v) => sfx.generatorHit(v, 0, 0.2));
     out.generatorHitLast = await measure(1, (v) => sfx.generatorHit(v, 0, 1));
     out.generatorDestroyed = await measure(2, (v) => sfx.generatorDestroyed(v, 0));
-    for (const kind of ['hands', 'fire', 'sand', 'beam', 'laser']) {
+    for (const kind of ['hands', 'rocket', 'fire', 'sand', 'beam', 'laser']) {
       out[`trapWarning:${kind}`] = await measure(2, (v) => sfx.trapWarning(v, 0, kind));
       out[`trapStruck:${kind}`] = await measure(2, (v) => sfx.trapStruck(v, 0, kind));
     }
     for (const track of Object.keys(music.TRACKS)) {
       const def = music.TRACKS[track];
-      out[`music:${track}`] = await measure(10, (v) => {
-        let at = 0.05;
-        for (let i = 0; at < 9.5; i++) {
-          music.scheduleStep(v, def, i, at);
-          at += def.stepSeconds;
-        }
-      });
+      // The start of both passes of the loop: the second one is arranged differently.
+      for (const [pass, from] of [
+        ['', 0],
+        [':2', music.totalSteps(def)],
+      ]) {
+        out[`music:${track}${pass}`] = await measure(10, (v) => {
+          let at = 0.05;
+          for (let i = from; at < 9.5; i++) {
+            music.scheduleStep(v, def, i, at);
+            at += def.stepSeconds;
+          }
+        });
+      }
     }
     return out;
   });
-  for (const [name, value] of Object.entries(report)) log(`${name.padEnd(18)} ${value}`);
+  for (const [name, value] of Object.entries(report)) log(`${name.padEnd(22)} ${value}`);
 }

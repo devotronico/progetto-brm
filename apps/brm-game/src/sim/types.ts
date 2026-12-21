@@ -23,10 +23,12 @@
  *   2. Players, in index order: movement, then charge placement (never while
  *      the player is a zombie).
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
- *      under its pyramid or comes out of it, an alien teleports away; then each
- *      one, in id order, looks around and moves, or an aiming alien counts down
- *      and shoots, or a robot kicks a charge or fires a missile (see ENEMIES);
- *      then every living enemy that touches a player bites it.
+ *      under its pyramid or comes out of it, an alien teleports away, a
+ *      Pulcinella raises a crate; then each one, in id order, looks around and
+ *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
+ *      alien counts down and shoots, or a robot kicks a charge or fires a
+ *      missile (see ENEMIES); then every living enemy that touches a player
+ *      bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
@@ -35,7 +37,8 @@
  *      timers tick down, expired ones are removed (a crate that finishes burning
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
- *      SIM.chainTicks (a robot's mine only by a flame newer than itself); then
+ *      SIM.chainTicks (a robot's mine only by a flame newer than itself,
+ *      Pulcinella's firecracker never); then
  *      every timer ticks down, except the one of a mine no flame has set off,
  *      which goes off at once with an automaton in its circle; charges at 0
  *      (and those mines) explode in ascending id order; an explosion wipes the acid and goo on every cell it
@@ -88,7 +91,7 @@
  *    `passThrough`.
  *  - Kick: a player with `kick`, standing exactly on a cell centre, whose move is
  *    blocked by a resting charge on the next cell (and who is not in its
- *    passThrough list; never a robot's mine) sends it sliding in that direction — provided the cell
+ *    passThrough list; never a robot's mine; Pulcinella's firecracker as any charge) sends it sliding in that direction — provided the cell
  *    beyond is free for it. The player does not move on that tick.
  *  - A sliding charge moves SIM.bombSlideSpeed tiles/s. Each time it is on a cell
  *    centre it checks the next cell and stops (resting, snapped to the centre)
@@ -161,8 +164,40 @@
  *    not Empty, holds a charge or a pyramid, and at the first living player whose
  *    cell it covers, who loses the shield or dies (cause 'laser', killedBy null;
  *    an invulnerable player stops the beam unharmed).
+ *  - Pulcinella: on every cell centre it looks around like a zombie
+ *    (ENEMY.pulcinella.sight, zombie players included): seeing somebody it turns
+ *    that way and walks at ENEMY.pulcinella.chaseSpeed (`chasing`, event
+ *    enemySpotted when it starts). Otherwise it is not chasing, walks at
+ *    ENEMY.pulcinella.speed and follows the nearest living player all the same:
+ *    it takes the first step of a shortest walk, over the cells an enemy may
+ *    enter, to the cell (rounded position) of a living player — at every step the
+ *    heading first, then right, left, back. A player on its own cell: it waits;
+ *    nobody it can reach: it wanders. After moving it smashes the pickup lying on
+ *    its rounded cell (event pickupDestroyed).
+ *  - Pulcinella's crates. Before moving, a Pulcinella with `crates` > 0 looks
+ *    along the row and the column of its rounded cell, up to
+ *    ENEMY.pulcinella.guardReach cells, as far as the first cell that is not
+ *    Empty or holds a charge: a charge 2 or more cells away, without pierce,
+ *    whose range reaches the Pulcinella and which goes off within
+ *    ENEMY.pulcinella.guardLeadTicks (timer at most that, or on a flame that sets
+ *    it off; not a mine no flame has set off) is coming. For the nearest one
+ *    (ties: Up, Right, Down, Left), if the cell next to it that way is Empty with
+ *    no charge (resting or sliding into it), flame, pickup, puddle (acid, goo,
+ *    spikes, portal) or missile, and no living player nor other enemy overlaps
+ *    it, it snaps to the centre of its cell, that cell becomes a Crate hiding
+ *    nothing, `crates` goes down by one (event crateRaised) and it does not move
+ *    on that tick. The crate burns like any other. A newborn Pulcinella has
+ *    ENEMY.pulcinella.crates.
+ *  - Pulcinella's firecracker: a Pulcinella that dies in a blast leaves on its
+ *    cell (unless a charge is there) a charge with `firecracker` set, owner
+ *    NO_OWNER, range ENEMY.pulcinella.firecrackerRange, no pierce, timer =
+ *    fuseTicks = SIM.bombFuseTicks; the players overlapping its cell go into its
+ *    passThrough. Its fuse ticks down from the next tick like any charge's, but no
+ *    flame sets it off (a blast that reaches it still stops there) and robots do
+ *    not kick it; a player with the kick does, as any charge. Its blast is a
+ *    charge's (event explosion with its id, owner NO_OWNER).
  *  - Robot: wanders at ENEMY.robot.speed and never chases. On a cell centre:
- *      · kick: a resting charge (not a mine) on a cell next to it (heading, right, left,
+ *      · kick: a resting charge (not a mine nor a firecracker) on a cell next to it (heading, right, left,
  *        back) whose cell beyond is free for it gets kicked away, sliding as
  *        from a player's kick (event robotKicked); the robot then heads the
  *        other way and stays put on that tick;
@@ -215,7 +250,8 @@
  *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
  *        enemySplit).
  *      · Any other enemy (a sheltered mummy is not hit) dies (killedBy = owner of
- *        the flame; it does not count as a kill) and leaves a puddle on its cell.
+ *        the flame; it does not count as a kill) and leaves a puddle on its cell
+ *        (a robot its mine, a Pulcinella its firecracker).
  *  - Puddles: a zombie leaves acid for ENEMY.acidTicks ticks; a newer puddle on
  *    the same cell restarts the timer. Acid turns players into zombies (see
  *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one per cell, until the round
@@ -364,16 +400,17 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 /**
  * Visual theme of an arena (the renderer owns the actual look): the four of the
- * village, then the five worlds of the adventure (adventure.ts).
+ * village, then the six worlds of the adventure (adventure.ts), in their order.
  */
 export type ThemeId =
-  'piazza' | 'giardino' | 'molo' | 'tetti' | 'cimitero' | 'fiaba' | 'deserto' | 'astronave' | 'laboratorio';
+  'piazza' | 'giardino' | 'molo' | 'tetti' | 'cimitero' | 'napoli' | 'fiaba' | 'deserto' | 'astronave' | 'laboratorio';
 export const THEME_IDS: readonly ThemeId[] = [
   'piazza',
   'giardino',
   'molo',
   'tetti',
   'cimitero',
+  'napoli',
   'fiaba',
   'deserto',
   'astronave',
@@ -569,6 +606,11 @@ export interface BombState {
   passThrough: number[];
   /** A robot's mine (see Robot's mine): no fuse, it goes off when an automaton comes into its circle. */
   mine: boolean;
+  /**
+   * Pulcinella's firecracker (see Pulcinella's firecracker): flames neither set it
+   * off nor destroy it, robots do not kick it; it goes off when its fuse runs out.
+   */
+  firecracker: boolean;
 }
 
 export interface FlameState {
@@ -622,6 +664,8 @@ export interface EnemyState {
   aimTicks: number;
   /** Alien: ticks before it may start aiming again; robot: before it may fire again. */
   reloadTicks: number;
+  /** Pulcinella: crates it may still raise against a blast (0 for the other kinds). */
+  crates: number;
 }
 
 export interface AcidState {
@@ -660,8 +704,8 @@ export interface MissileState {
 
 /** What a dead enemy leaves on its cell and a blast can wipe. */
 export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal';
-/** What a dead enemy leaves on its cell: a puddle, or a robot's mine. */
-export type Leftover = PuddleKind | 'mine';
+/** What a dead enemy leaves on its cell: a puddle, a robot's mine or Pulcinella's firecracker. */
+export type Leftover = PuddleKind | 'mine' | 'firecracker';
 
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
@@ -803,6 +847,8 @@ export type GameEvent =
   | { type: 'alienTeleported'; enemyId: number; fromX: number; fromY: number; cx: number; cy: number }
   /** A robot fired a missile from (cx, cy) along `dir`. */
   | { type: 'missileFired'; enemyId: number; missileId: number; dir: Dir; cx: number; cy: number }
+  /** Pulcinella raised a crate on (cx, cy), between itself and the charge whose blast was coming. */
+  | { type: 'crateRaised'; enemyId: number; cx: number; cy: number }
   /** A robot kicked the charge on (cx, cy) away along `dir`. */
   | { type: 'robotKicked'; enemyId: number; bombId: number; dir: Dir; cx: number; cy: number }
   /** A player stepped into a portal and came out at the centre of (cx, cy). */

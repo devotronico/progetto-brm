@@ -1211,6 +1211,198 @@ export function paintGravel(size: number, base: string, pebbles: readonly string
   return p;
 }
 
+/**
+ * Napoli: big blocks of grey lava stone (basoli) in running courses, their tops
+ * pecked by the chisel and worn smooth in the middle by the feet of the city.
+ * Wraps seamlessly, so that it serves the floor tiles and the walkways alike.
+ */
+export function paintBasoli(size: number, stones: readonly string[], joint: string, rows = 3): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(167);
+  ctx.fillStyle = joint;
+  ctx.fillRect(0, 0, size, size);
+  const h = size / rows;
+  const gap = size * 0.018;
+  const radius = size * 0.035;
+  for (let row = 0; row < rows; row++) {
+    // Joints at random places, but the course starts and ends on the same joint so that it wraps.
+    const joints = [0];
+    let x = size * (0.4 + rng.next() * 0.2);
+    while (x < size - size * 0.32) {
+      joints.push(x);
+      x += size * (0.42 + rng.next() * 0.22);
+    }
+    joints.push(size);
+    const shift = rng.next() * size;
+    for (let k = 0; k < joints.length - 1; k++) {
+      const w = joints[k + 1]! - joints[k]! - gap;
+      const bh = h - gap;
+      const color = rng.pick(stones);
+      const sheen = 0.05 + rng.next() * 0.07;
+      // Chisel pecks and a few pores, relative to the block, so that both copies of a wrapped block match.
+      const pecks: [number, number, number, number][] = [];
+      for (let i = 0; i < Math.round(70 * (w / size)); i++) {
+        pecks.push([rng.next() * w, rng.next() * bh, size * (0.003 + rng.next() * 0.006), rng.next()]);
+      }
+      for (const wrap of [-size, 0]) {
+        const bx = ((joints[k]! + shift) % size) + wrap + gap / 2;
+        const by = row * h + gap / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w, bh, radius);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.clip();
+        const glow = ctx.createRadialGradient(bx + w * 0.5, by + bh * 0.45, 0, bx + w * 0.5, by + bh * 0.45, w * 0.6);
+        glow.addColorStop(0, `rgba(255,255,255,${sheen})`);
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(bx, by, w, bh);
+        for (const [px, py, r, kind] of pecks) {
+          ctx.fillStyle = kind < 0.7 ? 'rgba(10,10,16,0.32)' : 'rgba(255,255,255,0.12)';
+          ctx.beginPath();
+          ctx.arc(bx + px, by + py, r, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w, bh, radius);
+        bevelShade(ctx, bx, by, w, bh, 1.1);
+      }
+    }
+  }
+  speckle(ctx, size, rng, 160, 0.05, size * 0.005);
+  return p;
+}
+
+/** Colours of a Neapolitan house front (see paintFacades). */
+export interface FacadeColors {
+  plaster: string;
+  stains: readonly string[];
+  /** The grey stone of the ground floor and of the window frames. */
+  stone: string;
+  shutter: string;
+  /** The lit pane, from its top to its bottom. */
+  lampTop: string;
+  lampBottom: string;
+}
+
+/**
+ * Napoli: one side of a low house, twice, side by side: on the left with its
+ * french window lit and the shutters open, on the right with the shutters
+ * closed. Plaster over a base of grey stone; `height / width` of the painting
+ * is that of the wall, so nothing gets squashed.
+ */
+export function paintFacades(width: number, height: number, colors: FacadeColors, win: FacadeWindow): Painting {
+  const p = createPainting(width * 2, height);
+  const { ctx } = p;
+  const rng = new Rng(173);
+  for (let side = 0; side < 2; side++) {
+    const ox = side * width;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, 0, width, height);
+    ctx.clip();
+    ctx.fillStyle = colors.plaster;
+    ctx.fillRect(ox, 0, width, height);
+    for (let i = 0; i < 14; i++) {
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = rng.pick(colors.stains);
+      ctx.beginPath();
+      ctx.ellipse(
+        ox + rng.next() * width,
+        rng.next() * height * 0.8,
+        width * (0.08 + rng.next() * 0.14),
+        height * (0.06 + rng.next() * 0.12),
+        rng.next() * Math.PI,
+        0,
+        TAU,
+      );
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Damp creeping up from the base.
+    const damp = ctx.createLinearGradient(0, height * (1 - win.base) - height * 0.18, 0, height * (1 - win.base));
+    damp.addColorStop(0, 'rgba(60,40,30,0)');
+    damp.addColorStop(1, 'rgba(60,40,30,0.28)');
+    ctx.fillStyle = damp;
+    ctx.fillRect(ox, height * (1 - win.base) - height * 0.18, width, height * 0.18);
+    // The base: blocks of grey stone.
+    const baseTop = height * (1 - win.base);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(ox, baseTop, width, height - baseTop);
+    const courses = 2;
+    const ch = (height - baseTop) / courses;
+    for (let c = 0; c < courses; c++) {
+      const offset = c % 2 === 0 ? 0 : width / 6;
+      for (let k = -1; k < 3; k++) {
+        const bx = ox + offset + (k * width) / 3 + width * 0.006;
+        const by = baseTop + c * ch + height * 0.008;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, width / 3 - width * 0.012, ch - height * 0.016, width * 0.01);
+        ctx.fillStyle = colors.stone;
+        ctx.fill();
+        bevelShade(ctx, bx, by, width / 3, ch, 0.8);
+      }
+    }
+    // The window: a stone frame, the pane, the shutters.
+    const wx = ox + width * (0.5 - win.width / 2);
+    const wy = height * (1 - win.top);
+    const ww = width * win.width;
+    const wh = height * (win.top - win.bottom);
+    const frame = width * 0.035;
+    ctx.fillStyle = colors.stone;
+    ctx.fillRect(wx - frame, wy - frame * 1.6, ww + frame * 2, wh + frame * 1.6);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(wx - frame, wy - frame * 1.6, ww + frame * 2, frame * 0.5);
+    const shutterW = ww * 0.52;
+    const slats = (x: number, y: number, w: number, h: number): void => {
+      ctx.fillStyle = colors.shutter;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      for (let s = 1; s < 9; s++) ctx.fillRect(x, y + (h * s) / 9, w, h * 0.035);
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = width * 0.008;
+      ctx.strokeRect(x, y, w, h);
+    };
+    if (side === 0) {
+      const lamp = ctx.createLinearGradient(0, wy, 0, wy + wh);
+      lamp.addColorStop(0, colors.lampTop);
+      lamp.addColorStop(1, colors.lampBottom);
+      ctx.fillStyle = lamp;
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = 'rgba(90,50,20,0.55)';
+      ctx.fillRect(wx + ww / 2 - width * 0.006, wy, width * 0.012, wh);
+      ctx.fillRect(wx, wy + wh * 0.35, ww, height * 0.012);
+      // A curtain pulled to one side.
+      ctx.fillStyle = 'rgba(255,240,220,0.5)';
+      ctx.beginPath();
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + ww * 0.3, wy + wh * 0.4, wx + ww * 0.08, wy + wh);
+      ctx.lineTo(wx, wy + wh);
+      ctx.fill();
+      slats(wx - shutterW - frame * 0.4, wy, shutterW, wh);
+      slats(wx + ww + frame * 0.4, wy, shutterW, wh);
+    } else {
+      slats(wx, wy, ww / 2, wh);
+      slats(wx + ww / 2, wy, ww / 2, wh);
+    }
+    ctx.restore();
+  }
+  speckle(ctx, width * 2, rng, 220, 0.04, width * 0.006);
+  return p;
+}
+
+/** Where the window of paintFacades sits, as fractions of the wall (from its bottom). */
+export interface FacadeWindow {
+  /** Height of the stone base. */
+  base: number;
+  width: number;
+  bottom: number;
+  top: number;
+}
+
 // ───────────────────────────── small utility textures ─────────────────────────────
 
 /** White radial falloff used for glow halos and blob shadows (tinted by the material). */

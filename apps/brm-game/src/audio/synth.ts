@@ -28,6 +28,9 @@ export function createNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
 export const midiToHz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 function shape(param: AudioParam, start: number, attack: number, duration: number, peak: number): void {
+  // Silent until the start too: a noise source whose start falls a hair past a sample
+  // boundary plays the sample before it, which the default gain of 1 turned into a click.
+  param.value = 0;
   param.setValueAtTime(0, start);
   param.linearRampToValueAtTime(peak, start + attack);
   param.exponentialRampToValueAtTime(0.0001, start + Math.max(duration, attack + 0.01));

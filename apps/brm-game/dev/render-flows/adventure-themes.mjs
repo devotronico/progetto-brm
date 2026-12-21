@@ -1,11 +1,11 @@
 /**
- * The five worlds of the adventure: a fresh map of the adventure's size (21 x 17)
+ * The six worlds of the adventure: a fresh map of the adventure's size (21 x 17)
  * of every theme as the round starts, then the same from the circling attract
  * camera, which shows the surroundings, the sky and the land far below.
  */
 import { open, run, snap } from './lib.mjs';
 
-const THEMES = ['cimitero', 'fiaba', 'deserto', 'astronave', 'laboratorio'];
+const THEMES = ['cimitero', 'napoli', 'fiaba', 'deserto', 'astronave', 'laboratorio'];
 
 export default async function (ctx) {
   for (const theme of THEMES) {

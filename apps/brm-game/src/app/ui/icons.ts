@@ -41,6 +41,7 @@ export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
 /** Signature colour of each enemy kind: the editor tokens, the mini map. */
 export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   zombie: '#86d94a',
+  pulcinella: '#f4efe2',
   slime: '#f25fd0',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
@@ -58,6 +59,17 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="14.6" cy="11" r="1.2" fill="${INK}"/>
     <path d="M8.4 16.9h7.2" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>
     <path d="M10.2 15.6v2.6M12 15.6v2.6M13.8 15.6v2.6" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // Pulcinella: the tall floppy white hat, the black half mask with its hooked nose, a grin.
+  pulcinella: `
+    <path d="M6.4 9.8C7.5 6.1 10.3 2.7 14 1.1c.6 1.9.4 3.4 1.6 5.3.6 1 1.6 2 2.2 3.4z" fill="currentColor"/>
+    <path d="M6 9.8h12.2" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+    <path d="M5.6 11.4c0-.9.7-1.6 1.6-1.6h9.6c.9 0 1.6.7 1.6 1.6v3.4c0 3.9-2.9 6.9-6.4 6.9s-6.4-3-6.4-6.9z" fill="currentColor"/>
+    <path d="M5.6 11h12.8v3.1c-1.5 1-3.1 1.3-4.6.7L12 13.7l-1.8 1.1c-1.5.6-3.1.3-4.6-.7z" fill="${INK}"/>
+    <circle cx="9" cy="12.3" r=".95" fill="${CREAM}"/>
+    <circle cx="15" cy="12.3" r=".95" fill="${CREAM}"/>
+    <path d="M11.2 13.2c1.6-.3 2.8.9 2.5 2.5-.2 1.1-1.1 1.6-2 1.3.6-.6.6-1.5 0-2.1z" fill="${INK}"/>
+    <path d="M9.1 18.1c1.7 1.2 4.1 1.2 5.8 0" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>`,
 
   // A wobbly drop of jelly with a shine, two round eyes and a drip.
   slime: `

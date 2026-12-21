@@ -101,6 +101,21 @@ const SMOKE: SpriteStyle = {
   bounce: false,
 };
 const DUST: SpriteStyle = { ...SMOKE, life: [0.35, 0.7], size: [0.25, 0.7], gravity: -0.3, alpha: 0.4 };
+/** Paper confetti (normal blending): small bits that flutter down, flickering as they turn. */
+const CONFETTI: SpriteStyle = {
+  shape: 0,
+  life: [1, 1.8],
+  size: [0.1, 0.08],
+  gravity: 2.4,
+  drag: 2.6,
+  stretch: 0.025,
+  spin: 0,
+  intensity: 1.15,
+  alpha: 1,
+  fadeIn: 0,
+  twinkle: 0.55,
+  bounce: true,
+};
 const DROPLET: SpriteStyle = {
   shape: 0,
   life: [0.45, 0.8],
@@ -146,6 +161,20 @@ const THRUST = new Color(1, 0.62, 0.2);
 const SLIME = new Color(0.95, 0.37, 0.82);
 const SLIME_DARK = new Color(0.62, 0.17, 0.55);
 const SLIME_GLOW = new Color(1, 0.55, 0.9);
+const COSTUME = new Color(0.95, 0.93, 0.88);
+const COSTUME_SHADE = new Color(0.74, 0.7, 0.62);
+const MASK_BLACK = new Color(0.07, 0.065, 0.08);
+const GOLD = new Color(1, 0.76, 0.28);
+const FESTIVE_RED = new Color(1, 0.18, 0.16);
+/** The colours of New Year's confetti. */
+const CONFETTI_COLORS: readonly Color[] = [
+  new Color(1, 0.2, 0.22),
+  new Color(1, 0.78, 0.2),
+  new Color(0.25, 0.8, 0.4),
+  new Color(0.3, 0.55, 1),
+  new Color(1, 0.4, 0.8),
+  new Color(1, 1, 1),
+];
 
 const _mixed = new Color();
 
@@ -234,6 +263,57 @@ export class Effects {
   fuseSpark(x: number, y: number, z: number): void {
     const r = this.rng;
     this.sparks.emit(GLINT, x, y, z, r.signed() * 0.9, 0.6 + r.next() * 1.2, r.signed() * 0.9, HOT, 0.55);
+  }
+
+  /** The fizz of a firecracker's fuse: a spray of gold and white glints, now and then a wisp of smoke. */
+  firecrackerFizz(x: number, y: number, z: number, smoke: boolean): void {
+    const r = this.rng;
+    this.sparks.emit(
+      GLINT,
+      x,
+      y,
+      z,
+      r.signed() * 1.6,
+      0.8 + r.next() * 1.8,
+      r.signed() * 1.6,
+      r.next() < 0.45 ? GOLD : HOT,
+      0.5 + r.next() * 0.35,
+    );
+    if (smoke) this.smoke.emit(SMOKE, x, y + 0.05, z, r.signed() * 0.15, 0.5, r.signed() * 0.15, PUFF_WHITE, 0.45);
+  }
+
+  /** Pulcinella's firecracker going off: on top of the blast, a crown of red and gold stars and a shower of confetti. */
+  firecrackerBang(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(22); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.5 + r.next() * 3;
+      this.sparks.emit(
+        STAR,
+        x,
+        0.7,
+        z,
+        Math.cos(a) * speed,
+        5 + r.next() * 4,
+        Math.sin(a) * speed,
+        r.next() < 0.5 ? GOLD : FESTIVE_RED,
+        1.1,
+      );
+    }
+    for (let i = this.n(26); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 2.6;
+      this.smoke.emit(
+        CONFETTI,
+        x + Math.cos(a) * 0.2,
+        0.8 + r.next() * 0.6,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        3 + r.next() * 3,
+        Math.sin(a) * speed,
+        r.pick(CONFETTI_COLORS),
+      );
+    }
   }
 
   /** The instant of a detonation: flash, light, a crown of streaks and the camera kick. */
@@ -403,6 +483,61 @@ export class Effects {
         0.8,
       );
     }
+  }
+
+  /**
+   * A crate popping up out of the floor (Pulcinella's trick): a ring of dust
+   * thrown out along the floor, a few chips of the theme's crate and a twinkle
+   * of white and gold stars.
+   */
+  crateRise(x: number, z: number, palette: readonly Color[]): void {
+    const r = this.rng;
+    for (let i = this.n(10); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 1.4;
+      this.smoke.emit(
+        DUST,
+        x + Math.cos(a) * 0.42,
+        0.06,
+        z + Math.sin(a) * 0.42,
+        Math.cos(a) * speed,
+        0.25 + r.next() * 0.4,
+        Math.sin(a) * speed,
+        DUST_TAN,
+        1.1,
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 1.6;
+      this.debris.spawn(
+        'splinter',
+        x + Math.cos(a) * 0.4,
+        0.08,
+        z + Math.sin(a) * 0.4,
+        Math.cos(a) * speed,
+        1.8 + r.next() * 1.6,
+        Math.sin(a) * speed,
+        r.pick(palette),
+        0.7 + r.next() * 0.3,
+        0.8 + r.next() * 0.4,
+      );
+    }
+    for (let i = this.n(8); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(
+        STAR,
+        x + Math.cos(a) * 0.45,
+        0.2 + r.next() * 0.6,
+        z + Math.sin(a) * 0.45,
+        Math.cos(a) * 0.6,
+        0.8 + r.next() * 1.2,
+        Math.sin(a) * 0.6,
+        r.next() < 0.5 ? GOLD : PUFF_WHITE,
+        0.6,
+      );
+    }
+    this.shake(0.06);
   }
 
   /** What is left when a crate has burnt down. */
@@ -911,6 +1046,60 @@ export class Effects {
       );
     }
     this.lights.flash(x, 1, z, ORANGE, 8 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /**
+   * Pulcinella taken out by a blast: scraps of its white smock and of the black
+   * mask flung about, a puff of white and a shower of New Year's confetti (its
+   * hat flying off is drawn with the Pulcinellas).
+   */
+  pulcinellaBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 13; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.3 + r.next() * 3;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        0.3 + r.next() * 0.55,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        3.2 + r.next() * 3.4,
+        Math.sin(a) * speed,
+        i % 5 === 0 ? MASK_BLACK : i % 2 === 0 ? COSTUME : COSTUME_SHADE,
+        1 + r.next() * 0.6,
+        1.3 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(8); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.25,
+        0.3 + r.next() * 0.5,
+        z + r.signed() * 0.25,
+        r.signed() * 1,
+        0.5 + r.next() * 0.8,
+        r.signed() * 1,
+        PUFF_WHITE,
+        1.1,
+      );
+    }
+    for (let i = this.n(30); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 2.4;
+      this.smoke.emit(
+        CONFETTI,
+        x + Math.cos(a) * 0.15,
+        0.6 + r.next() * 0.5,
+        z + Math.sin(a) * 0.15,
+        Math.cos(a) * speed,
+        2.8 + r.next() * 3,
+        Math.sin(a) * speed,
+        r.pick(CONFETTI_COLORS),
+      );
+    }
+    this.lights.flash(x, 1, z, GOLD, 7 * this.flashScale, 0.3);
     this.shake(0.18);
   }
 

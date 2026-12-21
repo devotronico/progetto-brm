@@ -22,6 +22,7 @@ import {
   roomStartBlocker,
   type RoomSeat,
 } from '../../src/net/protocol';
+import { ADVENTURE_STAGES, WORLD_COUNT } from '../../src/sim/adventure';
 import type { Dir, PlayerInput } from '../../src/sim/types';
 
 const DIRS: (Dir | null)[] = [null, 0, 1, 2, 3];
@@ -134,7 +135,10 @@ describe('rooms', () => {
   it('keep only options the game offers', () => {
     const full = seats('kb1', 'kb2', 'kb3');
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, mode: 'adventure', world: 4 }, full)?.world).toBe(4);
-    expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, world: 5 }, full)).toBeNull();
+    expect(
+      normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, mode: 'adventure', world: WORLD_COUNT - 1 }, full)?.world,
+    ).toBe(WORLD_COUNT - 1);
+    expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, world: WORLD_COUNT }, full)).toBeNull();
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, world: 1.5 }, full)).toBeNull();
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, cpuCount: 3 }, full)?.cpuCount).toBe(1);
     expect(normalizeRoomOptions({ ...DEFAULT_ROOM_OPTIONS, arenaId: 'nowhere' }, full)).toBeNull();
@@ -183,7 +187,9 @@ describe('messages', () => {
       options: adventure,
     });
     expect(parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, mode: 'party' } }))).toBeNull();
-    expect(parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, world: 5 } }))).toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'options', options: { ...options, world: WORLD_COUNT } })),
+    ).toBeNull();
     const { mode: _mode, ...older } = options;
     expect(parseClientMessage(JSON.stringify({ type: 'options', options: older }))).toBeNull();
     // How a map of the adventure ended.
@@ -256,7 +262,7 @@ describe('messages', () => {
       seed: 7,
       bots: [],
     });
-    expect(parseServerMessage('{"type":"round","round":3,"seed":7,"bots":[],"stage":15}')).toBeNull();
+    expect(parseServerMessage(`{"type":"round","round":3,"seed":7,"bots":[],"stage":${ADVENTURE_STAGES}}`)).toBeNull();
     expect(parseServerMessage('{"type":"refused","reason":"full"}')).toEqual({ type: 'refused', reason: 'full' });
     expect(parseServerMessage('{"type":"refused","reason":"bored"}')).toBeNull();
     expect(

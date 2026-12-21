@@ -57,7 +57,7 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'slime', 'mummy', 'alien', 'robot'] as const;
+export const ENEMY_KINDS = ['zombie', 'pulcinella', 'slime', 'mummy', 'alien', 'robot'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
@@ -117,6 +117,26 @@ export const ENEMY = {
      */
     mineRadius: 1.5,
   },
+  pulcinella: {
+    /** Tiles per second while it follows the nearest automaton, wherever it is: it always knows the way. */
+    speed: 1.3,
+    /** Tiles per second once it sees one close by: it runs after it, still slower than an automaton. */
+    chaseSpeed: 2.4,
+    /** How many cells far it sees, ahead and to its sides. */
+    sight: 5,
+    /** It raises a crate when a blast would reach it within this many ticks (1 s), like the mummy's pyramid. */
+    guardLeadTicks: 60,
+    /**
+     * … from a charge at most this many cells away along its row or its column. The
+     * crate goes on the cell next to it, towards the charge: a charge right beside
+     * it gets it all the same.
+     */
+    guardReach: 4,
+    /** Crates it can raise in its whole life. */
+    crates: 3,
+    /** Reach of the blast of the firecracker it leaves when it dies: as far as gunpowder gets. */
+    firecrackerRange: SIM.maxRange,
+  },
   slime: {
     /** Tiles per second, whole or split: it never hurries. */
     speed: 1.3,
@@ -160,11 +180,11 @@ export const MATCH_DEFAULTS = {
 // ───────────────────────────── adventure ─────────────────────────────
 
 /** The traps of the adventure, one kind per world (see ADVENTURE in sim/types.ts). */
-export const TRAP_KINDS = ['hands', 'fire', 'sand', 'beam', 'laser'] as const;
+export const TRAP_KINDS = ['hands', 'rocket', 'fire', 'sand', 'beam', 'laser'] as const;
 export type TrapKind = (typeof TRAP_KINDS)[number];
 
 /** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
-export const LINE_TRAPS: readonly TrapKind[] = ['fire', 'laser'];
+export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'laser'];
 
 /**
  * The cycle of every trap, in ticks: quiet (`idle`), warning (`warn`, it shows
@@ -173,6 +193,8 @@ export const LINE_TRAPS: readonly TrapKind[] = ['fire', 'laser'];
 export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; active: number }>> = {
   /** Cimitero: hands that burst out of a grave. */
   hands: { idle: 150, warn: 60, active: 50 },
+  /** Napoli: a New Year's rocket shot from a launcher in a wall, its sparks raining down the line. */
+  rocket: { idle: 165, warn: 60, active: 40 },
   /** Fiaba: a stone dragon that breathes fire from a wall. */
   fire: { idle: 180, warn: 60, active: 45 },
   /** Deserto: quicksand that swallows. */

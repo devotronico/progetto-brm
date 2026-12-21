@@ -2,7 +2,8 @@
  * The blast forecast of the CPU players (src/sim/bot-forecast.ts) around a
  * robot's mine: its circle is kept off for as long as it lies there, and its
  * blast is expected down its cross as soon as another automaton could walk into
- * that circle, or right after a flame that sets it off.
+ * that circle, or right after a flame that sets it off; and around Pulcinella's
+ * firecracker, which only its own fuse sets off.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -30,6 +31,7 @@ function field(x: number, y: number, placedAgo = 100): { state: GameState; mine:
     pierce: false,
     passThrough: [],
     mine: true,
+    firecracker: false,
   };
   state.bombs.push(mine);
   return { state, mine };
@@ -78,5 +80,45 @@ describe("bot forecast · a robot's mine", () => {
     const newer = field(11, 9, 5).state;
     stageFlame(newer, 6, 5, 1, SIM.flameTicks - 1);
     expect(forecast(newer).firstThreat(cell(newer, 6, 2))).toBe(SIM.chainTicks);
+  });
+});
+
+describe("bot forecast · Pulcinella's firecracker", () => {
+  /** FIELD with a firecracker (or, `plain`, a charge of nobody) on (6, 5) with `timer` ticks of fuse left. */
+  function withFirecracker(timer: number, plain = false): GameState {
+    const { state, mine } = field(11, 9);
+    Object.assign(mine, { mine: false, firecracker: !plain, timer, range: ENEMY.pulcinella.firecrackerRange });
+    return state;
+  }
+
+  /** When the cross of a charge of nobody with that fuse is first expected, two cells off. */
+  function dueOf(timer: number): number {
+    const plain = withFirecracker(timer, true);
+    return forecast(plain).firstThreat(cell(plain, 6, 3));
+  }
+
+  it('goes off when its fuse runs out: a flame on it does not hurry it', () => {
+    const due = dueOf(100);
+    expect(due).toBeGreaterThan(SIM.chainTicks + 10);
+    const lit = withFirecracker(100);
+    stageFlame(lit, 6, 5, 1, SIM.flameTicks - 1);
+    expect(forecast(lit).firstThreat(cell(lit, 6, 3))).toBe(due);
+    // A charge of nobody would go off right after that flame.
+    const charge = withFirecracker(100, true);
+    stageFlame(charge, 6, 5, 1, SIM.flameTicks - 1);
+    expect(forecast(charge).firstThreat(cell(charge, 6, 3))).toBe(SIM.chainTicks);
+  });
+
+  it('a blast reaching it does not set it off sooner', () => {
+    const due = dueOf(100);
+    const near = (plain: boolean): GameState => {
+      const state = withFirecracker(100, plain);
+      state.bombs.push({ ...state.bombs[0]!, id: state.nextId++, x: 4, firecracker: false, timer: 10, range: 4 });
+      return state;
+    };
+    const chained = near(true);
+    expect(forecast(chained).firstThreat(cell(chained, 6, 3))).toBeLessThan(due);
+    const firecracker = near(false);
+    expect(forecast(firecracker).firstThreat(cell(firecracker, 6, 3))).toBe(due);
   });
 });

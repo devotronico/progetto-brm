@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FIVE_WORLDS_STORAGE_KEY,
   NO_PROGRESS,
   PROGRESS_STORAGE_KEY,
   clearStage,
+  fromFiveWorlds,
   loadProgress,
   parseProgress,
   saveProgress,
@@ -40,6 +42,18 @@ describe('the progress of the adventure', () => {
     expect(clearStage({ worlds: 4, completed: false }, MAPS_PER_WORLD - 1)).toEqual({ worlds: 4, completed: false });
     const done = clearStage({ worlds: WORLD_COUNT, completed: false }, ADVENTURE_STAGES - 1);
     expect(done).toEqual({ worlds: WORLD_COUNT, completed: true });
+  });
+
+  it('reads the progress of the five worlds once, with Napoli open after the first', () => {
+    expect(fromFiveWorlds(NO_PROGRESS)).toBe(NO_PROGRESS);
+    expect(fromFiveWorlds({ worlds: 2, completed: false })).toEqual({ worlds: 3, completed: false });
+    expect(fromFiveWorlds({ worlds: 5, completed: true })).toEqual({ worlds: WORLD_COUNT, completed: true });
+    const storage = memoryStorage();
+    storage.setItem(FIVE_WORLDS_STORAGE_KEY, '{"worlds":3,"completed":false}');
+    expect(loadProgress(storage)).toEqual({ worlds: 4, completed: false });
+    // Once saved under the new key, that one counts.
+    saveProgress(storage, { worlds: 2, completed: false });
+    expect(loadProgress(storage)).toEqual({ worlds: 2, completed: false });
   });
 
   it('is stored, and survives a storage that throws', () => {

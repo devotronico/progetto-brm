@@ -3,13 +3,18 @@
  * new adventure may start from any of them. The first world is always open; clearing
  * the last map of a world opens the next one. Kept in the same storage as the
  * settings, and treated the same way: anything odd found there means one world
- * open, and a storage that throws only costs the persistence.
+ * open, and a storage that throws only costs the persistence. The progress kept
+ * when the adventure had five worlds (before Napoli came second) is read once,
+ * with the worlds after the first one moved up.
  */
 import { MAPS_PER_WORLD, WORLD_COUNT } from '../sim/adventure';
 import type { SettingsStorage } from './settings';
 
-/** Bump the suffix when the stored shape changes incompatibly. */
-export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v1';
+/** Bump the suffix when the stored shape or the order of the worlds changes incompatibly. */
+export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v2';
+
+/** The progress of the five worlds: zombies, slimes, mummies, aliens, robots. */
+export const FIVE_WORLDS_STORAGE_KEY = 'miccia-corta.adventure.v1';
 
 export interface AdventureProgress {
   /** Worlds that may be chosen as the start (1 … WORLD_COUNT). */
@@ -37,10 +42,21 @@ export function parseProgress(text: string | null): AdventureProgress {
 export function loadProgress(storage: SettingsStorage | null): AdventureProgress {
   if (storage === null) return NO_PROGRESS;
   try {
-    return parseProgress(storage.getItem(PROGRESS_STORAGE_KEY));
+    const text = storage.getItem(PROGRESS_STORAGE_KEY);
+    if (text !== null) return parseProgress(text);
+    return fromFiveWorlds(parseProgress(storage.getItem(FIVE_WORLDS_STORAGE_KEY)));
   } catch {
     return NO_PROGRESS;
   }
+}
+
+/**
+ * The progress of the five worlds, in the six of today: Napoli came in second,
+ * so whoever had opened the second world (they had cleared the first) has it too.
+ */
+export function fromFiveWorlds(progress: AdventureProgress): AdventureProgress {
+  if (progress.worlds < 2) return progress;
+  return { worlds: Math.min(WORLD_COUNT, progress.worlds + 1), completed: progress.completed };
 }
 
 /** Returns false when the progress could not be stored (it still counts for this session). */

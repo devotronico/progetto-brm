@@ -3,19 +3,28 @@
  * worlds, a moon or a ringed planet), and what lies far below the floating stage:
  * a village seen from above or the sea under the battle arenas, the land of its
  * world under every map of the adventure. All are single full-screen-ish
- * shaders; they never need textures.
+ * shaders; they never need textures. Over the bay of Naples, New Year's
+ * fireworks burst around and below the stage, where the camera looking down
+ * sees them: one cloud of points animated wholly on the GPU.
  */
 import {
+  AdditiveBlending,
   BackSide,
+  BufferAttribute,
+  BufferGeometry,
   CircleGeometry,
   Color,
   Mesh,
+  Points,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
   type PerspectiveCamera,
   type Scene,
+  type WebGLRenderer,
 } from 'three';
+import type { ThemeId } from '../../sim/types';
 import type { GroundKind, ThemeSpec } from './themeKit';
 
 const SKY_VERTEX = /* glsl */ `
@@ -376,6 +385,251 @@ void main() {
 }
 `;
 
+/**
+ * The schedule of the fireworks, shared by the bursts and by the bay that mirrors
+ * them: every slot climbs, bursts and dies over and over, each time somewhere
+ * else around the stage, in other colours. Everything follows from uTime.
+ */
+const FIREWORKS_COMMON = /* glsl */ `
+uniform float uCalm;
+const float FW_SLOTS = 7.0;
+/** Seconds the rocket climbs before it bursts. */
+const float FW_CLIMB = 0.75;
+/** Seconds a burst lasts at most. */
+const float FW_LIFE = 2.3;
+float fwHash(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  p *= p + p;
+  return fract(p);
+}
+// Seconds into the current round of slot s, and the number of that round.
+vec2 fwCycle(float s) {
+  float period = 3.4 + fwHash(s * 7.13 + 0.5) * 2.6;
+  float shifted = uTime + fwHash(s * 3.71 + 1.7) * period;
+  float cycle = floor(shifted / period);
+  return vec2(shifted - cycle * period, cycle);
+}
+float fwKey(float s, float cycle) {
+  return s * 17.31 + mod(cycle, 997.0) * 3.17;
+}
+// Where a round bursts: on a wide ring around the stage, below its floor.
+vec3 fwCentre(float k) {
+  float a = fwHash(k) * 6.2831853;
+  float r = fwHash(k + 1.37);
+  return vec3(cos(a) * (13.5 + r * 11.0), -1.4 - fwHash(k + 2.71) * 3.4, sin(a) * (12.0 + r * 11.0));
+}
+vec3 fwColour(float k) {
+  float c = floor(fwHash(k) * 6.0);
+  if (c < 1.0) return vec3(1.0, 0.76, 0.28);
+  if (c < 2.0) return vec3(1.0, 0.3, 0.78);
+  if (c < 3.0) return vec3(1.0, 0.3, 0.22);
+  if (c < 4.0) return vec3(0.42, 1.0, 0.5);
+  if (c < 5.0) return vec3(0.42, 0.72, 1.0);
+  return vec3(1.0, 0.95, 0.86);
+}
+// With reduced motion only every other slot fires, and none of them flashes.
+float fwOn(float s) {
+  return uCalm > 0.5 && mod(s, 2.0) > 0.5 ? 0.0 : 1.0;
+}
+`;
+
+/**
+ * Napoli: the bay at night. The city of lights curves round its far shore and
+ * climbs the hills, lamps run along the promenade, the water trembles with the
+ * lights of the shore and lights up under every burst of the fireworks.
+ */
+const BAY_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+${FIREWORKS_COMMON}
+vec3 cityLights(vec2 p, float cellSize, float density, float radius) {
+  vec2 g = p / cellSize;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float rnd = hash21(id);
+  vec2 off = (vec2(hash21(id + 1.7), hash21(id + 9.2)) - 0.5) * 0.7;
+  float lit = step(1.0 - density, rnd);
+  float d = length(f - off);
+  vec3 warm = mix(vec3(1.0, 0.52, 0.22), vec3(1.0, 0.88, 0.6), hash21(id + 3.3));
+  float halo = smoothstep(radius * 4.0, 0.0, d);
+  return warm * lit * (smoothstep(radius, radius * 0.25, d) * 1.5 + halo * halo * 0.25);
+}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  vec3 toEye = normalize(cameraPosition - vWorld);
+  // The shore: the sea opens towards the near side, the land wraps round the far one.
+  float coast = length((p - vec2(4.0, 16.0)) * vec2(0.72, 1.0)) - 42.0
+    + (vnoise(p * 0.07) - 0.5) * 8.0 + (vnoise(p * 0.3 + 5.0) - 0.5) * 1.6;
+  float land = smoothstep(-0.25, 0.25, coast);
+
+  float swell = sin(p.x * 0.5 + uTime * 0.5) * 0.3 + sin(p.y * 0.72 - uTime * 0.38) * 0.3
+    + (vnoise(p * 0.9 + vec2(uTime * 0.22, -uTime * 0.16)) - 0.5) * 0.6;
+  vec3 sea = mix(uNadir * 1.05, uNadir * 1.75 + vec3(0.0, 0.03, 0.07), 0.5 + swell * 0.5);
+  float fresnel = pow(1.0 - max(toEye.y, 0.0), 2.6);
+  sea = mix(sea, uHaze * 1.4, fresnel * 0.55);
+  float shore = smoothstep(-12.0, 0.0, coast);
+  float tremble = vnoise(vec2(p.x * 0.9, p.y * 4.0) + vec2(0.0, uTime * 0.7)) * vnoise(p * 2.3 - uTime * 0.3);
+  sea += uGlow * shore * shore * (0.06 + 0.5 * tremble);
+  vec2 gg = p * 1.6 + vec2(swell * 0.8, -swell * 0.6);
+  vec2 gid = floor(gg);
+  float grnd = hash21(gid);
+  float glint = step(0.94, grnd) * smoothstep(0.2, 0.0, length(fract(gg) - 0.5))
+    * max(0.0, sin(uTime * (1.5 + grnd * 3.0) + grnd * 50.0));
+  sea += vec3(0.75, 0.85, 1.0) * glint * 0.4;
+  for (float s = 0.0; s < FW_SLOTS; s += 1.0) {
+    vec2 cyc = fwCycle(s);
+    float tt = cyc.x - FW_CLIMB;
+    if (tt < 0.0 || tt > FW_LIFE) continue;
+    float k = fwKey(s, cyc.y);
+    vec3 c = fwCentre(k);
+    float fade = 1.0 - tt / FW_LIFE;
+    float r = 2.2 + 3.0 * (1.0 - exp(-2.6 * tt));
+    vec2 to = p - c.xz;
+    float g = exp(-dot(to, to) / (r * r));
+    float flash = 1.0 + 2.2 * exp(-tt * 9.0) * (1.0 - uCalm);
+    sea += fwColour(k + 9.9) * g * fade * fade * 0.42 * flash * fwOn(s) * (1.0 - uCalm * 0.4);
+  }
+
+  float hills = vnoise(p * 0.04) * 0.6 + vnoise(p * 0.13 + 3.0) * 0.4;
+  vec3 ground = mix(uNadir * 0.7, uNadir * 1.5 + vec3(0.03, 0.0, 0.04), hills);
+  float inland = clamp(coast / 26.0, 0.0, 1.0);
+  float density = mix(0.78, 0.1, inland) * (0.55 + 0.45 * vnoise(p * 0.09 + 11.0));
+  vec3 lights = cityLights(p, 0.8, density, 0.15) + cityLights(p + 17.0, 1.6, density * 0.6, 0.12) * 0.8;
+  float promenade = smoothstep(1.6, 0.5, abs(coast - 1.2));
+  vec2 lg = p * 1.25;
+  float lamp = smoothstep(0.24, 0.06, length(fract(lg) - 0.5)) * promenade;
+  vec3 city = ground + lights + vec3(1.0, 0.84, 0.52) * lamp * 1.2 + uGlow * (promenade * 0.1 + (1.0 - inland) * 0.05);
+
+  vec3 col = mix(sea, city, land);
+  col = mix(col, uHaze, smoothstep(70.0, 250.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * The bursts: every slot has a rocket climbing from the water, the flash of the
+ * burst and a shell of sparks with short trails that spread, fall and fade.
+ * Positions and colours come from the schedule; the vertices only say which
+ * slot, which part and which direction they are.
+ */
+const FIREWORKS_VERTEX = /* glsl */ `
+uniform float uTime;
+uniform float uWaterY;
+uniform float uHalfHeight;
+${FIREWORKS_COMMON}
+/** x: slot, y: role (0 spark, 1 climbing rocket, 2 flash), z: lag behind the head in seconds, w: seed. */
+attribute vec4 aSpark;
+varying vec3 vColor;
+void main() {
+  float s = aSpark.x;
+  vec2 cyc = fwCycle(s);
+  float k = fwKey(s, cyc.y);
+  vec3 c = fwCentre(k);
+  float lag = aSpark.z;
+  float seed = aSpark.w;
+  vec3 pos = c;
+  vec3 col;
+  float bright;
+  float size;
+  if (aSpark.y > 1.5) {
+    float tt = cyc.x - FW_CLIMB;
+    bright = step(0.0, tt) * exp(-tt * 9.0) * 0.55 * (1.0 - uCalm);
+    col = mix(fwColour(k + 9.9), vec3(1.0), 0.5);
+    size = 2.4;
+  } else if (aSpark.y > 0.5) {
+    float tt = cyc.x - lag;
+    float u = clamp(tt / FW_CLIMB, 0.0, 1.0);
+    float rise = 1.0 - (1.0 - u) * (1.0 - u);
+    pos = vec3(c.x + sin(u * 9.0 + seed * 6.0) * 0.05, mix(uWaterY, c.y, rise), c.z);
+    bright = step(0.0, tt) * step(tt, FW_CLIMB) * (1.0 - lag * 7.0) * 1.3;
+    col = vec3(1.0, 0.7, 0.35);
+    size = 0.15 - lag * 0.8;
+  } else {
+    float tt = cyc.x - FW_CLIMB - lag;
+    float life = FW_LIFE - 0.6 + fwHash(k + 4.1) * 0.6;
+    float radius = 1.7 + fwHash(k + 5.3) * 1.2;
+    float yaw = fwHash(k + 6.7) * 6.2831853;
+    vec3 d = position;
+    d = vec3(d.x * cos(yaw) - d.z * sin(yaw), d.y, d.x * sin(yaw) + d.z * cos(yaw));
+    float spread = 1.0 - exp(-2.6 * max(tt, 0.0));
+    pos = c + d * radius * spread - vec3(0.0, 0.32 * tt * tt, 0.0);
+    float fade = clamp(1.0 - tt / life, 0.0, 1.0);
+    bright = step(0.0, tt) * fade * fade * (1.0 + 1.8 * exp(-tt * 12.0) * (1.0 - uCalm)) * (1.0 - lag * 9.0);
+    // Some rounds crackle as they die.
+    float crackle = step(0.55, fwHash(k + 8.3)) * (1.0 - uCalm) * smoothstep(0.45, 0.9, tt / life);
+    bright *= 1.0 - crackle * (0.5 + 0.5 * sin(tt * 47.0 + seed * 40.0));
+    // Two-tone rounds: half of their sparks take a second colour.
+    float second = step(0.5, fwHash(k + 9.1)) * step(0.5, seed);
+    col = mix(fwColour(k + 9.9), fwColour(k + 3.3), second);
+    size = (0.13 - lag * 0.6) * (0.85 + 0.3 * seed);
+  }
+  bright *= fwOn(s) * (1.0 - uCalm * 0.4);
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = bright > 0.004 ? max(1.5, size * projectionMatrix[1][1] * uHalfHeight / -mv.z) : 0.0;
+  vColor = col * bright * 1.6;
+}
+`;
+
+const FIREWORKS_FRAGMENT = /* glsl */ `
+varying vec3 vColor;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  float d = dot(q, q);
+  if (d > 1.0) discard;
+  float a = 1.0 - d;
+  gl_FragColor = vec4(vColor * a * a, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** Number of slots of the schedule (FW_SLOTS), sparks in a shell and trail points per spark. */
+const FIREWORK_SLOTS = 7;
+const FIREWORK_SPARKS = 48;
+const FIREWORK_LAGS = [0, 0.035, 0.07] as const;
+const ROCKET_LAGS = [0, 0.03, 0.06, 0.09] as const;
+
+/** One point per spark, per trail step, per climbing rocket and per flash, for every slot. */
+function buildFireworks(): BufferGeometry {
+  const directions: number[] = [];
+  const sparks: number[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const push = (slot: number, role: number, lag: number, seed: number, dx = 0, dy = 0, dz = 0): void => {
+    directions.push(dx, dy, dz);
+    sparks.push(slot, role, lag, seed);
+  };
+  for (let slot = 0; slot < FIREWORK_SLOTS; slot++) {
+    push(slot, 2, 0, 0);
+    for (const lag of ROCKET_LAGS) push(slot, 1, lag, slot * 0.37);
+    for (let i = 0; i < FIREWORK_SPARKS; i++) {
+      // A Fibonacci sphere: an even shell of directions, each nudged a little.
+      const y = 1 - (2 * (i + 0.5)) / FIREWORK_SPARKS;
+      const r = Math.sqrt(1 - y * y);
+      const a = i * golden;
+      const jitter = 0.9 + 0.1 * Math.sin(i * 12.9898 + slot * 78.233);
+      const seed = (Math.sin(i * 91.7 + slot * 17.3) * 0.5 + 0.5) % 1;
+      for (const lag of FIREWORK_LAGS) {
+        push(slot, 0, lag, seed, Math.cos(a) * r * jitter, y * jitter, Math.sin(a) * r * jitter);
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  // `position` carries the direction of each spark: the shader places everything itself.
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(directions), 3));
+  geometry.setAttribute('aSpark', new BufferAttribute(new Float32Array(sparks), 4));
+  return geometry;
+}
+
+/** Themes whose land is the bay of Naples, with New Year's fireworks over it. */
+const BAY_THEMES: ReadonlySet<ThemeId> = new Set<ThemeId>(['napoli']);
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+const _bufferSize = new Vector2();
+
 const VILLAGE_DEPTH = 46;
 
 /** How far below the stage each kind of land lies ('water' takes the level of its theme). */
@@ -406,6 +660,12 @@ export class SkyView {
   private readonly dome: Mesh<SphereGeometry, ShaderMaterial>;
   /** One disc per kind of land; only the one of the current theme is visible. */
   private readonly grounds = new Map<GroundKind, Mesh<CircleGeometry, ShaderMaterial>>();
+  /** The bay of Naples, shown in place of the ground of the themes in BAY_THEMES. */
+  private readonly bay: Mesh<CircleGeometry, ShaderMaterial>;
+  private readonly fireworks: Points<BufferGeometry, ShaderMaterial>;
+  /** Reduced motion (the browser preference): the fireworks thin out and stop flashing. */
+  private readonly motion: MediaQueryList | null;
+  private readonly calm = { value: 0 };
   /** Direction towards the afterglow (the sun has just set behind the far side of the stage). */
   readonly sunDirection = new Vector3(-0.35, 0, -1).normalize();
 
@@ -444,18 +704,53 @@ export class SkyView {
     this.dome.matrixAutoUpdate = false;
 
     scene.add(this.dome);
-    for (const [kind, fragmentShader] of Object.entries(GROUND_FRAGMENTS) as [GroundKind, string][]) {
+    const disc = (
+      fragmentShader: string,
+      uniforms: Record<string, { value: unknown }>,
+    ): Mesh<CircleGeometry, ShaderMaterial> => {
       const ground = new Mesh(
         new CircleGeometry(280, 48).rotateX(-Math.PI / 2),
-        new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader, uniforms: shared }),
+        new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader, uniforms }),
       );
       ground.frustumCulled = false;
       ground.renderOrder = 9;
       ground.visible = false;
+      scene.add(ground);
+      return ground;
+    };
+    for (const [kind, fragmentShader] of Object.entries(GROUND_FRAGMENTS) as [GroundKind, string][]) {
+      const ground = disc(fragmentShader, shared);
       if (kind !== 'water') ground.position.y = -GROUND_DEPTH[kind];
       this.grounds.set(kind, ground);
-      scene.add(ground);
     }
+    this.bay = disc(BAY_FRAGMENT, { ...shared, uCalm: this.calm });
+
+    this.fireworks = new Points(
+      buildFireworks(),
+      new ShaderMaterial({
+        vertexShader: FIREWORKS_VERTEX,
+        fragmentShader: FIREWORKS_FRAGMENT,
+        uniforms: { uTime: shared.uTime, uCalm: this.calm, uWaterY: { value: 0 }, uHalfHeight: { value: 360 } },
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.fireworks.frustumCulled = false;
+    this.fireworks.visible = false;
+    this.fireworks.renderOrder = 11;
+    // Point sizes are in pixels: they follow the height of whatever is being drawn (canvas or glow buffer).
+    this.fireworks.onBeforeRender = (renderer: WebGLRenderer) => {
+      const target = renderer.getRenderTarget();
+      const height = target ? target.height : renderer.getDrawingBufferSize(_bufferSize).y;
+      this.fireworks.material.uniforms.uHalfHeight!.value = height * 0.5;
+    };
+    scene.add(this.fireworks);
+
+    this.motion =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(REDUCED_MOTION)
+        : null;
   }
 
   setTheme(spec: ThemeSpec): void {
@@ -471,18 +766,24 @@ export class SkyView {
     u.uOrbSize!.value = orb ? orb.size : 0;
     u.uOrbRing!.value = orb?.ring ? 1 : 0;
     (u.uOrbColor!.value as Color).setHex(orb ? orb.color : 0);
-    for (const [kind, ground] of this.grounds) ground.visible = kind === spec.ground;
+    const bay = BAY_THEMES.has(spec.id);
+    for (const [kind, ground] of this.grounds) ground.visible = !bay && kind === spec.ground;
     this.grounds.get('water')!.position.y = spec.waterLevel;
+    this.bay.visible = bay;
+    this.bay.position.y = spec.waterLevel;
+    this.fireworks.visible = bay;
+    this.fireworks.material.uniforms.uWaterY!.value = spec.waterLevel;
   }
 
   update(camera: PerspectiveCamera, time: number): void {
     this.dome.material.uniforms.uTime!.value = time;
+    this.calm.value = this.motion?.matches ? 1 : 0;
     this.dome.matrix.makeTranslation(camera.position.x, camera.position.y, camera.position.z);
     this.dome.matrixWorldNeedsUpdate = true;
   }
 
   dispose(): void {
-    for (const mesh of [this.dome, ...this.grounds.values()]) {
+    for (const mesh of [this.dome, ...this.grounds.values(), this.bay, this.fireworks]) {
       this.scene.remove(mesh);
       mesh.geometry.dispose();
       mesh.material.dispose();

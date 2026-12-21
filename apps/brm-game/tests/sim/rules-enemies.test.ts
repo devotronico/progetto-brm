@@ -4,7 +4,9 @@
  * it touches, dies in a blast and leaves an acid puddle behind; the slime that
  * splits in two at the first blast and leaves slowing goo at the second; the
  * mummy under its pyramid and its spikes; the alien, its laser, its teleport and
- * its portal; the robot, its missiles, its kicks and the mine it leaves.
+ * its portal; the robot, its missiles, its kicks and the mine it leaves;
+ * Pulcinella, who follows the automata, raises crates against the blasts and
+ * leaves a firecracker.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -22,6 +24,7 @@ import {
 import {
   BOMB,
   arena,
+  cellAt,
   openArena,
   dropPickup,
   setCell,
@@ -58,6 +61,7 @@ const SLIME_STEP = ENEMY.slime.speed / TICK_RATE;
 const mummy = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'mummy' });
 const alien = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'alien' });
 const robot = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'robot' });
+const pulcinella = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'pulcinella' });
 
 function enemy(state: GameState, index = 0): EnemyState {
   const e = state.enemies[index];
@@ -110,6 +114,7 @@ describe('enemies · creation', () => {
         powerTicks: 0,
         aimTicks: 0,
         reloadTicks: 0,
+        crates: 0,
       },
       {
         id: 3,
@@ -127,6 +132,7 @@ describe('enemies · creation', () => {
         powerTicks: 0,
         aimTicks: 0,
         reloadTicks: 0,
+        crates: 0,
       },
     ]);
     expect(s.acid).toEqual([]);
@@ -825,6 +831,7 @@ describe('enemies · alien', () => {
       powerTicks: 900,
       aimTicks: 0,
       reloadTicks: 0,
+      crates: 0,
     });
     stageFlame(s, 5, 1, 1, 900);
     teleport(s, 0, 2, 2);
@@ -932,6 +939,7 @@ describe('enemies · robot', () => {
       range: ENEMY.robot.mineRange,
       pierce: false,
       mine: true,
+      firecracker: false,
       slideDir: null,
       passThrough: [],
       timer: SIM.bombFuseTicks,
@@ -1054,6 +1062,7 @@ describe('enemies · robot', () => {
       pierce: false,
       passThrough: [],
       mine: true,
+      firecracker: false,
     });
     s.portals.push({ cx: 4, cy: 1 });
     s.goo.push({ cx: 5, cy: 1 }, { cx: 4, cy: 2 });
@@ -1065,6 +1074,228 @@ describe('enemies · robot', () => {
     const log = run(s, 40, only(0, go(DIR.Up)));
     expect(theEvent(log, 'playerTeleported')).toMatchObject({ player: 0, cx: 5, cy: 3 });
     expect(eventsOf(log, 'explosion')).toEqual([]);
+  });
+});
+
+describe('enemies · pulcinella', () => {
+  /** The hall with the players out of the way, in the corners. */
+  function hall(enemies: PlacedEnemy[]): GameState {
+    const s = newGame(withEnemies(HALL, enemies), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 11, 7);
+    return s;
+  }
+  const FOLLOW_STEP = ENEMY.pulcinella.speed / TICK_RATE;
+  const RUN_STEP = ENEMY.pulcinella.chaseSpeed / TICK_RATE;
+
+  it('starts with its crates, and only it has any', () => {
+    const s = hall([pulcinella(4, 4), zombie(8, 4)]);
+    expect(enemy(s, 0).crates).toBe(ENEMY.pulcinella.crates);
+    expect(ENEMY.pulcinella.crates).toBe(3);
+    expect(enemy(s, 1).crates).toBe(0);
+  });
+
+  it('seeing nobody, it follows the nearest automaton along the shortest way, then runs at it once in sight', () => {
+    // Player 1 is 6 steps away (right, then down), player 0 is 10 away (left, then up).
+    const s = hall([pulcinella(8, 4)]);
+    const e = enemy(s);
+    let log = step(s);
+    expect(e).toMatchObject({ dir: DIR.Right, chasing: false });
+    expect(e.x).toBeCloseTo(8 + FOLLOW_STEP, 9);
+    expect(eventsOf(log, 'enemySpotted')).toEqual([]);
+    // At the corner it sees player 1 down the column, 3 cells away, and runs.
+    log = run(s, 300);
+    expect(theEvent(log, 'enemySpotted')).toMatchObject({ kind: 'pulcinella', player: 1, x: 11, y: 4 });
+    expect(theEvent(log, 'playerDied')).toMatchObject({ player: 1, cause: 'enemy', killedBy: null });
+    expect(player(s, 0).alive).toBe(true);
+  });
+
+  it('runs faster at a player in sight, as far as ENEMY.pulcinella.sight cells', () => {
+    expect(ENEMY.pulcinella.sight).toBe(5);
+    expect(ENEMY.pulcinella.chaseSpeed).toBeGreaterThan(ENEMY.pulcinella.speed);
+    const near = hall([pulcinella(8, 4)]);
+    enemy(near).dir = DIR.Left;
+    teleport(near, 0, 3, 4);
+    expect(theEvent(step(near), 'enemySpotted')).toMatchObject({ kind: 'pulcinella', player: 0 });
+    expect(enemy(near)).toMatchObject({ dir: DIR.Left, chasing: true });
+    expect(enemy(near).x).toBeCloseTo(8 - RUN_STEP, 9);
+    // One cell farther: out of sight, it only follows it (the other player is gone).
+    const far = hall([pulcinella(8, 4)]);
+    enemy(far).dir = DIR.Left;
+    teleport(far, 0, 2, 4);
+    player(far, 1).alive = false;
+    expect(eventsOf(step(far), 'enemySpotted')).toEqual([]);
+    expect(enemy(far)).toMatchObject({ dir: DIR.Left, chasing: false });
+    expect(enemy(far).x).toBeCloseTo(8 - FOLLOW_STEP, 9);
+  });
+
+  it('waits on the cell of an automaton it cannot bite, and wanders with nobody to reach', () => {
+    const s = hall([pulcinella(6, 4)]);
+    const p = teleport(s, 0, 6, 4);
+    p.invulnTicks = 600;
+    run(s, 30);
+    expect(enemy(s)).toMatchObject({ x: 6, y: 4 });
+    // Walled in a row with nobody it can reach: it wanders like the others.
+    const shut = newGame(withEnemies(openArena(9, 9), [pulcinella(4, 4)]), { players: 2 });
+    for (let x = 2; x <= 6; x++) {
+      setCell(shut, x, 3, CELL.Wall);
+      setCell(shut, x, 5, CELL.Wall);
+    }
+    setCell(shut, 1, 4, CELL.Wall);
+    setCell(shut, 7, 4, CELL.Wall);
+    teleport(shut, 0, 1, 1);
+    teleport(shut, 1, 7, 7);
+    run(shut, 20);
+    expect(enemy(shut).x).not.toBe(4);
+    expect(enemy(shut).y).toBe(4);
+  });
+
+  it('smashes the pickups it walks over', () => {
+    const s = hall([pulcinella(8, 4)]);
+    const pickup = dropPickup(s, 'bomb', 10, 4);
+    const log = run(s, 150);
+    expect(theEvent(log, 'pickupDestroyed')).toMatchObject({ pickupId: pickup.id, cx: 10, cy: 4 });
+    expect(s.pickups).toEqual([]);
+  });
+
+  it('raises a crate between itself and a charge about to blow, which takes the blast instead', () => {
+    const s = hall([pulcinella(6, 4)]);
+    const charge = stageCharge(s, 1, 9, 4, { timer: ENEMY.pulcinella.guardLeadTicks + 1, range: 5 });
+    const e = enemy(s);
+    Object.assign(e, { x: 6.2, dir: DIR.Right });
+    // Not yet: the charge is not due within ENEMY.pulcinella.guardLeadTicks.
+    expect(eventsOf(step(s), 'crateRaised')).toEqual([]);
+    Object.assign(e, { x: 6.2, dir: DIR.Right });
+    const log = step(s);
+    expect(theEvent(log, 'crateRaised')).toMatchObject({ enemyId: e.id, cx: 7, cy: 4 });
+    // It snapped to its cell and stayed there.
+    expect(e).toMatchObject({ x: 6, y: 4, moving: false, crates: ENEMY.pulcinella.crates - 1 });
+    expect(cellAt(s, 7, 4)).toBe(CELL.Crate);
+    expect(s.loot[4 * s.cols + 7]).toBeNull();
+    // The crate takes the blast and Pulcinella lives.
+    const rest = run(s, ENEMY.pulcinella.guardLeadTicks + 2);
+    expect(theEvent(rest, 'explosion')).toMatchObject({ bombId: charge.id });
+    expect(theEvent(rest, 'crateIgnited')).toMatchObject({ cx: 7, cy: 4 });
+    expect(eventsOf(rest, 'enemyDied')).toEqual([]);
+    expect(s.enemies).toHaveLength(1);
+  });
+
+  it('raises no crate against a charge next to it, with pierce, too far, too short, or with its crates spent', () => {
+    const cases: [number, { range: number; pierce?: boolean }, number][] = [
+      // [column of the charge, its range and pierce, crates left]
+      [7, { range: 5 }, 3],
+      [9, { range: 5, pierce: true }, 3],
+      [6 + ENEMY.pulcinella.guardReach + 1, { range: 9 }, 3],
+      [9, { range: 2 }, 3],
+      [9, { range: 5 }, 0],
+    ];
+    for (const [cx, overrides, crates] of cases) {
+      const s = hall([pulcinella(6, 4)]);
+      enemy(s).crates = crates;
+      stageCharge(s, 1, cx, 4, { timer: 10, ...overrides });
+      expect(eventsOf(step(s), 'crateRaised')).toEqual([]);
+    }
+  });
+
+  it('raises no crate on a cell that is taken, and three at most in all', () => {
+    const taken = hall([pulcinella(6, 4)]);
+    dropPickup(taken, 'range', 7, 4);
+    stageCharge(taken, 1, 9, 4, { timer: 10, range: 5 });
+    expect(eventsOf(step(taken), 'crateRaised')).toEqual([]);
+    const s = hall([pulcinella(6, 4)]);
+    const e = enemy(s);
+    let raised = 0;
+    for (let i = 0; i < 4; i++) {
+      Object.assign(e, { x: 6, y: 4 });
+      setCell(s, 7, 4, CELL.Empty);
+      const charge = stageCharge(s, 1, 9, 4, { timer: 10, range: 5 });
+      raised += eventsOf(step(s), 'crateRaised').length;
+      s.bombs = s.bombs.filter((b) => b !== charge);
+      player(s, 1).activeBombs = 0;
+    }
+    expect(raised).toBe(3);
+    expect(e.crates).toBe(0);
+  });
+
+  /** A Pulcinella on (cx, cy) taken out by a flame of player 1: returns the firecracker it leaves. */
+  function firecrackerOf(s: GameState, cx: number, cy: number): BombState {
+    stageFlame(s, cx, cy, 1, 5);
+    const log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'pulcinella', killedBy: 1, puddle: 'firecracker' });
+    const firecracker = s.bombs.find((b) => b.firecracker);
+    if (!firecracker) throw new Error('no firecracker');
+    return firecracker;
+  }
+
+  it('dies in a blast and leaves a firecracker, whose fuse runs out into a blast as far as gunpowder gets', () => {
+    const s = hall([pulcinella(6, 4)]);
+    const firecracker = firecrackerOf(s, 6, 4);
+    const died = s.tick;
+    expect(firecracker).toMatchObject({
+      owner: NO_OWNER,
+      x: 6,
+      y: 4,
+      range: SIM.maxRange,
+      pierce: false,
+      mine: false,
+      firecracker: true,
+      slideDir: null,
+      passThrough: [],
+      timer: SIM.bombFuseTicks,
+      fuseTicks: SIM.bombFuseTicks,
+    });
+    expect(ENEMY.pulcinella.firecrackerRange).toBe(SIM.maxRange);
+    // The flame still burning on its cell does not hurry it.
+    const log = run(s, SIM.bombFuseTicks + 2);
+    const blast = theEvent(log, 'explosion');
+    expect(blast).toMatchObject({ bombId: firecracker.id, owner: NO_OWNER, cx: 6, cy: 4, range: SIM.maxRange });
+    expect(blast.tick).toBe(died + SIM.bombFuseTicks);
+    expect(blast.reach[DIR.Left]).toBe(5);
+    expect(blast.reach[DIR.Right]).toBe(5);
+    expect(s.bombs).toEqual([]);
+  });
+
+  it('no blast sets the firecracker off or breaks it: the blast stops on it', () => {
+    const s = hall([pulcinella(6, 4)]);
+    const firecracker = firecrackerOf(s, 6, 4);
+    run(s, 10);
+    const timer = firecracker.timer;
+    const charge = stageCharge(s, 1, 3, 4, { timer: 1, range: 5 });
+    const log = run(s, SIM.chainTicks + 2);
+    const blasts = eventsOf(log, 'explosion');
+    expect(blasts.map((b) => b.bombId)).toEqual([charge.id]);
+    expect(blasts[0]!.reach[DIR.Right]).toBe(3);
+    expect(firecracker.timer).toBe(timer - SIM.chainTicks - 2);
+    expect(s.bombs).toEqual([firecracker]);
+  });
+
+  it('a player with the kick sends it sliding; robots leave it where it is', () => {
+    const s = hall([pulcinella(6, 4), robot(4, 4)]);
+    const r = enemy(s, 1);
+    r.reloadTicks = 9999;
+    r.dir = DIR.Right;
+    const firecracker = firecrackerOf(s, 6, 4);
+    let log = run(s, 30);
+    expect(eventsOf(log, 'robotKicked')).toEqual([]);
+    expect(firecracker).toMatchObject({ x: 6, slideDir: null });
+    // With the robot out of the way, a player with the kick comes along the row.
+    s.enemies = [];
+    const p = teleport(s, 0, 9, 4);
+    p.kick = true;
+    p.invulnTicks = 600;
+    log = run(s, 40, only(0, go(DIR.Left)));
+    expect(theEvent(log, 'bombKicked')).toMatchObject({ bombId: firecracker.id, dir: DIR.Left });
+    expect(firecracker.x).toBeLessThan(6);
+  });
+
+  it('a firecracker left on a player lets it walk off', () => {
+    const s = hall([pulcinella(6, 4)]);
+    const p = teleport(s, 0, 6.3, 4);
+    p.invulnTicks = 600;
+    const firecracker = firecrackerOf(s, 6, 4);
+    expect(firecracker.passThrough).toEqual([0]);
+    run(s, 20, only(0, go(DIR.Right)));
+    expect(p.x).toBeGreaterThan(7);
   });
 });
 
@@ -1261,6 +1492,7 @@ describe('enemies · rounds', () => {
       mummy(6, 1),
       alien(6, 7),
       robot(5, 7),
+      pulcinella(9, 7),
     ]);
     const a = newGame(def, { seed: 9 });
     const b = jsonRoundTrip(newGame(def, { seed: 9 }));

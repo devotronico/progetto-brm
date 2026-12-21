@@ -606,7 +606,7 @@ class Brain {
 
   private enemyWithin(state: GameState, me: PlayerState, cells: number): boolean {
     for (const e of state.enemies) {
-      if (!blastable(e)) continue;
+      if (!blastable(e, Math.round(me.x), Math.round(me.y))) continue;
       if (Math.abs(e.x - me.x) + Math.abs(e.y - me.y) <= cells) return true;
     }
     return false;
@@ -666,7 +666,7 @@ class Brain {
     const blast = computeBlast(state, cx, cy, me.range, me.pierce);
     let rating = 0;
     for (const e of state.enemies) {
-      if (!blastable(e)) continue;
+      if (!blastable(e, cx, cy)) continue;
       const ex = Math.round(e.x);
       const ey = Math.round(e.y);
       if (!blast.cells.some((c) => c.cx === ex && c.cy === ey)) continue;
@@ -1142,10 +1142,12 @@ class Brain {
 }
 
 /**
- * Could a charge laid now take this enemy out? Not a mummy that will be under its
- * pyramid by then, nor an alien that will have teleported away.
+ * Could a charge laid now on (cx, cy) take this enemy out? Not a mummy that will
+ * be under its pyramid by then, nor an alien that will have teleported away, nor
+ * a Pulcinella with crates left that is not right next to the charge.
  */
-function blastable(e: EnemyState): boolean {
+function blastable(e: EnemyState, cx: number, cy: number): boolean {
+  if (e.kind === 'pulcinella') return e.crates === 0 || Math.abs(e.x - cx) + Math.abs(e.y - cy) <= 1;
   if (e.kind !== 'mummy' && e.kind !== 'alien') return true;
   return !e.sheltered && e.powerTicks > SIM.bombFuseTicks;
 }

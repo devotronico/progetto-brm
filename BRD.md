@@ -6,7 +6,7 @@
 | -------------------- | ---------------------------------------------------------------------------------------------- |
 | Progetto             | `progetto-brm` — monorepo con le app `brm-game` («Miccia Corta») e `brm-web` (la landing page) |
 | Oggetto              | Motivazioni, obiettivi e vincoli di business                                                   |
-| Ultimo aggiornamento | 2026-12-16                                                                                     |
+| Ultimo aggiornamento | 2026-12-21                                                                                     |
 | Stato                | Bozza: i punti marcati _(da confermare)_ attendono la conferma del titolare                    |
 
 I fatti di questo documento vengono dal repository e citano il file da cui sono presi. Il repository non dice quasi nulla su scopi commerciali, pubblico e risultati attesi: le affermazioni marcate _(da confermare)_ sono ipotesi da sottoporre al titolare, e sono raccolte come domande nei [punti aperti](#10-punti-aperti).
@@ -70,7 +70,7 @@ Da OB-1 a OB-5 sono dedotti da ciò che il codice fa; la loro priorità è _(da 
 - partite locali da 2 a 4 partecipanti, di cui almeno uno umano, con tastiere e controller;
 - partite online fino a 4 giocatori su computer diversi, in stanze private con un codice di quattro lettere, attraverso il relay incluso nell'app, con le voci dei giocatori che accendono il microfono ([PRD](./PRD.md) RF-28…RF-30, RF-32);
 - avversari controllati dal computer su tre livelli di difficoltà;
-- l'Avventura, una modalità in squadra: da 1 a 4 giocatori umani insieme, sullo stesso schermo o online, attraverso cinque mondi da tre mappe, ognuno con il suo nemico, le sue trappole e la sua musica ([PRD](./PRD.md) RF-36, RF-37);
+- l'Avventura, una modalità in squadra: da 1 a 4 giocatori umani insieme, sullo stesso schermo o online, attraverso sei mondi da tre mappe, ognuno con il suo nemico, le sue trappole e la sua musica ([PRD](./PRD.md) RF-36, RF-37);
 - sei arene su quattro temi, sei potenziamenti, tre musiche, effetti sonori ([PRD](./PRD.md) §5);
 - impostazioni salvate nel browser;
 - interfaccia in italiano;

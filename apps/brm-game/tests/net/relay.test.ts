@@ -14,7 +14,7 @@ import {
   type ServerMessage,
 } from '../../src/net/protocol';
 import { COUNTDOWN_MS, NEXT_GUARD_MS, RESULT_MS, createRelay, type Relay, type RelayPeer } from '../../server/relay';
-import { ADVENTURE_STAGES, MAPS_PER_WORLD } from '../../src/sim/adventure';
+import { ADVENTURE_STAGES, MAPS_PER_WORLD, WORLD_COUNT } from '../../src/sim/adventure';
 
 const TICK_MS = 1000 / 60;
 const HASH = '0badc0de';
@@ -487,9 +487,9 @@ describe('the adventure', () => {
   });
 
   it('ends once the last map is cleared: the host chooses to start again or the room', () => {
-    const { host, guest } = adventure(4);
+    const { host, guest } = adventure(WORLD_COUNT - 1);
     host.send({ type: 'start' });
-    for (let stage = 4 * MAPS_PER_WORLD; stage < ADVENTURE_STAGES; stage++) {
+    for (let stage = (WORLD_COUNT - 1) * MAPS_PER_WORLD; stage < ADVENTURE_STAGES; stage++) {
       expect(guest.last('round')?.stage).toBe(stage);
       endRound(host, guest, 'cleared');
     }
@@ -498,7 +498,7 @@ describe('the adventure', () => {
     expect(guest.all('round')).toHaveLength(MAPS_PER_WORLD);
     host.send({ type: 'rematch' });
     expect(guest.all('match')).toHaveLength(2);
-    expect(guest.last('round')).toMatchObject({ round: 0, stage: 4 * MAPS_PER_WORLD });
+    expect(guest.last('round')).toMatchObject({ round: 0, stage: (WORLD_COUNT - 1) * MAPS_PER_WORLD });
   });
 
   it('stops when an end does not say how the map went, or a battle round says it', () => {

@@ -5,6 +5,7 @@
 import type { EnemyKind, PickupKind, TrapKind } from '../config';
 import type { BotDifficulty, GameMode, GraphicsQuality, MicProblem } from '../contracts';
 import type { Refusal } from '../net/protocol';
+import { MAPS_PER_WORLD, WORLD_COUNT } from '../sim/adventure';
 import type { MapProblem } from '../sim/customMaps';
 import type { LootMode, SpawnMode, ThemeId } from '../sim/types';
 
@@ -74,10 +75,10 @@ export const T = {
     navHintControls: 'Sinistra / destra: cambia i comandi · Su / giù: sposta il cursore · Esc o Select: indietro',
     arenaSize: (cols: number, rows: number): string => `${cols} × ${rows} caselle`,
     worldValue: (world: number, name: string): string => `${world + 1} · ${name}`,
-    worldFacts: (enemy: string, trap: string): string => `3 mappe · ${enemy} · ${trap}`,
+    worldFacts: (enemy: string, trap: string): string => `${MAPS_PER_WORLD} mappe · ${enemy} · ${trap}`,
     worldLocked: (count: number): string =>
-      count >= 5 ? 'Tutti i mondi sono sbloccati.' : 'Supera un mondo per sbloccare il successivo.',
-    adventureNote: 'Fino a 4 giocatori insieme, senza CPU: 5 mondi da 3 mappe, da superare uno dopo l’altro.',
+      count >= WORLD_COUNT ? 'Tutti i mondi sono sbloccati.' : 'Supera un mondo per sbloccare il successivo.',
+    adventureNote: `Fino a 4 giocatori insieme, senza CPU: ${WORLD_COUNT} mondi da ${MAPS_PER_WORLD} mappe, da superare uno dopo l’altro.`,
   },
 
   modes: {
@@ -100,7 +101,7 @@ export const T = {
     failedDetail: (tries: number): string => `La mappa ricomincia da capo: tentativo n. ${tries}.`,
     defeated: (count: number): string => (count === 1 ? '1 nemico sconfitto' : `${count} nemici sconfitti`),
     completeTitle: 'Avventura completata!',
-    completeSubtitle: 'Cinque mondi liberati',
+    completeSubtitle: 'Sei mondi liberati',
     statsEnemies: 'Nemici sconfitti',
     statsStrikes: 'Colpi al generatore',
     restart: 'Ricomincia',
@@ -109,6 +110,7 @@ export const T = {
     quitDetail: 'Uscirai dalla stanza: gli altri continuano senza di te.',
     traps: {
       hands: 'Mani dalla tomba',
+      rocket: 'Razzo di Capodanno',
       fire: 'Drago di pietra',
       sand: 'Sabbie mobili',
       beam: 'Raggio traente',
@@ -268,6 +270,7 @@ export const T = {
       molo: 'Molo',
       tetti: 'Tetti',
       cimitero: 'Cimitero',
+      napoli: 'Napoli',
       fiaba: 'Fiaba',
       deserto: 'Deserto',
       astronave: 'Astronave',
@@ -343,8 +346,7 @@ export const T = {
       'Conquista la partita vincendo per primo i round stabiliti.',
     ],
     adventureTitle: 'Avventura',
-    adventure:
-      'Fino a 4 giocatori insieme in 5 mondi da 3 mappe: distruggete il generatore e tutti i nemici, attenti alle trappole e ai vostri scoppi. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa ricomincia.',
+    adventure: `Fino a 4 giocatori insieme in ${WORLD_COUNT} mondi da ${MAPS_PER_WORLD} mappe: distruggete il generatore e tutti i nemici, attenti alle trappole e ai vostri scoppi. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa ricomincia.`,
     suddenDeathTitle: 'Finale',
     suddenDeath:
       "Allo scadere del tempo l'anello esterno dell'arena lampeggia e poi crolla, un giro alla volta: corri verso il centro!",
@@ -377,6 +379,10 @@ export const T = {
     zombie: {
       name: 'Zombie',
       effect: 'Ti insegue; il suo acido ti trasforma.',
+    },
+    pulcinella: {
+      name: 'Pulcinella',
+      effect: 'Ti segue, alza casse, lascia un botto.',
     },
     slime: {
       name: 'Slime',

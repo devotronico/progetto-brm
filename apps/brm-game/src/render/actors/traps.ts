@@ -2,6 +2,8 @@
  * The traps of the adventure, one look per world:
  *
  *   hands  (cimitero)     a grave whose slab splits open for two skeletal hands
+ *   rocket (napoli)       a rack of firework tubes on a wall: a rocket streaks down
+ *                         the line and a shower of coloured stars rains on it
  *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
  *   sand   (deserto)      a patch of quicksand that whirls and opens a pit
  *   beam   (astronave)    a landing pad; a small saucer comes down and beams it
@@ -11,7 +13,7 @@
  * the exact cells it is about to strike are marked with hazard stripes in the
  * trap's colour that grow brighter and blink faster; while it strikes the
  * lethal effect covers those cells, outlined by a glowing border. Line traps
- * (fire, laser) stand on the face of their wall cell.
+ * (rocket, fire, laser) stand on the face of their wall cell.
  */
 import {
   AdditiveBlending,
@@ -38,7 +40,7 @@ import {
   type Object3D,
   type Scene,
 } from 'three';
-import { TRAP, type TrapKind } from '../../config';
+import { LINE_TRAPS, TRAP, type TrapKind } from '../../config';
 import {
   DIR_DX,
   DIR_DY,
@@ -52,6 +54,7 @@ import { createPainting, paintingToTexture } from '../core/canvas';
 import { clamp01, damp, easeOutBack, easeOutCubic, hash2, TAU, type Rng } from '../core/math';
 import { ball, cyl, dome, lathe, mergeParts, part, rbox, shadeVertical, torus, xf } from '../core/model';
 import type { Effects } from '../fx/effects';
+import type { SpriteStyle } from '../fx/sprites';
 import type { ArenaView } from '../world/arena';
 
 /** Heading of each sim direction (Up, Right, Down, Left): a model faces +Z at rest. */
@@ -61,6 +64,18 @@ const MOUTH_Y = 0.37;
 /** How far the dragon's snout and the turret's barrel stick out of the wall's face (local Z). */
 const DRAGON_TIP = 0.86;
 const TURRET_TIP = 0.86;
+/** How far the mouths of the firework tubes stick out of the wall's face, and their upward tilt. */
+const LAUNCHER_TIP = 0.81;
+const TUBE_TILT = 0.12;
+/** Seconds the rocket takes to streak down the whole line. */
+const ROCKET_FLIGHT = 0.16;
+/** The fuse of the firework tubes, from where it enters them to its loose end (it burns from the end). */
+const FUSE_PATH: readonly (readonly [number, number, number])[] = [
+  [0.0, MOUTH_Y - 0.06, 0.55],
+  [0.11, MOUTH_Y - 0.08, 0.57],
+  [0.21, MOUTH_Y - 0.15, 0.6],
+  [0.22, MOUTH_Y - 0.26, 0.63],
+];
 /** Where the saucer of a beam waits, and where it hovers to strike. */
 const SAUCER_HIGH = 3.4;
 const SAUCER_LOW = 1.7;
@@ -72,6 +87,7 @@ const HANDS_HIGH = 0.02;
 /** Colour of each trap's hazard stripes and strike border (over 1 it blooms). */
 const HAZARD: Readonly<Record<TrapKind, Color>> = {
   hands: new Color(0.35, 1.15, 0.3),
+  rocket: new Color(1.3, 0.3, 1.05),
   fire: new Color(1.35, 0.45, 0.08),
   sand: new Color(1.15, 0.72, 0.22),
   beam: new Color(0.3, 1.0, 1.3),
@@ -80,6 +96,7 @@ const HAZARD: Readonly<Record<TrapKind, Color>> = {
 /** Height of the hazard frame over each kind's floor. */
 const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
   hands: 0.047,
+  rocket: 0.012,
   fire: 0.012,
   sand: 0.018,
   beam: 0.018,
@@ -91,6 +108,47 @@ const SAND = new Color(0.88, 0.72, 0.45);
 const BEAM_GLOW = new Color(0.45, 1, 1);
 const FIRE_GLOW = new Color(1, 0.55, 0.15);
 const LASER_GLOW = new Color(1, 0.1, 0.16);
+const ROCKET_GLOW = new Color(1, 0.74, 0.3);
+const ROCKET_MAGENTA = new Color(1, 0.3, 0.85);
+/** The stars that rain on the cells a rocket strikes. */
+const STAR_COLORS: readonly Color[] = [
+  new Color(1, 0.3, 0.85),
+  new Color(1, 0.78, 0.3),
+  new Color(0.4, 0.82, 1),
+  new Color(0.5, 1, 0.5),
+  new Color(1, 0.36, 0.3),
+];
+const SMOKE_WISP = new Color(0.6, 0.58, 0.68);
+/** The stars that a rocket rains on the line it strikes: big, twinkling, falling slowly. */
+const RAIN_STAR: SpriteStyle = {
+  shape: 1,
+  life: [0.4, 0.75],
+  size: [0.36, 0.08],
+  gravity: 2.2,
+  drag: 1.4,
+  stretch: 0,
+  spin: 4,
+  intensity: 2.4,
+  alpha: 1,
+  fadeIn: 0.05,
+  twinkle: 0.6,
+  bounce: false,
+};
+/** The thin wisp of smoke that rises from the firework tubes at rest. */
+const WISP: SpriteStyle = {
+  shape: 2,
+  life: [1.2, 1.8],
+  size: [0.08, 0.34],
+  gravity: -0.5,
+  drag: 1.2,
+  stretch: 0,
+  spin: 0.5,
+  intensity: 1,
+  alpha: 0.2,
+  fadeIn: 0.2,
+  twinkle: 0,
+  bounce: false,
+};
 
 const _matrix = new Matrix4();
 const _quat = new Quaternion();
@@ -295,6 +353,44 @@ function paintColumn(width: number, height: number): CanvasTexture {
   return texture;
 }
 
+/** Glitter along V: little stars and dots, white on black (additive), tiling in V so that it can run. */
+function paintGlitter(width: number, height: number): CanvasTexture {
+  const p = createPainting(width, height);
+  const { ctx } = p;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, width, height);
+  let seed = 11;
+  const next = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 46; i++) {
+    const x = next() * width;
+    const y = next() * height;
+    const r = width * (0.03 + next() * 0.07);
+    const star = next() < 0.4;
+    for (const dy of [-height, 0, height]) {
+      const g = ctx.createRadialGradient(x, y + dy, 0, x, y + dy, r);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y + dy - r, r * 2, r * 2);
+      if (star) {
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.fillRect(x - r * 1.6, y + dy - 0.6, r * 3.2, 1.2);
+        ctx.fillRect(x - 0.6, y + dy - r * 1.6, 1.2, r * 3.2);
+      }
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const texture = paintingToTexture(p);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  return texture;
+}
+
 // ───────────────────────────── models ─────────────────────────────
 
 /** A geometry whose vertex colours fade along local Z, from `near` at z = 0 to `far` at z = 1. */
@@ -327,6 +423,46 @@ function fireAlongZ(geometry: BufferGeometry): BufferGeometry {
   return geometry;
 }
 
+/** Vertex colours along local Z (0..1) for a rocket's trail: gold at the tubes, magenta down the line. */
+function glitterAlongZ(geometry: BufferGeometry): BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const t = clamp01(position.getZ(i));
+    colors[i * 3] = 1;
+    colors[i * 3 + 1] = 0.78 - 0.5 * t;
+    colors[i * 3 + 2] = 0.3 + 0.55 * t;
+  }
+  geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  return geometry;
+}
+
+/** A rod of radius `r` from a to b. */
+function rod(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  r: number,
+  color: number,
+): BufferGeometry {
+  const from = new Vector3(...a);
+  const to = new Vector3(...b);
+  const length = from.distanceTo(to);
+  const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  const m = new Matrix4().compose(from.clone().lerp(to, 0.5), turn, new Vector3(1, 1, 1));
+  return part(cyl(r, r, length + r, 5), color, m);
+}
+
+/** Where the burning end of the fuse is (local), `u` from the tubes (0) to the loose end (1). */
+function fusePoint(u: number, out: Vector3): Vector3 {
+  const segments = FUSE_PATH.length - 1;
+  const at = clamp01(u) * segments;
+  const i = Math.min(segments - 1, Math.floor(at));
+  const t = at - i;
+  const a = FUSE_PATH[i]!;
+  const b = FUSE_PATH[i + 1]!;
+  return out.set(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+}
+
 interface TrapModels {
   // hands
   readonly soil: BufferGeometry;
@@ -343,6 +479,13 @@ interface TrapModels {
   readonly saucerLights: BufferGeometry;
   readonly column: BufferGeometry;
   readonly ring: BufferGeometry;
+  // rocket
+  readonly launcher: BufferGeometry;
+  readonly launcherMouths: BufferGeometry;
+  readonly fuseSpark: BufferGeometry;
+  readonly rocket: BufferGeometry;
+  readonly rocketFlame: BufferGeometry;
+  readonly trail: BufferGeometry;
   // fire
   readonly dragon: BufferGeometry;
   readonly dragonEyes: BufferGeometry;
@@ -500,6 +643,38 @@ function buildModels(): TrapModels {
     part(rbox(0.07, 0.025, 0.02, 0.008), 0xffffff, xf(0.06, MOUTH_Y + 0.115, 0.62)),
   ]);
 
+  // The rocket launcher: three paper tubes on a little shelf, strapped to a board on the wall.
+  const TUBE = 0xd8303a;
+  const PAPER = 0xf4ecd8;
+  const WOOD = 0x8a5a34;
+  const WOOD_DARK = 0x5a3a22;
+  const tubeAt = (d: number): [number, number] => [MOUTH_Y + d * Math.sin(TUBE_TILT), 0.66 + d * Math.cos(TUBE_TILT)];
+  const launcher = [
+    part(rbox(0.46, 0.36, 0.04, 0.015), WOOD_DARK, xf(0, MOUTH_Y + 0.01, 0.49)),
+    part(rbox(0.42, 0.035, 0.3, 0.01), WOOD, xf(0, MOUTH_Y - 0.08, 0.65)),
+    part(rbox(0.03, 0.2, 0.03, 0.008), WOOD, xf(-0.17, MOUTH_Y - 0.17, 0.58, -0.7, 0, 0)),
+    part(rbox(0.03, 0.2, 0.03, 0.008), WOOD, xf(0.17, MOUTH_Y - 0.17, 0.58, -0.7, 0, 0)),
+    part(rbox(0.4, 0.025, 0.045, 0.008), BLACK, xf(0, MOUTH_Y + 0.075, 0.62)),
+  ];
+  const mouths: BufferGeometry[] = [];
+  for (const tx of [-0.12, 0, 0.12]) {
+    const [ty, tz] = tubeAt(0);
+    launcher.push(part(cyl(0.055, 0.055, 0.32, 10), TUBE, xf(tx, ty, tz, Math.PI / 2 - TUBE_TILT, 0, 0)));
+    const [by, bz] = tubeAt(0.02);
+    launcher.push(part(cyl(0.057, 0.057, 0.05, 10), PAPER, xf(tx, by, bz, Math.PI / 2 - TUBE_TILT, 0, 0)));
+    const [ry, rz] = tubeAt(0.15);
+    launcher.push(part(torus(0.05, 0.012, 5, 12), GOLD, xf(tx, ry, rz, -TUBE_TILT, 0, 0)));
+    const [my, mz] = tubeAt(0.152);
+    mouths.push(part(cyl(0.043, 0.043, 0.012, 10), 0xffffff, xf(tx, my, mz, Math.PI / 2 - TUBE_TILT, 0, 0)));
+  }
+  for (let i = 0; i < FUSE_PATH.length - 1; i++) launcher.push(rod(FUSE_PATH[i]!, FUSE_PATH[i + 1]!, 0.009, 0x2a2220));
+  const rocket = mergeParts([
+    part(cyl(0.036, 0.036, 0.2, 8), TUBE, xf(0, 0, -0.1, Math.PI / 2, 0, 0)),
+    part(cyl(0.038, 0.038, 0.04, 8), PAPER, xf(0, 0, -0.07, Math.PI / 2, 0, 0)),
+    part(cyl(0, 0.042, 0.08, 8), GOLD, xf(0, 0, 0.04, Math.PI / 2, 0, 0)),
+    part(cyl(0.007, 0.007, 0.3, 4), WOOD, xf(0.03, 0, -0.33, Math.PI / 2, 0, 0)),
+  ]);
+
   const cone = (): BufferGeometry =>
     new CylinderGeometry(0.38, 0.1, 1, 16, 6, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
   const jet = fireAlongZ(cone());
@@ -519,6 +694,12 @@ function buildModels(): TrapModels {
     saucerLights: mergeParts(saucerLights),
     column,
     ring: torus(0.3, 0.018, 6, 32).rotateX(Math.PI / 2),
+    launcher: shadeVertical(mergeParts(launcher), MOUTH_Y - 0.28, MOUTH_Y + 0.15, 0.6),
+    launcherMouths: mergeParts(mouths),
+    fuseSpark: ball(0.03, 8, 6),
+    rocket,
+    rocketFlame: new CylinderGeometry(0.05, 0, 0.22, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.31),
+    trail: glitterAlongZ(new CylinderGeometry(0.3, 0.12, 1, 14, 4, true).rotateX(Math.PI / 2).translate(0, 0, 0.5)),
     dragon: shadeVertical(mergeParts(dragon), MOUTH_Y - 0.2, MOUTH_Y + 0.25, 0.6),
     dragonEyes,
     jet,
@@ -553,6 +734,8 @@ interface TrapActor {
   rise: number;
   spin: number;
   emitIn: number;
+  /** Rocket: seconds since it fired (0 when it is not striking). */
+  clock: number;
   seed: number;
 }
 
@@ -582,6 +765,14 @@ export class TrapsView {
   private readonly flameTexture = paintFlame(64, 128, 0.25);
   private readonly flameBodyTexture = paintFlame(64, 128, 0.62);
   private readonly columnTexture = paintColumn(16, 128);
+  private readonly glitterTexture = paintGlitter(64, 128);
+  /** The burning end of a fuse and the exhaust of a rocket: hot gold, additive. */
+  private readonly sparkMaterial = new MeshBasicMaterial({
+    color: new Color(2.4, 1.6, 0.6),
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  });
   private readonly sandMaterial = new MeshPhongMaterial({ map: this.sandTexture, shininess: 4 });
   private readonly padMaterial = new MeshPhongMaterial({ map: this.padTexture, shininess: 50, specular: 0x8088a0 });
   private readonly pitMaterial = new MeshBasicMaterial({
@@ -643,7 +834,7 @@ export class TrapsView {
   }
 
   private applyShadows(actor: TrapActor): void {
-    for (const name of ['dragon', 'turret', 'saucer', 'hands', 'slabL', 'slabR']) {
+    for (const name of ['dragon', 'turret', 'launcher', 'rocket', 'saucer', 'hands', 'slabL', 'slabR']) {
       const mesh = actor.meshes[name];
       if (mesh) mesh.castShadow = this.shadows;
     }
@@ -673,6 +864,8 @@ export class TrapsView {
       actor.cells = trap.cells.map(({ cx, cy }) => ({ cx, cy }));
       actor.progress = progressOf(trap.kind, trap.stage, trap.timer);
       actor.rise = trap.stage === 'active' ? 1 : 0;
+      // A rocket already striking has already flown.
+      actor.clock = trap.stage === 'active' ? 1 : 0;
       this.actors.push(actor);
     });
   }
@@ -691,7 +884,7 @@ export class TrapsView {
   private build(kind: TrapKind, cx: number, cy: number, dir: Dir, arena: ArenaView): TrapActor {
     const m = this.models;
     const root = new Group();
-    const line = kind === 'fire' || kind === 'laser';
+    const line = LINE_TRAPS.includes(kind);
     root.position.set(arena.cellX(cx), 0, arena.cellZ(cy));
     root.rotation.y = line ? FACING_YAW[dir]! : Math.floor(hash2(cx, cy) * 4) * (Math.PI / 2);
     const glow = new MeshBasicMaterial({ color: new Color() });
@@ -759,6 +952,37 @@ export class TrapsView {
         add('saucerLights', m.saucerLights, glow, saucer);
         break;
       }
+      case 'rocket': {
+        add('launcher', m.launcher, this.solid);
+        add('mouths', m.launcherMouths, glow);
+        add('fuse', m.fuseSpark, this.sparkMaterial).visible = false;
+        // The trail: glitter running down the line (additive), a hot core where the rocket passed.
+        strike = new MeshBasicMaterial({
+          map: this.glitterTexture,
+          color: new Color(),
+          vertexColors: true,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+        });
+        strikeCore = new MeshBasicMaterial({
+          color: new Color(),
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        });
+        const trail = add('trail', m.trail, strike);
+        trail.visible = false;
+        trail.renderOrder = 5;
+        const core = add('trailCore', m.ray, strikeCore);
+        core.visible = false;
+        core.renderOrder = 6;
+        const rocket = add('rocket', m.rocket, this.solid);
+        rocket.visible = false;
+        add('rocketFlame', m.rocketFlame, this.sparkMaterial, rocket).renderOrder = 6;
+        break;
+      }
       case 'fire': {
         add('dragon', m.dragon, this.solid);
         add('eyes', m.dragonEyes, glow);
@@ -823,6 +1047,7 @@ export class TrapsView {
       rise: 0,
       spin: 0,
       emitIn: 0,
+      clock: 0,
       seed: hash2(cx * 3 + 1, cy * 7 + 2) * 10,
     };
     this.applyShadows(actor);
@@ -869,6 +1094,13 @@ export class TrapsView {
       case 'sand':
         this.effects.trapDust(x, z, SAND, 4, 0.8);
         break;
+      case 'rocket': {
+        // The fuse is lit: a spit of sparks and a puff at its loose end.
+        const [fx, fy, fz] = this.local(actor, fusePoint(1, _pos), arena);
+        this.effects.trapSparks(fx, fy, fz, ROCKET_GLOW, 4, 0.9);
+        this.effects.smoke.emit(WISP, fx, fy, fz, 0, 0.4, 0, SMOKE_WISP, 1.4);
+        break;
+      }
       case 'fire': {
         const [mx, mz] = this.mouth(actor, arena);
         this.effects.trapSparks(mx, MOUTH_Y, mz, FIRE_GLOW, 4, 0.8);
@@ -899,6 +1131,14 @@ export class TrapsView {
       case 'beam':
         this.effects.lights.flash(x, 1, z, BEAM_GLOW, 6, 0.3);
         break;
+      case 'rocket': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.lights.flash(mx, MOUTH_Y + 0.3, mz, ROCKET_GLOW, this.calm ? 3.5 : 7, 0.3);
+        this.effects.trapSparks(mx, MOUTH_Y + 0.03, mz, ROCKET_GLOW, 6, 1.2);
+        this.effects.smoke.emit(WISP, mx, MOUTH_Y + 0.05, mz, 0, 0.5, 0, SMOKE_WISP, 2);
+        if (!this.calm) this.effects.shake(0.04);
+        break;
+      }
       case 'fire': {
         const [mx, mz] = this.mouth(actor, arena);
         this.effects.lights.flash(mx, MOUTH_Y + 0.3, mz, FIRE_GLOW, 9, 0.35);
@@ -931,6 +1171,9 @@ export class TrapsView {
       case 'beam':
         this.effects.warp(x, z, false);
         break;
+      case 'rocket':
+        for (const color of STAR_COLORS) this.effects.trapSparks(x, 0.4, z, color, 3, 2);
+        break;
       case 'fire':
         this.effects.trapSparks(x, 0.4, z, FIRE_GLOW, 14, 2);
         break;
@@ -942,8 +1185,16 @@ export class TrapsView {
 
   /** World position of a line trap's mouth. */
   private mouth(actor: TrapActor, arena: ArenaView): [number, number] {
-    const tip = actor.kind === 'fire' ? DRAGON_TIP : TURRET_TIP;
+    const tip = actor.kind === 'fire' ? DRAGON_TIP : actor.kind === 'rocket' ? LAUNCHER_TIP : TURRET_TIP;
     return [arena.cellX(actor.cx) + DIR_DX[actor.dir]! * tip, arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * tip];
+  }
+
+  /** World position of a point given in a line trap's own frame (it faces +Z). */
+  private local(actor: TrapActor, p: Vector3, arena: ArenaView): [number, number, number] {
+    const yaw = FACING_YAW[actor.dir]!;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    return [arena.cellX(actor.cx) + p.x * c + p.z * s, p.y, arena.cellZ(actor.cy) - p.x * s + p.z * c];
   }
 
   /** Shows every hidden part for a moment, so that its shader gets compiled; returns the undo. */
@@ -980,6 +1231,8 @@ export class TrapsView {
         return actor.rise > 0.5;
       case 'beam':
         return m.ring0?.visible === true;
+      case 'rocket':
+        return m.trail?.visible === true;
       case 'fire':
         return m.jet?.visible === true;
       case 'laser':
@@ -995,6 +1248,7 @@ export class TrapsView {
     this.flameTexture.offset.y = -time * 2.2;
     this.flameBodyTexture.offset.y = -time * 1.7;
     this.columnTexture.offset.y = -time * 0.8;
+    this.glitterTexture.offset.y = -time * 1.4;
     for (const actor of this.actors) {
       switch (actor.kind) {
         case 'hands':
@@ -1005,6 +1259,9 @@ export class TrapsView {
           break;
         case 'beam':
           this.updateBeam(actor, dt, time, arena);
+          break;
+        case 'rocket':
+          this.updateRocket(actor, dt, time, arena);
           break;
         case 'fire':
           this.updateFire(actor, dt, time, arena);
@@ -1161,6 +1418,93 @@ export class TrapsView {
     if (saucer.visible) this.effects.blobs.add(actor.root.position.x, actor.root.position.z, 0.3 + 0.5 * actor.rise);
   }
 
+  private updateRocket(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { trail, trailCore, rocket, fuse } = actor.meshes;
+    const strike = actor.strike;
+    const core = actor.strikeCore;
+    if (!trail || !trailCore || !rocket || !fuse || !strike || !core) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    const before = actor.clock;
+    actor.clock = active ? actor.clock + dt : 0;
+    const length = Math.max(0, actor.cells.length + 0.5 - LAUNCHER_TIP + 0.05);
+    const flight = clamp01(actor.clock / ROCKET_FLIGHT);
+    const reach = length * easeOutCubic(flight);
+    actor.rise = active ? easeOutCubic(flight) : 0;
+    // The mouths of the tubes: dark at rest, hotter as the fuse burns down, bright as they fire.
+    const blink = this.calm ? 1 : 0.6 + 0.4 * Math.sin(time * (6 + 20 * actor.progress) + actor.seed);
+    const heat = active ? 2.4 - 1.2 * actor.progress : warning ? (0.3 + 1.6 * actor.progress) * blink : 0.12;
+    actor.glow.color.copy(ROCKET_GLOW).multiplyScalar(heat);
+    // The fuse burns from its loose end up to the tubes during the warning.
+    fuse.visible = warning;
+    if (warning) {
+      fusePoint(1 - actor.progress, fuse.position);
+      fuse.scale.setScalar(this.calm ? 1 : 0.75 + 0.5 * Math.abs(Math.sin(time * 37 + actor.seed)));
+    }
+    // The strike: the rocket streaks down the line, its trail of glitter stays lit over the struck cells.
+    const on = active && length > 0;
+    trail.visible = on;
+    trailCore.visible = on;
+    rocket.visible = on && flight < 1;
+    const [mx, mz] = this.mouth(actor, arena);
+    const dx = DIR_DX[actor.dir]!;
+    const dz = DIR_DY[actor.dir]!;
+    if (on) {
+      const y = MOUTH_Y + 0.03;
+      const shown = Math.max(0.01, reach);
+      trail.position.set(0, y, LAUNCHER_TIP);
+      trail.scale.set(1, 1, shown);
+      trailCore.position.set(0, y, LAUNCHER_TIP);
+      trailCore.scale.set(0.045, 0.045, shown);
+      rocket.position.set(0, y, LAUNCHER_TIP + reach);
+      const flicker = this.calm ? 1 : 0.82 + 0.18 * Math.sin(time * 41 + actor.seed) * Math.sin(time * 17);
+      const fade = 1 - 0.45 * actor.progress;
+      strike.color.setScalar(2.1 * fade * flicker);
+      core.color.setRGB(2.2, 1.3, 1.5).multiplyScalar(fade * (flight < 1 ? 1 : 0.6));
+      if (flight < 1) this.effects.trapSparks(mx + dx * reach, y, mz + dz * reach, ROCKET_GLOW, 1, 0.4);
+      // At the end of the line the rocket bursts into stars.
+      if (before < ROCKET_FLIGHT && actor.clock >= ROCKET_FLIGHT) {
+        const ex = mx + dx * length;
+        const ez = mz + dz * length;
+        for (const color of STAR_COLORS.slice(0, 3)) this.effects.trapSparks(ex, y + 0.25, ez, color, 4, 1.6);
+        this.effects.lights.flash(ex, 0.9, ez, ROCKET_MAGENTA, this.calm ? 3 : 6, 0.25);
+      }
+    }
+    actor.emitIn -= dt;
+    if (actor.emitIn > 0) return;
+    if (on) {
+      // Stars rain all over the struck cells for as long as they are deadly.
+      actor.emitIn = this.calm ? 0.05 : 0.025;
+      const r = this.rng;
+      for (let i = 0; i < 2; i++) {
+        const t = r.next() * reach;
+        const color = STAR_COLORS[r.int(STAR_COLORS.length)]!;
+        this.effects.sparks.emit(
+          RAIN_STAR,
+          mx + dx * t + r.signed() * 0.3,
+          0.55 + r.next() * 0.5,
+          mz + dz * t + r.signed() * 0.3,
+          r.signed() * 0.5,
+          r.next() * 0.6,
+          r.signed() * 0.5,
+          color,
+        );
+      }
+      if (r.next() < 0.3) {
+        const t = r.next() * reach;
+        this.effects.trapSparks(mx + dx * t, 0.4, mz + dz * t, STAR_COLORS[r.int(STAR_COLORS.length)]!, 2, 1.2);
+      }
+    } else if (warning) {
+      actor.emitIn = (this.calm ? 0.2 : 0.12) - 0.07 * actor.progress;
+      const [fx, fy, fz] = this.local(actor, fuse.position, arena);
+      this.effects.trapSparks(fx, fy, fz, ROCKET_GLOW, 1, 0.9);
+    } else if (!active) {
+      // At rest, a thin wisp of smoke from the tubes.
+      actor.emitIn = 0.7 + this.rng.next() * 0.5;
+      this.effects.smoke.emit(WISP, mx, MOUTH_Y + 0.05, mz, dx * 0.12, 0.25, dz * 0.12, SMOKE_WISP, 1);
+    }
+  }
+
   private updateFire(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
     const { jet, jetCore } = actor.meshes;
     const strike = actor.strike;
@@ -1263,6 +1607,8 @@ export class TrapsView {
     this.flameTexture.dispose();
     this.flameBodyTexture.dispose();
     this.columnTexture.dispose();
+    this.glitterTexture.dispose();
+    this.sparkMaterial.dispose();
   }
 }
 

@@ -201,6 +201,93 @@ function buildCrypt(): GeneratorLook {
   };
 }
 
+/**
+ * Napoli: a little puppet booth, the guarattelle of the alleys: a wooden teatrino
+ * striped red and white, red curtains drawn aside from a stage window that glows
+ * like footlights, a scalloped gold valance, and on top, as its crest, the mask
+ * of Pulcinella with its tall white hat; its eyes glow with the window.
+ */
+function buildTeatrino(): GeneratorLook {
+  const WOOD = 0x8a5530;
+  const WOOD_DARK = 0x5c3520;
+  const RED = 0xc8283a;
+  const RED_DARK = 0x8e1a2a;
+  const WHITE = 0xf2ece0;
+  const CREAM = 0xd8d0bd;
+  const GOLD = 0xe0b04a;
+  const MASK = 0x1d1a20;
+  const RECESS = 0x1a1016;
+  const parts: BufferGeometry[] = [
+    part(rbox(0.94, 0.1, 0.9, 0.03), WOOD_DARK, xf(0, 0.05, 0)),
+    // The booth: a box of wood under the cloth, a ledge, the frame of the window and its dark back.
+    part(rbox(0.8, 0.5, 0.62, 0.03), WOOD, xf(0, 0.35, -0.02)),
+    part(rbox(0.84, 0.05, 0.66, 0.02), WOOD_DARK, xf(0, 0.62, -0.02)),
+    part(rbox(0.8, 0.44, 0.1, 0.02), WOOD, xf(0, 0.86, -0.28)),
+    part(rbox(0.12, 0.44, 0.5, 0.02), WOOD, xf(-0.34, 0.86, -0.05)),
+    part(rbox(0.12, 0.44, 0.5, 0.02), WOOD, xf(0.34, 0.86, -0.05)),
+    part(rbox(0.5, 0.36, 0.04, 0.01), RECESS, xf(0, 0.85, -0.22)),
+    // The playboard under the window, and the roof of the booth.
+    part(rbox(0.6, 0.05, 0.12, 0.015), WOOD_DARK, xf(0, 0.665, 0.2)),
+    part(rbox(0.9, 0.07, 0.7, 0.025), RED_DARK, xf(0, 1.115, -0.04)),
+    part(rbox(0.8, 0.04, 0.6, 0.015), WOOD_DARK, xf(0, 1.065, -0.04)),
+  ];
+  // Red and white stripes on the cloth that wraps the lower booth: front and sides.
+  for (let i = 0; i < 8; i++) {
+    parts.push(part(rbox(0.1, 0.48, 0.02, 0.006), i % 2 === 0 ? RED : WHITE, xf(-0.35 + i * 0.1, 0.35, 0.3)));
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      parts.push(
+        part(rbox(0.02, 0.48, 0.1, 0.006), i % 2 === 0 ? WHITE : RED, xf(side * 0.405, 0.35, -0.27 + i * 0.1)),
+      );
+    }
+    // A curtain gathered to each side of the window, tied with a gold cord.
+    parts.push(part(cyl(0.05, 0.085, 0.38, 10), RED, xf(side * 0.24, 0.85, 0.2, 0, 0, side * 0.05)));
+    parts.push(part(ball(0.06, 10, 8), RED_DARK, xf(side * 0.25, 1.02, 0.2, 0, 0, 0, 1.4, 0.7, 1)));
+    parts.push(part(torus(0.06, 0.014, 6, 12), GOLD, xf(side * 0.24, 0.79, 0.2, Math.PI / 2, 0, 0)));
+  }
+  // The scalloped valance across the top of the window.
+  parts.push(part(rbox(0.62, 0.07, 0.04, 0.015), GOLD, xf(0, 1.02, 0.22)));
+  for (let i = 0; i < 5; i++) {
+    parts.push(part(ball(0.06, 8, 6), RED, xf(-0.24 + i * 0.12, 0.975, 0.22, 0, 0, 0, 1, 0.75, 0.4)));
+  }
+  // The crest: the face of Pulcinella under its black half-mask and long nose, the tall hat bent back.
+  parts.push(part(ball(0.13, 14, 10), WHITE, xf(0, 1.27, 0.06, 0, 0, 0, 1, 1.05, 0.72)));
+  parts.push(part(rbox(0.27, 0.1, 0.08, 0.04), MASK, xf(0, 1.3, 0.13)));
+  parts.push(part(cyl(0.016, 0.036, 0.14, 8), MASK, xf(0, 1.255, 0.21, 2.1, 0, 0)));
+  parts.push(part(ball(0.045, 10, 6), RED_DARK, xf(0, 1.19, 0.13, 0, 0, 0, 1.4, 0.55, 0.5)));
+  parts.push(part(cyl(0.018, 0.13, 0.3, 12), WHITE, xf(0, 1.5, 0.0, -0.32, 0, 0.14)));
+  parts.push(part(torus(0.125, 0.02, 6, 16), CREAM, xf(0, 1.37, 0.04, Math.PI / 2 - 0.32, 0, 0)));
+  // The warm backdrop seen through the window, the footlights on the playboard and the eyes of the mask.
+  const core = mergeParts([
+    part(rbox(0.46, 0.3, 0.02, 0.01), 0xffffff, xf(0, 0.84, -0.19)),
+    part(ball(0.022, 8, 6), 0xffffff, xf(-0.06, 1.31, 0.172)),
+    part(ball(0.022, 8, 6), 0xffffff, xf(0.06, 1.31, 0.172)),
+    ...[-0.2, -0.1, 0, 0.1, 0.2].map((x) => part(ball(0.02, 8, 6), 0xffffff, xf(x, 0.7, 0.2))),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.1, 0.58),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: 0.84,
+    height: 1.62,
+    glow: new Color(2.4, 1.6, 0.7),
+    spark: new Color(1, 0.8, 0.42),
+    crack: new Color(2.4, 1.5, 0.6),
+    palette: [new Color(RED), new Color(WHITE), new Color(WOOD), new Color(GOLD)],
+    cracks: [
+      crackAt(-0.22, 0.45, 0.312, 0, 0.3),
+      crackAt(0.2, 0.27, 0.312, 0, -0.4),
+      crackAt(0.415, 0.42, -0.05, Math.PI / 2, 1.1),
+      crackAt(-0.415, 0.3, 0.1, -Math.PI / 2, -0.7),
+      crackAt(0.05, 0.47, 0.312, 0, 2.4),
+      crackAt(0.4, 0.88, -0.06, Math.PI / 2, 0.8, 0.8),
+    ],
+    rubble: buildRubble([RED, WHITE, WOOD, GOLD]),
+  };
+}
+
 /** Fiaba: an iron cauldron over a log fire, brimming with glowing pink brew, a crystal turning above it. */
 function buildCauldron(): GeneratorLook {
   const IRON = 0x36313f;
@@ -432,6 +519,7 @@ function buildAiCore(): GeneratorLook {
 
 const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
   zombie: buildCrypt,
+  pulcinella: buildTeatrino,
   slime: buildCauldron,
   mummy: buildObelisk,
   alien: buildHatchery,

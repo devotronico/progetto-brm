@@ -165,10 +165,12 @@ export function inMineCircle(bomb: BombState, x: number, y: number): boolean {
 
 /**
  * Does this flame, on the cell of this charge, set it off? Any flame does, but a
- * mine only one lit (or relit) after it was left. `ticked`: the flame timers of
- * `state.tick` have already ticked down (from step 5 on, and between two ticks).
+ * mine only one lit (or relit) after it was left, and none Pulcinella's
+ * firecracker. `ticked`: the flame timers of `state.tick` have already ticked
+ * down (from step 5 on, and between two ticks).
  */
 export function flameSetsOff(state: GameState, bomb: BombState, flame: FlameState, ticked = true): boolean {
+  if (bomb.firecracker) return false;
   if (!bomb.mine) return true;
   const lit = state.tick - (ticked ? 0 : 1) - (SIM.flameTicks - flame.timer);
   return lit > bomb.placedTick;
@@ -237,6 +239,7 @@ export function enemySpeed(e: EnemyState): number {
   if (e.kind === 'alien') return ENEMY.alien.speed;
   if (e.kind === 'robot') return ENEMY.robot.speed;
   if (e.kind === 'mummy') return e.chasing ? ENEMY.mummy.chaseSpeed : ENEMY.mummy.speed;
+  if (e.kind === 'pulcinella') return e.chasing ? ENEMY.pulcinella.chaseSpeed : ENEMY.pulcinella.speed;
   return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
 }
 
@@ -527,6 +530,7 @@ function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir)
     powerTicks: 0,
     aimTicks: 0,
     reloadTicks: 0,
+    crates: kind === 'pulcinella' ? ENEMY.pulcinella.crates : 0,
   };
 }
 
@@ -718,6 +722,7 @@ function tryPlaceBomb(state: GameState, p: PlayerState, events: GameEvent[]): vo
     pierce: p.pierce,
     passThrough,
     mine: false,
+    firecracker: false,
   };
   state.bombs.push(bomb);
   p.activeBombs += 1;
@@ -785,7 +790,9 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
         ? ENEMY.alien.sight
         : e.kind === 'robot'
           ? ENEMY.robot.sight
-          : ENEMY.zombie.sight;
+          : e.kind === 'pulcinella'
+            ? ENEMY.pulcinella.sight
+            : ENEMY.zombie.sight;
   const blind = e.kind === 'zombie';
   for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
     let cx = e.x;
@@ -832,6 +839,14 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
     e.targetY = Math.round(seen.player.y);
     return seen.dir;
   }
+  if (e.kind === 'pulcinella') {
+    // Nobody in sight: it follows the nearest automaton all the same, along the shortest way.
+    e.chasing = false;
+    const way = wayToNearest(state, e);
+    if (way !== null) return way;
+    // An automaton on its own cell: it stays on it; none it can reach: it wanders.
+    if (state.players.some((p) => p.alive && Math.round(p.x) === e.x && Math.round(p.y) === e.y)) return null;
+  }
   if (e.chasing) {
     // The target lies straight ahead: the prey was seen that way.
     if ((e.x !== e.targetX || e.y !== e.targetY) && open(e.dir)) return e.dir;
@@ -845,6 +860,44 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
 }
 
 /**
+ * Pulcinella's way to the nearest living automaton (see Pulcinella in types.ts):
+ * the first step of a shortest walk, over the cells an enemy may enter, to the
+ * cell (rounded position) of a living player. At every step the heading comes
+ * first, then right, left and back. Null when none can be reached, or one stands
+ * on its own cell.
+ */
+function wayToNearest(state: GameState, e: EnemyState): Dir | null {
+  const { cols, rows } = state;
+  const targets = new Set<number>();
+  for (const p of state.players) {
+    if (p.alive) targets.add(Math.round(p.y) * cols + Math.round(p.x));
+  }
+  const start = e.y * cols + e.x;
+  if (targets.size === 0 || targets.has(start)) return null;
+  // The first step of the way to each cell reached; -1 = not reached yet.
+  const first = new Int8Array(cols * rows).fill(-1);
+  first[start] = 4;
+  const order: readonly Dir[] = [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir, oppositeDir(e.dir)];
+  const queue: number[] = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const cell = queue[head]!;
+    const x = cell % cols;
+    const y = (cell - x) / cols;
+    for (const d of order) {
+      const nx = x + DIR_DX[d]!;
+      const ny = y + DIR_DY[d]!;
+      if (!canEnemyEnter(state, nx, ny)) continue;
+      const next = ny * cols + nx;
+      if (first[next] !== -1) continue;
+      first[next] = cell === start ? d : first[cell]!;
+      if (targets.has(next)) return first[next] as Dir;
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+/**
  * A robot on a cell centre (see Robot in types.ts): kicks away a charge next to
  * it, or fires a missile at a player it sees far enough; then heads the other
  * way. Returns true when it did either (it stays put on that tick).
@@ -854,7 +907,8 @@ function robotActs(state: GameState, e: EnemyState, events: GameEvent[]): boolea
     const cx = e.x + DIR_DX[dir]!;
     const cy = e.y + DIR_DY[dir]!;
     const bomb = bombAtCell(state, cx, cy);
-    if (!bomb || bomb.mine || bomb.slideDir !== null || bomb.x !== cx || bomb.y !== cy) continue;
+    // Neither a mine nor Pulcinella's firecracker: those it leaves where they are.
+    if (!bomb || bomb.mine || bomb.firecracker || bomb.slideDir !== null || bomb.x !== cx || bomb.y !== cy) continue;
     if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) continue;
     bomb.slideDir = dir;
     events.push({ type: 'robotKicked', enemyId: e.id, bombId: bomb.id, dir, cx, cy });
@@ -1043,6 +1097,90 @@ function teleportAliens(state: GameState, events: GameEvent[]): EnemyState[] | n
   return jumped;
 }
 
+/**
+ * Pulcinella: a crate on the cell next to it, against the blast of a charge that
+ * is coming (see Pulcinella's crates in types.ts). Returns who raised one: it
+ * stays put on that tick.
+ */
+function guardPulcinellas(state: GameState, events: GameEvent[]): EnemyState[] | null {
+  let raised: EnemyState[] | null = null;
+  for (const e of state.enemies) {
+    if (e.kind !== 'pulcinella' || e.crates <= 0) continue;
+    const cx = Math.round(e.x);
+    const cy = Math.round(e.y);
+    const dir = incomingBlast(state, cx, cy);
+    if (dir === null) continue;
+    const kx = cx + DIR_DX[dir]!;
+    const ky = cy + DIR_DY[dir]!;
+    if (!crateFits(state, e, kx, ky)) continue;
+    e.x = cx;
+    e.y = cy;
+    e.moving = false;
+    e.crates -= 1;
+    const i = ky * state.cols + kx;
+    state.grid[i] = CELL.Crate;
+    state.loot[i] = null;
+    events.push({ type: 'crateRaised', enemyId: e.id, cx: kx, cy: ky });
+    (raised ??= []).push(e);
+  }
+  return raised;
+}
+
+/**
+ * The way the nearest blast coming for cell (cx, cy) comes from: a charge along
+ * its row or column, 2 to ENEMY.pulcinella.guardReach cells away with only bare
+ * floor in between, without pierce, whose blast reaches the cell and is due
+ * within ENEMY.pulcinella.guardLeadTicks (or which stands on a flame that sets it
+ * off). Ties: Up, Right, Down, Left. Null when there is none.
+ */
+function incomingBlast(state: GameState, cx: number, cy: number): Dir | null {
+  let best: Dir | null = null;
+  let bestDistance = Infinity;
+  for (const dir of ALL_DIRS) {
+    for (let k = 1; k <= ENEMY.pulcinella.guardReach && k < bestDistance; k++) {
+      const x = cx + DIR_DX[dir]! * k;
+      const y = cy + DIR_DY[dir]! * k;
+      if (getCell(state, x, y) !== CELL.Empty) break;
+      const bomb = bombAtCell(state, x, y);
+      if (!bomb) continue;
+      if (k >= 2 && !bomb.pierce && bomb.range >= k && blastComing(state, bomb, ENEMY.pulcinella.guardLeadTicks)) {
+        best = dir;
+        bestDistance = k;
+      }
+      break;
+    }
+  }
+  return best;
+}
+
+/** Will this charge go off within `lead` ticks? As threatenedCells sees it, before the flames of this tick tick down. */
+function blastComing(state: GameState, bomb: BombState, lead: number): boolean {
+  const flame = flameAtCell(state, Math.round(bomb.x), Math.round(bomb.y));
+  if (flame !== null && flameSetsOff(state, bomb, flame, false)) return true;
+  return bomb.timer <= lead && !isWaitingMine(bomb);
+}
+
+/**
+ * May Pulcinella `e` raise a crate on (cx, cy)? Bare floor with nothing on it or
+ * on its way into it: no charge, flame, pickup, puddle or missile, no living
+ * player and no other enemy overlapping it.
+ */
+function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boolean {
+  if (getCell(state, cx, cy) !== CELL.Empty) return false;
+  if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
+  if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
+  if (portalAtCell(state, cx, cy)) return false;
+  for (const b of state.bombs) {
+    if (b.slideDir === null) continue;
+    const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
+    const ty = b.slideDir === DIR.Down ? Math.ceil(b.y) : b.slideDir === DIR.Up ? Math.floor(b.y) : b.y;
+    if (tx === cx && ty === cy) return false;
+  }
+  if (state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy))) return false;
+  if (state.enemies.some((o) => o !== e && overlapsCell(o.x, o.y, cx, cy))) return false;
+  return !state.missiles.some((m) => overlapsCell(m.x, m.y, cx, cy));
+}
+
 /** Where a teleporting alien lands (see Alien's teleport in types.ts), as a cell index; null when nowhere. */
 function farthestCell(state: GameState, alien: EnemyState, threats: Set<number>): number | null {
   const { cols, rows } = state;
@@ -1098,9 +1236,34 @@ function portalLanding(state: GameState): number | null {
 
 /**
  * What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes,
- * an alien a portal, a robot a mine (none when its cell already holds a charge).
+ * an alien a portal, a robot a mine, Pulcinella a firecracker (neither of the two
+ * when its cell already holds a charge).
  */
 function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): Leftover | null {
+  if (kind === 'pulcinella') {
+    if (bombAtCell(state, cx, cy)) return null;
+    const firecracker: BombState = {
+      id: state.nextId++,
+      owner: NO_OWNER,
+      x: cx,
+      y: cy,
+      slideDir: null,
+      timer: SIM.bombFuseTicks,
+      fuseTicks: SIM.bombFuseTicks,
+      placedTick: state.tick,
+      range: ENEMY.pulcinella.firecrackerRange,
+      pierce: false,
+      passThrough: [],
+      mine: false,
+      firecracker: true,
+    };
+    // Whoever stands on it may walk off it, as from a charge just laid.
+    for (const p of state.players) {
+      if (p.alive && overlapsCell(p.x, p.y, cx, cy)) firecracker.passThrough.push(p.index);
+    }
+    state.bombs.push(firecracker);
+    return 'firecracker';
+  }
   if (kind === 'robot') {
     if (bombAtCell(state, cx, cy)) return null;
     const mine: BombState = {
@@ -1116,6 +1279,7 @@ function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy:
       pierce: false,
       passThrough: [],
       mine: true,
+      firecracker: false,
     };
     // Whoever is in its circle already does not set it off until it has stepped out.
     for (const p of state.players) {
@@ -1533,9 +1697,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   if (state.enemies.length > 0) {
     shelterMummies(state, events);
     const jumped = teleportAliens(state, events);
+    const guarded = guardPulcinellas(state, events);
     for (const e of state.enemies) {
-      // An alien that has just landed stays put until the next tick.
-      if (e.sheltered || jumped?.includes(e)) continue;
+      // An alien that has just landed, or a Pulcinella that has just raised a crate, stays put until the next tick.
+      if (e.sheltered || jumped?.includes(e) || guarded?.includes(e)) continue;
       if (e.aimTicks > 0) {
         e.moving = false;
         e.aimTicks -= 1;
@@ -1543,6 +1708,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
         continue;
       }
       moveEnemy(state, e, events);
+      // Pulcinella smashes the pickups it walks over.
+      if (e.kind === 'pulcinella' && state.pickups.length > 0) {
+        removePickupAt(state, Math.round(e.x), Math.round(e.y), events);
+      }
     }
     for (const e of state.enemies) {
       if (e.sheltered) continue;

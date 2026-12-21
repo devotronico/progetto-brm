@@ -113,6 +113,10 @@ interface StageTools {
   missile(x: number, y: number, dir: Dir): void;
   /** A robot's mine on (cx, cy), left a while ago (`fresh`: just now, so that it pops up). */
   mine(cx: number, cy: number, fresh?: boolean): BombState;
+  /** Puts a Pulcinella on (cx, cy); `patch` sets its heading, chase, crates and so on. */
+  pulcinella(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** Pulcinella's firecracker on (cx, cy) with `timer` ticks of fuse left (default: the full fuse). */
+  firecracker(cx: number, cy: number, timer?: number): BombState;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
   /** Adventure maps: patches the generator (its cell turns Empty with hp 0, Wall otherwise). */
@@ -524,6 +528,7 @@ function boot(): void {
         pierce: extra.pierce ?? p.pierce,
         passThrough: [],
         mine: false,
+        firecracker: false,
       };
       target.bombs.push(bomb);
       p.activeBombs += 1;
@@ -555,6 +560,7 @@ function boot(): void {
         powerTicks: 0,
         aimTicks: 0,
         reloadTicks: 0,
+        crates: 0,
         ...patch,
       };
       target.enemies.push(enemy);
@@ -598,9 +604,32 @@ function boot(): void {
         pierce: false,
         passThrough: [],
         mine: true,
+        firecracker: false,
       };
       target.bombs.push(mine);
       return mine;
+    },
+    pulcinella(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'pulcinella', crates: ENEMY.pulcinella.crates, ...patch });
+    },
+    firecracker(cx, cy, timer = SIM.bombFuseTicks) {
+      const firecracker: BombState = {
+        id: target.nextId++,
+        owner: -1,
+        x: cx,
+        y: cy,
+        slideDir: null,
+        timer,
+        fuseTicks: SIM.bombFuseTicks,
+        placedTick: target.tick - (SIM.bombFuseTicks - timer),
+        range: ENEMY.pulcinella.firecrackerRange,
+        pierce: false,
+        passThrough: [],
+        mine: false,
+        firecracker: true,
+      };
+      target.bombs.push(firecracker);
+      return firecracker;
     },
     generator(patch) {
       const generator = target.adventure?.generator;
@@ -613,7 +642,7 @@ function boot(): void {
       if (!trap) return;
       Object.assign(trap, patch);
       if (trap.stage !== 'idle' && trap.cells.length === 0) {
-        if (trap.kind === 'fire' || trap.kind === 'laser') {
+        if (trap.kind === 'rocket' || trap.kind === 'fire' || trap.kind === 'laser') {
           for (let i = 1; i <= ADVENTURE.lineLength; i++) {
             const cx = trap.cx + DIR_DX[trap.dir]! * i;
             const cy = trap.cy + DIR_DY[trap.dir]! * i;

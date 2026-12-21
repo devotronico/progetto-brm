@@ -15,7 +15,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(`adventure: ${message}`);
 }
 
-const WORLDS = (process.env.ADVENTURE_WORLDS ?? '0,1,2,3,4').split(',').map(Number);
+const WORLDS = (process.env.ADVENTURE_WORLDS ?? '0,1,2,3,4,5').split(',').map(Number);
 const THEME = process.env.ADVENTURE_THEME ? `&theme=${process.env.ADVENTURE_THEME}` : '';
 
 export default async function (ctx) {
@@ -55,7 +55,10 @@ export default async function (ctx) {
       if (i % 2 === 0) assert(trap.stage === 'warning' && !trap.striking, `world ${world}: trap ${i} warns`);
       else
         assert(trap.stage === 'active' && trap.striking, `world ${world}: trap ${i} strikes (${JSON.stringify(trap)})`);
-      assert(trap.cells > 0 || trap.kind === 'fire' || trap.kind === 'laser', `world ${world}: trap ${i} has cells`);
+      assert(
+        trap.cells > 0 || trap.kind === 'rocket' || trap.kind === 'fire' || trap.kind === 'laser',
+        `world ${world}: trap ${i} has cells`,
+      );
     });
     await snap(ctx, `w${world}-2-traps`);
 

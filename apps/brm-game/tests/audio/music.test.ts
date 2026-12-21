@@ -1,17 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MusicTrack } from '../../src/contracts';
+import { WORLD_TRACKS, type MusicTrack } from '../../src/contracts';
 import { TRACKS, cycleSteps, scheduleStep, totalSteps } from '../../src/audio/music';
 import { createNoiseBuffer } from '../../src/audio/synth';
 import { FakeAudioContext, installFakeAudio } from './fakeAudio';
 
 const TRACK_NAMES = Object.keys(TRACKS) as MusicTrack[];
-const ADVENTURE_TRACKS = [
-  'cimitero',
-  'fiaba',
-  'deserto',
-  'astronave',
-  'laboratorio',
-] as const satisfies readonly MusicTrack[];
+const ADVENTURE_TRACKS = WORLD_TRACKS;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,8 +14,9 @@ afterEach(() => {
 describe('music tracks', () => {
   it('has the tracks of the contract: the festival three and one per world of the adventure', () => {
     expect([...TRACK_NAMES].sort()).toEqual(
-      ['astronave', 'battle', 'cimitero', 'deserto', 'fiaba', 'finale', 'laboratorio', 'menu'].sort(),
+      ['astronave', 'battle', 'cimitero', 'deserto', 'fiaba', 'finale', 'laboratorio', 'menu', 'napoli'].sort(),
     );
+    expect([...WORLD_TRACKS].sort()).toEqual(['astronave', 'cimitero', 'deserto', 'fiaba', 'laboratorio', 'napoli']);
   });
 
   it.each(TRACK_NAMES)('%s: every bar fills its steps with playable notes', (name) => {
@@ -62,6 +57,17 @@ describe('music tracks', () => {
   it('the finale is faster and higher than the battle', () => {
     expect(TRACKS.finale.stepSeconds).toBeLessThan(TRACKS.battle.stepSeconds);
     expect(TRACKS.finale.transpose).toBeGreaterThan(TRACKS.battle.transpose);
+  });
+
+  it("Napoli's tarantella runs in 6/8, quicker than the finale, and lands on its minor tonic", () => {
+    const def = TRACKS.napoli;
+    expect(def.stepsPerBar).toBe(6);
+    expect(def.stepSeconds).toBeLessThan(TRACKS.finale.stepSeconds);
+    const last = def.bars[def.bars.length - 1]!;
+    // E minor: the tune and the bass end on E, over a chord with the minor third (G).
+    expect(last.lead[0]! % 12).toBe(4);
+    expect(last.chord.bass % 12).toBe(4);
+    expect(last.chord.tones.map((tone) => tone % 12)).toContain(7);
   });
 
   it.each(TRACK_NAMES)(

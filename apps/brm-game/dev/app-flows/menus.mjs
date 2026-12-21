@@ -77,8 +77,8 @@ export default async function menus({ page, shot, wait, log }) {
   await shot('01-howto');
   assertEqual(
     await page.evaluate(() => document.querySelectorAll('.mc-legend__row').length),
-    11,
-    'six pickups and five enemies in the legend',
+    12,
+    'six pickups and six enemies in the legend',
   );
   assert((await textOf(page, '.mc-howto__adventure')).startsWith('Avventura'), 'the adventure beside the back button');
   assertEqual(

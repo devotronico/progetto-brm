@@ -60,6 +60,7 @@ const PICKUP_STYLE: Readonly<Record<PickupKind, { color: string; letter: string 
 
 const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
   hands: '134, 217, 74',
+  rocket: '255, 60, 206',
   fire: '255, 122, 32',
   sand: '224, 180, 106',
   beam: '95, 227, 240',
@@ -68,6 +69,7 @@ const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
 
 const GENERATOR_STYLE: Readonly<Record<string, string>> = {
   zombie: '#86d94a',
+  pulcinella: '#f4efe2',
   slime: '#f25fd0',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
@@ -306,7 +308,9 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
               ? '#5fe3f0'
               : enemy.kind === 'robot'
                 ? '#ff9a3c'
-                : '#86d94a';
+                : enemy.kind === 'pulcinella'
+                  ? '#f4efe2'
+                  : '#86d94a';
       ctx.lineWidth = Math.max(2, cell * 0.09);
       ctx.beginPath();
       ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);
@@ -337,6 +341,20 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
         ctx.beginPath();
         ctx.arc(x, y, cell * 0.08, 0, Math.PI * 2);
         ctx.fill();
+        continue;
+      }
+      if (bomb.firecracker) {
+        // Pulcinella's firecracker: a red paper cylinder with gold bands, its fuse running down.
+        ctx.fillStyle = '#d8262c';
+        ctx.fillRect(x - cell * 0.2, y - cell * 0.3, cell * 0.4, cell * 0.6);
+        ctx.fillStyle = '#f2c14e';
+        ctx.fillRect(x - cell * 0.2, y - cell * 0.22, cell * 0.4, cell * 0.07);
+        ctx.fillRect(x - cell * 0.2, y + cell * 0.15, cell * 0.4, cell * 0.07);
+        ctx.strokeStyle = '#f2c14e';
+        ctx.lineWidth = Math.max(1.5, cell * 0.06);
+        ctx.beginPath();
+        ctx.arc(x, y, cell * 0.42, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * bomb.timer) / bomb.fuseTicks);
+        ctx.stroke();
         continue;
       }
       const pulse = 0.3 + 0.05 * Math.sin((bomb.fuseTicks - bomb.timer) * 0.35);

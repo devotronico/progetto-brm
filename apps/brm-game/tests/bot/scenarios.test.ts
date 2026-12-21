@@ -47,6 +47,7 @@ function oldMine(state: GameState, cx: number, cy: number): BombState {
     pierce: false,
     passThrough: [],
     mine: true,
+    firecracker: false,
   };
   state.bombs.push(mine);
   return mine;

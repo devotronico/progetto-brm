@@ -2,8 +2,11 @@
  * The charges ("mortaretti"): a short fat paper drum in the owner's colour with
  * a cream band and a curly fuse. It pulses faster and faster, flashes white when
  * it is about to go, leans and spins while it slides after a kick, and wears a
- * ring of steel spikes when it pierces crates. A robot's mine is no drum: it is
- * drawn with the robots (robots.ts).
+ * ring of steel spikes when it pierces crates. Pulcinella's firecracker is a
+ * tall red paper cylinder with gold bands and a long green fuse that burns down
+ * as its time runs out, fizzing gold; it goes off with a crown of stars and
+ * confetti on top of its blast. A robot's mine is no drum: it is drawn with the
+ * robots (robots.ts).
  */
 import {
   Color,
@@ -23,7 +26,7 @@ import {
 import { SIM, TICK_RATE } from '../../config';
 import { DIR_DX, DIR_DY, type GameEvent, type GameState } from '../../sim/types';
 import { clamp01, damp, lerp, TAU, type Rng } from '../core/math';
-import { cyl, drumProfile, lathe, mergeParts, part, torus, xf } from '../core/model';
+import { cyl, drumProfile, lathe, mergeParts, part, rbox, torus, xf } from '../core/model';
 import { MACHINE_SEAT, type SeatColors } from '../core/seats';
 import type { Effects } from '../fx/effects';
 import type { ArenaView } from '../world/arena';
@@ -40,6 +43,21 @@ const FUSE = 0x4a3a34;
 const FLASH_TICKS = 42;
 const POP_SECONDS = 0.22;
 const BOUNCE_SECONDS = 0.35;
+
+/** Pulcinella's firecracker: a tall paper cylinder, its long fuse in segments that burn away from the tip. */
+const FIRECRACKER_RADIUS = 0.2;
+const FIRECRACKER_HEIGHT = 0.5;
+const FIRECRACKER_RED = 0xd8262c;
+const FIRECRACKER_GOLD = 0xf2c14e;
+const FIRECRACKER_FUSE = 0x4f6a34;
+const FUSE_SEGMENTS = 24;
+const FUSE_RADIAL = 6;
+/** Share of the fuse that has burnt away when the firecracker goes off. */
+const FUSE_BURN = 0.88;
+/** Sparks per second from a firecracker's fuse, at first and at the end, and one in so many is a wisp of smoke. */
+const FIZZ_RATE = 34;
+const FIZZ_RATE_END = 70;
+const FIZZ_SMOKE_EVERY = 9;
 
 /** A pig-tail: the fuse leaves the middle of the lid and winds upwards. */
 class FuseCurve extends Curve<Vector3> {
@@ -60,6 +78,23 @@ class FuseCurve extends Curve<Vector3> {
 
 const FUSE_TIP = new FuseCurve().getPoint(1);
 
+/** The firecracker's fuse: out of the middle of its cap, up in a lazy S and leaning out over the front. */
+class LongFuseCurve extends Curve<Vector3> {
+  constructor() {
+    super();
+  }
+
+  override getPoint(t: number, target = new Vector3()): Vector3 {
+    return target.set(
+      Math.sin(t * Math.PI * 1.4) * 0.07,
+      FIRECRACKER_HEIGHT + 0.05 + 0.34 * t - 0.06 * t * t,
+      0.16 * t ** 1.6,
+    );
+  }
+}
+
+const LONG_FUSE = new LongFuseCurve();
+
 function buildDrum(seat: SeatColors): BufferGeometry {
   const dark = new Color(seat.look.dark);
   return mergeParts([
@@ -70,6 +105,36 @@ function buildDrum(seat: SeatColors): BufferGeometry {
     part(cyl(0.055, 0.07, 0.035, 10), CREAM, xf(0, DRUM_HEIGHT + 0.012, 0)),
     part(new TubeGeometry(new FuseCurve(), 18, 0.02, 6, false), FUSE),
   ]);
+}
+
+/**
+ * Pulcinella's firecracker without its fuse: red paper with gold bands top and
+ * bottom, a cream label with a gold star around the middle, a crimped gold cap.
+ */
+function buildFirecracker(): BufferGeometry {
+  const r = FIRECRACKER_RADIUS;
+  const h = FIRECRACKER_HEIGHT;
+  const parts = [
+    part(lathe(drumProfile(r, h, 0.035, 0.008), 20), FIRECRACKER_RED),
+    part(cyl(r + 0.012, r + 0.012, 0.05, 20, true), FIRECRACKER_GOLD, xf(0, 0.065, 0)),
+    part(cyl(r + 0.012, r + 0.012, 0.05, 20, true), FIRECRACKER_GOLD, xf(0, h - 0.065, 0)),
+    part(cyl(r + 0.01, r + 0.01, 0.12, 20, true), CREAM, xf(0, h / 2, 0)),
+    part(cyl(r + 0.014, r + 0.014, 0.014, 20, true), FIRECRACKER_GOLD, xf(0, h / 2 + 0.06, 0)),
+    part(cyl(r + 0.014, r + 0.014, 0.014, 20, true), FIRECRACKER_GOLD, xf(0, h / 2 - 0.06, 0)),
+    part(cyl(0.07, r - 0.01, 0.06, 20), FIRECRACKER_GOLD, xf(0, h + 0.02, 0)),
+    part(cyl(0.03, 0.04, 0.035, 10), 0x3a2a24, xf(0, h + 0.06, 0)),
+  ];
+  // A gold star on the label, front and back (it turns as it slides), and a bow of gold cord.
+  for (const side of [1, -1]) {
+    parts.push(part(cyl(0.05, 0.05, 0.012, 5), FIRECRACKER_GOLD, xf(0, h / 2, side * (r + 0.014), Math.PI / 2, 0, 0)));
+  }
+  parts.push(part(rbox(0.06, 0.03, 0.03, 0.01), FIRECRACKER_GOLD, xf(r - 0.02, h - 0.065, 0.1, 0, 0.5, 0.4)));
+  return mergeParts(parts);
+}
+
+/** The firecracker's fuse, segment after segment from the cap to the tip (each pooled firecracker burns its own copy). */
+function buildLongFuse(): BufferGeometry {
+  return part(new TubeGeometry(LONG_FUSE, FUSE_SEGMENTS, 0.017, FUSE_RADIAL, false), FIRECRACKER_FUSE);
 }
 
 /** Ring of spikes and a steel hoop: the mark of a charge that pierces crates. */
@@ -94,6 +159,15 @@ class ChargeView {
   readonly drum: Mesh<BufferGeometry, MeshPhongMaterial>;
   readonly spikes: Mesh;
   readonly ember: Mesh;
+  /** The fuse of a firecracker (its own geometry, burnt down with the draw range); null until it is one. */
+  fuseMesh: Mesh<BufferGeometry, MeshPhongMaterial> | null = null;
+  /** Pulcinella's firecracker rather than a seat's charge? */
+  firecracker = false;
+  /** Where the fuse burns, in the space of `tilt`. */
+  readonly tip = new Vector3().copy(FUSE_TIP);
+  /** Share of the fuse still there (firecracker). */
+  fuseLeft = 1;
+  fizz = 0;
   readonly material = new MeshPhongMaterial({
     vertexColors: true,
     shininess: 26,
@@ -128,7 +202,7 @@ class ChargeView {
     this.drum = new Mesh(drum, this.material);
     this.spikes = new Mesh(spikes, this.material);
     this.ember = new Mesh(ember, emberMaterial);
-    this.ember.position.copy(FUSE_TIP);
+    this.ember.position.copy(this.tip);
     this.drum.receiveShadow = true;
     this.tilt.add(this.drum, this.spikes, this.ember);
     this.root.add(this.tilt);
@@ -145,6 +219,8 @@ export class ChargesView {
   private readonly rng: Rng;
   private readonly drums = new Map<number, BufferGeometry>();
   private readonly spikes = buildSpikes();
+  private readonly firecrackerBody = buildFirecracker();
+  private readonly longFuse = buildLongFuse();
   private readonly emberGeometry = new SphereGeometry(0.045, 8, 6);
   private readonly emberMaterial = new MeshBasicMaterial({ color: new Color(2.6, 1.9, 0.7) });
   private readonly live = new Map<number, ChargeView>();
@@ -171,6 +247,7 @@ export class ChargesView {
   private applyShadows(view: ChargeView): void {
     view.drum.castShadow = this.shadows;
     view.spikes.castShadow = this.shadows;
+    if (view.fuseMesh) view.fuseMesh.castShadow = this.shadows;
   }
 
   /**
@@ -219,8 +296,42 @@ export class ChargesView {
     const drum = this.drumOf(seat);
     const view = this.pool.pop() ?? new ChargeView(drum, this.spikes, this.emberGeometry, this.emberMaterial);
     view.drum.geometry = drum;
+    view.firecracker = false;
+    if (view.fuseMesh) view.fuseMesh.visible = false;
+    view.tip.copy(FUSE_TIP);
+    view.ember.position.copy(view.tip);
     this.applyShadows(view);
     return view;
+  }
+
+  /** A pooled charge dressed as Pulcinella's firecracker, its fuse whole. */
+  private acquireFirecracker(): ChargeView {
+    const view =
+      this.pool.pop() ?? new ChargeView(this.firecrackerBody, this.spikes, this.emberGeometry, this.emberMaterial);
+    view.drum.geometry = this.firecrackerBody;
+    view.firecracker = true;
+    if (!view.fuseMesh) {
+      view.fuseMesh = new Mesh(this.longFuse.clone(), view.material);
+      view.fuseMesh.receiveShadow = true;
+      view.tilt.add(view.fuseMesh);
+    }
+    view.fuseMesh.visible = true;
+    view.fuseLeft = 1;
+    view.fizz = 0;
+    this.burnFuse(view, 1);
+    this.applyShadows(view);
+    return view;
+  }
+
+  /** Shows the first `left` share of a firecracker's fuse and puts its ember where it burns. */
+  private burnFuse(view: ChargeView, left: number): void {
+    const fuse = view.fuseMesh;
+    if (!fuse) return;
+    view.fuseLeft = left;
+    const segments = Math.max(1, Math.ceil(left * FUSE_SEGMENTS));
+    fuse.geometry.setDrawRange(0, segments * FUSE_RADIAL * 6);
+    LONG_FUSE.getPoint(left, view.tip);
+    view.ember.position.copy(view.tip);
   }
 
   /**
@@ -234,7 +345,7 @@ export class ChargesView {
       if (bomb.mine) continue;
       let view = this.live.get(bomb.id);
       if (!view) {
-        view = this.acquire(seats[bomb.owner] ?? MACHINE_SEAT);
+        view = bomb.firecracker ? this.acquireFirecracker() : this.acquire(seats[bomb.owner] ?? MACHINE_SEAT);
         view.id = bomb.id;
         view.prevX = bomb.x;
         view.prevY = bomb.y;
@@ -277,6 +388,14 @@ export class ChargesView {
         view.prevY = view.y;
         this.riders.push(view);
       } else {
+        if (view.firecracker) {
+          // Pulcinella's last joke: stars and confetti on top of the blast.
+          for (const event of events) {
+            if (event.type === 'explosion' && event.bombId === view.id) {
+              this.effects.firecrackerBang(arena.cellX(event.cx), arena.cellZ(event.cy));
+            }
+          }
+        }
         this.release(view);
       }
     }
@@ -290,7 +409,16 @@ export class ChargesView {
   }
 
   /** How every live charge is drawn right now (for the sandbox checks). */
-  probe(): { id: number; x: number; z: number; pierce: boolean; flash: number; height: number }[] {
+  probe(): {
+    id: number;
+    x: number;
+    z: number;
+    pierce: boolean;
+    flash: number;
+    height: number;
+    firecracker: boolean;
+    fuse: number;
+  }[] {
     return [...this.live.values()].map((view) => ({
       id: view.id,
       x: view.root.position.x,
@@ -298,6 +426,8 @@ export class ChargesView {
       pierce: view.spikes.visible,
       flash: view.material.emissiveIntensity,
       height: view.tilt.scale.y,
+      firecracker: view.firecracker,
+      fuse: view.firecracker ? view.fuseLeft : 1,
     }));
   }
 
@@ -340,18 +470,25 @@ export class ChargesView {
       view.spikes.rotation.y = view.spin;
 
       const flicker = 0.75 + 0.35 * Math.sin(time * 37 + view.spin * 5) + 0.2 * Math.sin(time * 61 + view.id);
-      view.ember.scale.setScalar(flicker * (1 + flash * 0.5));
+      // The firecracker's fuse burns down towards the cap as its time runs out.
+      if (view.firecracker) this.burnFuse(view, 1 - FUSE_BURN * u);
+      view.ember.scale.setScalar(flicker * (1 + flash * 0.5) * (view.firecracker ? 1.25 : 1));
 
       // Sparks from the tip of the fuse (its world position is one frame old, which never shows).
-      view.sparkDebt += dt * (16 + 26 * u);
+      view.sparkDebt += dt * (view.firecracker ? lerp(FIZZ_RATE, FIZZ_RATE_END, u) : 16 + 26 * u);
       if (view.sparkDebt >= 1) {
-        _tip.copy(FUSE_TIP).applyMatrix4(view.tilt.matrixWorld);
+        _tip.copy(view.tip).applyMatrix4(view.tilt.matrixWorld);
         while (view.sparkDebt >= 1) {
           view.sparkDebt -= 1;
-          this.effects.fuseSpark(_tip.x, _tip.y, _tip.z);
+          if (view.firecracker) {
+            view.fizz = (view.fizz + 1) % FIZZ_SMOKE_EVERY;
+            this.effects.firecrackerFizz(_tip.x, _tip.y, _tip.z, view.fizz === 0);
+          } else {
+            this.effects.fuseSpark(_tip.x, _tip.y, _tip.z);
+          }
         }
       }
-      this.effects.blobs.add(wx, wz, 0.7);
+      this.effects.blobs.add(wx, wz, view.firecracker ? 0.62 : 0.7);
     }
 
     // Charges that lost their floor ride the slab down, then go back to the pool.
@@ -372,11 +509,16 @@ export class ChargesView {
 
   dispose(): void {
     this.reset(this.cols, this.rows);
-    for (const view of this.pool) view.material.dispose();
+    for (const view of this.pool) {
+      view.material.dispose();
+      view.fuseMesh?.geometry.dispose();
+    }
     this.pool.length = 0;
     for (const drum of this.drums.values()) drum.dispose();
     this.drums.clear();
     this.spikes.dispose();
+    this.firecrackerBody.dispose();
+    this.longFuse.dispose();
     this.emberGeometry.dispose();
     this.emberMaterial.dispose();
   }

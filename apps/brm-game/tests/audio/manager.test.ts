@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAudioManager } from '../../src/audio';
+import * as sfx from '../../src/audio/sfx';
+import { createNoiseBuffer, type Voice } from '../../src/audio/synth';
+import { ENEMY_KINDS, TRAP_KINDS } from '../../src/config';
 import type { MusicTrack, SoundName } from '../../src/contracts';
 import { ARENAS } from '../../src/sim/arenas';
 import { createGame } from '../../src/sim/game';
-import type { GameEvent, GameEventType, GameState } from '../../src/sim/types';
-import { FakeAudioContext, FakePanner, installFakeAudio, theContext } from './fakeAudio';
+import type { GameEvent, GameEventType, GameState, Leftover } from '../../src/sim/types';
+import { FakeAudioContext, FakeFilter, FakeOscillator, FakePanner, installFakeAudio, theContext } from './fakeAudio';
 
 const SOUNDS: readonly SoundName[] = [
   'uiMove',
@@ -21,7 +24,7 @@ const SOUNDS: readonly SoundName[] = [
   'matchWin',
 ];
 
-const TRAP_SAMPLE_KINDS = ['hands', 'fire', 'sand', 'beam', 'laser'] as const;
+const TRAP_SAMPLE_KINDS = TRAP_KINDS;
 
 /** At least one sample of every event kind (the mapped type makes a new kind a compile error here). */
 const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
@@ -68,9 +71,11 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
   enemySpotted: [
     { type: 'enemySpotted', enemyId: 3, kind: 'zombie', player: 0, x: 4, y: 2 },
     { type: 'enemySpotted', enemyId: 7, kind: 'mummy', player: 1, x: 6, y: 2 },
+    { type: 'enemySpotted', enemyId: 11, kind: 'pulcinella', player: 2, x: 4, y: 6 },
   ],
   mummySheltered: [{ type: 'mummySheltered', enemyId: 7, cx: 6, cy: 2 }],
   mummyUncovered: [{ type: 'mummyUncovered', enemyId: 7, cx: 6, cy: 2 }],
+  crateRaised: [{ type: 'crateRaised', enemyId: 11, cx: 5, cy: 6 }],
   missileFired: [{ type: 'missileFired', enemyId: 9, missileId: 10, dir: 3, cx: 8, cy: 5 }],
   robotKicked: [{ type: 'robotKicked', enemyId: 9, bombId: 4, dir: 1, cx: 9, cy: 5 }],
   alienAiming: [{ type: 'alienAiming', enemyId: 8, dir: 1, cx: 2, cy: 5 }],
@@ -88,6 +93,16 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemyDied', enemyId: 7, kind: 'mummy', cause: 'blast', killedBy: 2, x: 6, y: 2, puddle: 'spikes' },
     { type: 'enemyDied', enemyId: 8, kind: 'alien', cause: 'blast', killedBy: 3, x: 2, y: 5, puddle: 'portal' },
     { type: 'enemyDied', enemyId: 9, kind: 'robot', cause: 'blast', killedBy: null, x: 8, y: 5, puddle: 'mine' },
+    {
+      type: 'enemyDied',
+      enemyId: 11,
+      kind: 'pulcinella',
+      cause: 'blast',
+      killedBy: 0,
+      x: 4,
+      y: 6,
+      puddle: 'firecracker',
+    },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],
@@ -107,7 +122,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'playerDied', player: 1, cause: 'laser', killedBy: null, x: 6, y: 5 },
     { type: 'playerDied', player: 3, cause: 'trap', killedBy: null, x: 7, y: 3 },
   ],
-  enemySpawned: (['zombie', 'slime', 'mummy', 'alien', 'robot'] as const).map((kind, i) => ({
+  enemySpawned: ENEMY_KINDS.map((kind, i) => ({
     type: 'enemySpawned' as const,
     enemyId: 20 + i,
     kind,
@@ -463,5 +478,61 @@ describe('audio manager', () => {
     expect(ctx.sources.length).toBe(sources);
     expect(ctx.closeCalls).toBe(1);
     expect(FakeAudioContext.instances).toHaveLength(1);
+  });
+});
+
+describe('sound effects', () => {
+  /** What a sound is made of, in order: each oscillator and filter with its shape and first frequency. */
+  const recipeOf = (play: (v: Voice) => void): string => {
+    installFakeAudio();
+    const ctx = new FakeAudioContext();
+    play({
+      ctx: ctx as unknown as BaseAudioContext,
+      out: ctx.destination as unknown as AudioNode,
+      noise: createNoiseBuffer(ctx as unknown as BaseAudioContext),
+    });
+    return ctx.nodes
+      .map((node) =>
+        node instanceof FakeOscillator || node instanceof FakeFilter
+          ? `${node.type}:${node.frequency.targets[0] ?? node.frequency.value}`
+          : node.kind,
+      )
+      .join(',');
+  };
+  /** Every leftover of a dead enemy (a new one is a compile error here). */
+  const LEFTOVERS: Readonly<Record<Leftover, true>> = {
+    acid: true,
+    goo: true,
+    spikes: true,
+    portal: true,
+    mine: true,
+    firecracker: true,
+  };
+
+  it('gives every enemy kind its own touch when the generator sends it out', () => {
+    const recipes = ENEMY_KINDS.map((kind) => recipeOf((v) => sfx.enemySpawned(v, 0, kind)));
+    expect(new Set(recipes).size).toBe(ENEMY_KINDS.length);
+  });
+
+  it('gives the enemies that chase their own voice when they spot somebody', () => {
+    const recipes = (['zombie', 'pulcinella', 'mummy'] as const).map((kind) =>
+      recipeOf((v) => sfx.enemySpotted(v, 0, kind)),
+    );
+    expect(new Set(recipes).size).toBe(recipes.length);
+  });
+
+  it('gives every trap kind its own warning and its own strike', () => {
+    const warnings = TRAP_KINDS.map((kind) => recipeOf((v) => sfx.trapWarning(v, 0, kind)));
+    const strikes = TRAP_KINDS.map((kind) => recipeOf((v) => sfx.trapStruck(v, 0, kind)));
+    expect(new Set(warnings).size).toBe(TRAP_KINDS.length);
+    expect(new Set(strikes).size).toBe(TRAP_KINDS.length);
+  });
+
+  it('follows the burst of a dead enemy with a sound of what it leaves behind', () => {
+    const bare = recipeOf((v) => sfx.enemyDied(v, 0, null));
+    const recipes = (Object.keys(LEFTOVERS) as Leftover[]).map((puddle) =>
+      recipeOf((v) => sfx.enemyDied(v, 0, puddle)),
+    );
+    expect(new Set([bare, ...recipes]).size).toBe(recipes.length + 1);
   });
 });

@@ -49,6 +49,9 @@ const WARN_STEADY_FROM = 0.8;
 const FALL_END = -15;
 /** Height at which a flame sits on a burning crate. */
 const CRATE_FLAME_LIFT = 0.5;
+/** A crate raised during the round: seconds it takes to come up out of the floor, then to settle with a squash. */
+const RISE_SECONDS = 0.26;
+const SETTLE_SECONDS = 0.42;
 
 const PROP_NONE = 0;
 const PROP_BORDER = 1;
@@ -78,6 +81,9 @@ export function fallDepth(t: number): number {
 /** A group of InstancedMeshes (the layers of one model) that share their instance transforms. */
 class InstancedSet {
   readonly meshes: InstancedMesh[] = [];
+  /** Instances drawn: the first `count` slots (out of `capacity`). */
+  count: number;
+  readonly capacity: number;
   private matrixDirty = false;
   private colorDirty = false;
 
@@ -85,9 +91,12 @@ class InstancedSet {
     layers: readonly { geometry: BufferGeometry; material: Material | Material[] }[],
     count: number,
     castShadow: boolean,
+    capacity = count,
   ) {
+    this.count = count;
+    this.capacity = Math.max(count, capacity);
     for (const layer of layers) {
-      const mesh = new InstancedMesh(layer.geometry, layer.material, Math.max(1, count));
+      const mesh = new InstancedMesh(layer.geometry, layer.material, Math.max(1, this.capacity));
       mesh.count = count;
       mesh.visible = count > 0;
       mesh.frustumCulled = false;
@@ -98,6 +107,17 @@ class InstancedSet {
       mesh.instanceColor!.setUsage(DynamicDrawUsage);
       this.meshes.push(mesh);
     }
+  }
+
+  /** Draws one more slot (up to the capacity); returns its index, or -1 when there is no room. */
+  grow(): number {
+    if (this.count >= this.capacity) return -1;
+    const index = this.count++;
+    for (const mesh of this.meshes) {
+      mesh.count = this.count;
+      mesh.visible = true;
+    }
+    return index;
   }
 
   setMatrix(index: number, matrix: Matrix4): void {
@@ -221,6 +241,11 @@ export class ArenaView {
   private readonly burnTicks: Float32Array;
   private readonly burnAge: Float32Array;
   private readonly burning: number[] = [];
+  /** Slots of the crate set left by crates that are gone, for the crates raised during the round. */
+  private readonly freeCrates: number[] = [];
+  /** Per cell: seconds since a crate raised during the round started coming up (NaN when none is). */
+  private readonly riseAge: Float32Array;
+  private readonly rising: number[] = [];
   /**
    * Per cell: seconds since its slab let go, negative while it waits for the
    * collapse wave, NaN when the cell is not collapsing (or is long gone).
@@ -270,11 +295,14 @@ export class ArenaView {
     this.propTint = new Float32Array(cells).fill(1);
     this.burnTicks = new Float32Array(cells);
     this.burnAge = new Float32Array(cells);
+    this.riseAge = new Float32Array(cells).fill(Number.NaN);
     this.fallTime = new Float32Array(cells).fill(Number.NaN);
     this.fallData = new Float32Array(cells * 6);
 
     let tileCount = 0;
     const counts = [0, 0, 0, 0];
+    // Every floor cell may get a crate during the round (Pulcinella raises them): room for one on each.
+    let crateRoom = 0;
     // The enemy generator of the adventure stands on a cell that is Wall in the grid: its own view draws it.
     const generator = state.adventure?.generator;
     const generatorCell = generator && generator.hp > 0 ? generator.cy * cols + generator.cx : -1;
@@ -297,13 +325,14 @@ export class ArenaView {
                 : PROP_NONE;
         this.propKind[i] = kind;
         if (kind !== PROP_NONE) this.propOf[i] = counts[kind]!++;
+        if (!border && i !== generatorCell && (cell === CELL.Empty || cell === CELL.Crate)) crateRoom += 1;
       }
     }
 
     this.tiles = new InstancedSet([{ geometry: kit.tile.geometry, material: kit.tile.materials }], tileCount, false);
     const border = new InstancedSet(kit.borderWall.layers, counts[PROP_BORDER]!, true);
     const inner = new InstancedSet(kit.innerWall.layers, counts[PROP_INNER]!, true);
-    const crates = new InstancedSet(kit.crate.layers, counts[PROP_CRATE]!, true);
+    const crates = new InstancedSet(kit.crate.layers, counts[PROP_CRATE]!, true, crateRoom);
     this.sets = [this.tiles, border, inner, crates];
     this.propSets = [null, border, inner, crates];
     for (const set of this.sets) {
@@ -412,16 +441,20 @@ export class ArenaView {
 
   /**
    * What the grid shows right now, as grid indices (for the sandbox checks):
-   * crates standing, crates on fire, cells of the ring that is flashing its
-   * warning, collapsed slabs still waiting for the wave and slabs dropping.
+   * crates standing, crates on fire, crates still coming up out of the floor,
+   * cells of the ring that is flashing its warning, collapsed slabs still
+   * waiting for the wave and slabs dropping; and the crate slots drawn out of
+   * those there is room for.
    */
   probe(): {
     crates: number[];
     burning: number[];
+    rising: number[];
     warned: number[];
     warnHeat: number;
     doomed: number[];
     dropping: number[];
+    crateSlots: { drawn: number; capacity: number };
   } {
     const crates: number[] = [];
     const doomed: number[] = [];
@@ -432,7 +465,17 @@ export class ArenaView {
       else if (this.propKind[i] === PROP_CRATE) crates.push(i);
     }
     const warned = this.warnRing < 0 ? [] : this.warnCells.filter((i) => Number.isNaN(this.fallTime[i]!));
-    return { crates, burning: [...this.burning], warned, warnHeat: this.warnHeat, doomed, dropping };
+    const set = this.propSets[PROP_CRATE]!;
+    return {
+      crates,
+      burning: [...this.burning],
+      rising: [...this.rising],
+      warned,
+      warnHeat: this.warnHeat,
+      doomed,
+      dropping,
+      crateSlots: { drawn: set.count, capacity: set.capacity },
+    };
   }
 
   /** How high a flame on this cell sits above the floor (on top of a burning crate). */
@@ -454,6 +497,8 @@ export class ArenaView {
         this.startFall(cx, cy);
       } else if (before === CELL.Crate) {
         this.removeCrate(i);
+      } else if (cell === CELL.Crate && before === CELL.Empty) {
+        this.raiseCrate(i);
       }
     }
     this.readBurning(state, false);
@@ -535,9 +580,66 @@ export class ArenaView {
   private removeCrate(i: number): void {
     if (this.propKind[i] !== PROP_CRATE) return;
     this.propSets[PROP_CRATE]!.setMatrix(this.propOf[i]!, ZERO_MATRIX);
-    this.propKind[i] = PROP_NONE;
+    this.freeCrate(i);
     const cx = i % this.cols;
     this.effects.crateAsh(this.cellX(cx), this.cellZ((i - cx) / this.cols));
+  }
+
+  /** The crate of a cell is gone for good: its slot goes back for the next crate raised. */
+  private freeCrate(i: number): void {
+    this.propKind[i] = PROP_NONE;
+    this.freeCrates.push(this.propOf[i]!);
+    this.propOf[i] = -1;
+    if (!Number.isNaN(this.riseAge[i]!)) {
+      this.riseAge[i] = Number.NaN;
+      this.rising.splice(this.rising.indexOf(i), 1);
+    }
+  }
+
+  /**
+   * A floor cell that became a crate during the round (Pulcinella's trick): it
+   * takes a free slot of the crate set and comes up out of the floor with a puff.
+   */
+  private raiseCrate(i: number): void {
+    if (this.propKind[i] !== PROP_NONE || this.tileOf[i]! < 0 || !Number.isNaN(this.fallTime[i]!)) return;
+    const set = this.propSets[PROP_CRATE]!;
+    const slot = this.freeCrates.pop() ?? set.grow();
+    if (slot < 0) return;
+    const cx = i % this.cols;
+    const cy = (i - cx) / this.cols;
+    this.propKind[i] = PROP_CRATE;
+    this.propOf[i] = slot;
+    const turns = this.kit.crate.turn ? Math.floor(hash2(cx + 7, cy + 3) * 4) : 0;
+    this.propLocal[i] ??= new Matrix4();
+    this.propLocal[i]!.makeRotationY((turns * Math.PI) / 2);
+    this.propTint[i] = 0.93 + hash2(cx + 5, cy + 11) * 0.12;
+    this.burnTicks[i] = 0;
+    this.riseAge[i] = 0;
+    this.rising.push(i);
+    this.placeRising(i, 0);
+    this.effects.crateRise(this.cellX(cx), this.cellZ(cy), this.debrisPalette);
+  }
+
+  /** Pose of a crate coming up: out of the floor, stretched, then a squash and a wobble as it settles. */
+  private placeRising(i: number, t: number): void {
+    const cx = i % this.cols;
+    const cy = (i - cx) / this.cols;
+    const height = this.kit.crate.height;
+    let y = 0;
+    let sy: number;
+    if (t < RISE_SECONDS) {
+      const e = 1 - (1 - t / RISE_SECONDS) ** 3;
+      y = -(1 - e) * height * 0.92;
+      sy = 0.7 + 0.45 * e;
+    } else {
+      const k = (t - RISE_SECONDS) / SETTLE_SECONDS;
+      sy = 1 + 0.15 * Math.exp(-4 * k) * Math.cos(k * Math.PI * 3);
+    }
+    const sxz = 1 - 0.55 * (sy - 1);
+    _matrix.compose(_pos.set(this.cellX(cx), y, this.cellZ(cy)), _quat.identity(), _scale.set(sxz, sy, sxz));
+    const set = this.propSets[PROP_CRATE]!;
+    set.setMatrix(this.propOf[i]!, _matrix.multiply(this.propLocal[i]!));
+    set.setColor(this.propOf[i]!, _color.setScalar(this.propTint[i]!));
   }
 
   private startFall(cx: number, cy: number): void {
@@ -611,9 +713,28 @@ export class ArenaView {
   /** Advances every animation of the grid. `alpha` is the interpolation factor between sim ticks. */
   update(dt: number, alpha: number, time: number): void {
     this.updateWarning(alpha, time);
+    this.updateRising(dt);
     this.updateBurning(dt, alpha, time);
     this.updateFalls(dt);
     this.commit();
+  }
+
+  /** Crates raised during the round coming up out of the floor; a blast or a collapse cuts the show short. */
+  private updateRising(dt: number): void {
+    const { rising, riseAge } = this;
+    for (let k = rising.length - 1; k >= 0; k--) {
+      const i = rising[k]!;
+      const t = riseAge[i]! + dt;
+      const done = t >= RISE_SECONDS + SETTLE_SECONDS;
+      if (done || this.burnTicks[i] !== 0 || !Number.isNaN(this.fallTime[i]!)) {
+        riseAge[i] = Number.NaN;
+        rising.splice(k, 1);
+        if (done && this.burnTicks[i] === 0 && Number.isNaN(this.fallTime[i]!)) this.placeCell(i, 0, 0, 0, 0);
+        continue;
+      }
+      riseAge[i] = t;
+      this.placeRising(i, t);
+    }
   }
 
   private updateWarning(alpha: number, time: number): void {
@@ -697,7 +818,8 @@ export class ArenaView {
         this.tiles.setMatrix(tile, ZERO_MATRIX);
         if (kind !== PROP_NONE) {
           this.propSets[kind]!.setMatrix(this.propOf[i]!, ZERO_MATRIX);
-          this.propKind[i] = PROP_NONE;
+          if (kind === PROP_CRATE) this.freeCrate(i);
+          else this.propKind[i] = PROP_NONE;
         }
         fallTime[i] = Number.NaN;
         falling.splice(k, 1);

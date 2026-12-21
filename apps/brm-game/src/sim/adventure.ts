@@ -1,5 +1,5 @@
 /**
- * The adventure: five worlds of three maps each, played in order by up to four
+ * The adventure: six worlds of three maps each, played in order by up to four
  * players on the same side. Every world has its enemy, its theme, its trap and
  * its music (the music track is named after the theme); every map is 21 × 17
  * cells and has an enemy generator (see ADVENTURE in types.ts).
@@ -8,7 +8,7 @@
  *   'G'  the enemy generator (on floor)
  *   'e'  an enemy of the world, at the start
  *   'T'  a cell trap of the world (hands, sand, beam), on floor
- *   '^' '>' 'v' '<'  a line trap of the world (fire, laser) on a wall, striking
+ *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, laser) on a wall, striking
  *        towards the arrow
  * and turned into plain ArenaDefs here. Plain data and pure functions: the relay
  * imports this file (for the number of maps), so no enums or namespaces.
@@ -182,6 +182,87 @@ const WORLD_SOURCES: readonly WorldSource[] = [
           '#..T.............T..#',
           '#.#.#.#.#.#.#.#.#.#.#',
           '#.......T...T.......#',
+          '#.#.#.#.#.#.#.#.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+    ],
+  },
+  {
+    theme: 'napoli',
+    name: 'Napoli a Capodanno',
+    blurb: 'Vicoli in festa, botti a mezzanotte e Pulcinella: occhio ai razzi.',
+    enemy: 'pulcinella',
+    trap: 'rocket',
+    maps: [
+      {
+        name: 'Il vicolo dei presepi',
+        hp: 3,
+        crateDensity: 0.55,
+        rows: [
+          '#####################',
+          '#.........-.........#',
+          '#.###.###-G-###.###.#',
+          '>------...-...------<',
+          '#.###.###.#.###.###.#',
+          '#....e.........e....#',
+          '#.###.###.#.###.###.#',
+          '#.........e.........#',
+          '#.###.###.#.###.###.#',
+          '#...................#',
+          '#.###.###.#.###.###.#',
+          '>------.......------<',
+          '#.###.###.#.###.###.#',
+          '#.....---------.....#',
+          '#.###.#-#-#-#-#.###.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'Il lungomare',
+        hp: 4,
+        crateDensity: 0.6,
+        rows: [
+          '#####################',
+          '#...................#',
+          '#.##.##.#-G-#.##.##.#',
+          '#.##.##...-...##.##.#',
+          '#....e.........e....#',
+          '#.#.#.#.##-##.#.#.#.#',
+          '>------.......------<',
+          '#.#.#.#.##.##.#.#.#.#',
+          '#.........e.........#',
+          '#.##.##.#####.##.##.#',
+          '#.##.##.......##.##.#',
+          '>------.......------<',
+          '#.#.#.#.#.#.#.#.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'La piazza a mezzanotte',
+        hp: 4,
+        crateDensity: 0.6,
+        rows: [
+          '#####################',
+          '#.........-.........#',
+          '#.#.#.#.#-G-#.#.#.#.#',
+          '#.e.......-.......e.#',
+          '#.#.##v##.-.##v##.#.#',
+          '#.#...-...e...-...#.#',
+          '#...#.-.#...#.-.#...#',
+          '#.#...-.......-...#.#',
+          '#.#.#.-.#.e.#.-.#.#.#',
+          '#.#...-.......-...#.#',
+          '#.#.##^##.#.##^##.#.#',
+          '#...................#',
           '#.#.#.#.#.#.#.#.#.#.#',
           '#.....---------.....#',
           '#.#.#.#-#-#-#-#.#.#.#',

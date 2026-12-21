@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchSettings, Participant } from '../../src/contracts';
-import { ADVENTURE_STAGES, MAPS_PER_WORLD, adventureStage } from '../../src/sim/adventure';
+import { ADVENTURE_STAGES, MAPS_PER_WORLD, WORLD_COUNT, adventureStage } from '../../src/sim/adventure';
 import { ARENAS } from '../../src/sim/arenas';
 import { createGame } from '../../src/sim/game';
 import {
@@ -350,10 +350,10 @@ describe('the adventure', () => {
   });
 
   it('is won once the last map is cleared', () => {
-    let match = createMatch(start(4));
+    let match = createMatch(start(WORLD_COUNT - 1));
     for (let map = 0; map < MAPS_PER_WORLD; map++) match = recordRound(match, cleared);
     expect(adventureComplete(match)).toBe(true);
-    expect(playedStage(match)).toEqual({ world: 4, map: MAPS_PER_WORLD - 1 });
+    expect(playedStage(match)).toEqual({ world: WORLD_COUNT - 1, map: MAPS_PER_WORLD - 1 });
     // Whoever defeated more enemies comes first.
     expect(standings({ ...match, adventure: { ...match.adventure!, enemies: [1, 5] } })).toEqual([1, 0]);
   });

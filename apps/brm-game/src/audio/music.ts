@@ -10,7 +10,10 @@
  *
  *   cimitero     D harmonic minor, slow 4/4: dark organ, tolling bell, a heartbeat
  *                drum, a creaking low ostinato and a wavering theremin tune
- *   fiaba        D Dorian in 3/4: ringing harp arpeggios, a recorder tune, a soft
+ *   napoli       a tarantella for New Year's Eve, fast 6/8 in E harmonic minor turning
+ *                to G major: a trembling mandolin, organetto bass and chords, tammorra,
+ *                castanets and firecrackers at the end of the phrases
+ *   fiaba       D Dorian in 3/4: ringing harp arpeggios, a recorder tune, a soft
  *                tabor and a music box that sparkles
  *   deserto      E Phrygian dominant (Hijaz) in 4/4: a drone, darbuka (maqsum),
  *                oud plucks and a sliding, breathy ney
@@ -54,6 +57,7 @@ const CHORDS: Readonly<Record<string, Chord>> = {
   D: chord('D3', 'A3', 'D4', 'F#4'),
   Caug: chord('C3', 'G#3', 'C4', 'E4'),
   Ab: chord('G#2', 'G#3', 'C4', 'D#4'),
+  B7: chord('B2', 'A3', 'D#4', 'F#4'),
 };
 
 interface Bar {
@@ -67,7 +71,7 @@ const bar = (chordName: string, lead: string): Bar => ({
   lead: lead.split(' ').map((token) => (token === '.' ? null : midi(token))),
 });
 
-type Style = 'evening' | 'dance' | 'graveyard' | 'fairy' | 'desert' | 'space' | 'machine';
+type Style = 'evening' | 'dance' | 'graveyard' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'machine';
 
 export interface TrackDef {
   style: Style;
@@ -136,6 +140,45 @@ const GRAVEYARD_BARS: readonly Bar[] = [
   bar('Gm', 'A5 . G5 . D5 . A#4 .'),
   bar('A', 'C#5 . E5 . G5 . F5 E5'),
   bar('Dm', 'D5 . . . . . . .'),
+];
+
+/**
+ * Napoli: a tarantella in E harmonic minor (the D#), six eighths to the bar of 6/8.
+ * Two minor phrases (A, A'), then two in G major (B, B') that turn back to E minor.
+ */
+const TARANTELLA_BARS: readonly Bar[] = [
+  bar('Em', 'B4 E5 G5 B5 . A5'),
+  bar('B7', 'G5 F#5 G5 A5 . F#5'),
+  bar('B7', 'D#5 F#5 A5 B5 . A5'),
+  bar('Em', 'G5 F#5 E5 B4 . .'),
+  bar('Am', 'C5 E5 A5 C6 . B5'),
+  bar('Em', 'B5 A5 G5 E5 . G5'),
+  bar('B7', 'F#5 A5 G5 F#5 E5 D#5'),
+  bar('Em', 'E5 . . . . .'),
+  bar('Em', 'B4 E5 G5 B5 . A5'),
+  bar('B7', 'A5 G5 F#5 D#5 . F#5'),
+  bar('B7', 'A5 . F#5 B5 . A5'),
+  bar('Em', 'G5 . E5 . B4 .'),
+  bar('C', 'C5 E5 G5 C6 . B5'),
+  bar('Am', 'A5 . E5 C6 B5 A5'),
+  bar('B7', 'B5 . A5 F#5 . D#5'),
+  bar('Em', 'E5 . . . . .'),
+  bar('G', 'D6 . B5 G5 A5 B5'),
+  bar('D', 'C6 . A5 F#5 G5 A5'),
+  bar('D', 'B5 A5 G5 F#5 . D5'),
+  bar('G', 'G5 . D5 G5 . B5'),
+  bar('C', 'C6 . E6 . D6 C6'),
+  bar('G', 'B5 . D6 . C6 B5'),
+  bar('D', 'A5 B5 A5 F#5 G5 A5'),
+  bar('G', 'G5 . . . . .'),
+  bar('G', 'D6 . B5 G5 A5 B5'),
+  bar('D', 'C6 . A5 F#5 G5 A5'),
+  bar('Em', 'B5 . G5 E5 F#5 G5'),
+  bar('B7', 'A5 . F#5 D#5 E5 F#5'),
+  bar('Am', 'E6 . C6 A5 B5 C6'),
+  bar('Em', 'B5 . G5 E5 . G5'),
+  bar('B7', 'F#5 A5 G5 F#5 E5 D#5'),
+  bar('Em', 'E5 . . . . .'),
 ];
 
 /** Fiaba: D Dorian (the B natural), six eighths to the bar of 3/4. */
@@ -223,6 +266,7 @@ export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   battle: { style: 'dance', stepSeconds: 0.19, stepsPerBar: 6, transpose: 0, drive: 0.6, bars: DANCE_BARS },
   finale: { style: 'dance', stepSeconds: 0.158, stepsPerBar: 6, transpose: 2, drive: 1, bars: DANCE_BARS },
   cimitero: { style: 'graveyard', stepSeconds: 0.3, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: GRAVEYARD_BARS },
+  napoli: { style: 'tarantella', stepSeconds: 0.125, stepsPerBar: 6, transpose: 0, drive: 0.7, bars: TARANTELLA_BARS },
   fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
   deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
   astronave: { style: 'space', stepSeconds: 0.17, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: SPACE_BARS },
@@ -315,6 +359,7 @@ function shaker(band: Band, at: number, gain: number, duration: number): void {
   filter.type = 'highpass';
   filter.frequency.value = 6500;
   const amp = band.ctx.createGain();
+  amp.gain.value = 0; // silent before `at` (see shape() in synth.ts)
   amp.gain.setValueAtTime(gain, at);
   amp.gain.exponentialRampToValueAtTime(0.0001, at + duration);
   src.connect(filter).connect(amp).connect(band.out);
@@ -395,6 +440,7 @@ function hiss(
   filter.frequency.value = frequency;
   filter.Q.value = q;
   const amp = band.ctx.createGain();
+  amp.gain.value = 0; // silent before `at` (see shape() in synth.ts)
   if (attack > 0) {
     amp.gain.setValueAtTime(0, at);
     amp.gain.linearRampToValueAtTime(gain, at + attack);
@@ -438,6 +484,37 @@ function recorder(band: Band, pitch: number, at: number, duration: number, gain:
 function oud(band: Band, pitch: number, at: number, gain: number): void {
   note(band, 'sawtooth', pitch, at, 0.34, gain, 0.003, 0, 1700);
   note(band, 'triangle', pitch + 12, at, 0.14, gain * 0.35, 0.003);
+}
+
+/** A mandolin pick: a bright saw that fades fast; `detune` tells the two strings of the course apart. */
+const mandolin = (band: Band, pitch: number, at: number, gain: number, detune: number): void =>
+  note(band, 'sawtooth', pitch, at, 0.2, gain, 0.002, detune, 3400);
+
+/** The tammorra: the boom of its skin on the beats, the rattle of its tin jingles on every stroke. */
+function tammorra(band: Band, at: number, gain: number, boom: boolean): void {
+  if (boom) thump(band, at, gain, 92, 54, 0.22);
+  hiss(band, at, 'bandpass', 6200, 1.4, gain * (boom ? 0.22 : 0.12), boom ? 0.12 : 0.07);
+}
+
+/** Castanets: a dry, woody click. */
+const castanet = (band: Band, at: number, gain: number): void => hiss(band, at, 'bandpass', 2700, 5, gain, 0.03);
+
+/** A firecracker down the street: a sharp crack over a short thud. */
+function firecracker(band: Band, at: number, gain: number): void {
+  hiss(band, at, 'bandpass', 1300, 0.8, gain, 0.07);
+  thump(band, at, gain * 0.8, 220, 70, 0.09);
+}
+
+/**
+ * The chord tone a third or a sixth below `pitch` (a fourth or a fifth when the
+ * chord has neither): the part of the second mandolin.
+ */
+function harmonyBelow(c: Chord, pitch: number): number {
+  const classes = new Set([c.bass, ...c.tones].map((p) => p % 12));
+  for (const gap of [3, 4, 8, 9, 5, 7]) {
+    if (classes.has((pitch - gap) % 12)) return pitch - gap;
+  }
+  return pitch - 12;
 }
 
 /** The lead pitch that sounds just before `step` of bar `barIndex` (from the earlier bars too), or null. */
@@ -494,6 +571,9 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
       return;
     case 'graveyard':
       scheduleGraveyard(band, def, place, at);
+      return;
+    case 'tarantella':
+      scheduleTarantella(band, def, place, at);
       return;
     case 'fairy':
       scheduleFairy(band, def, place, at);
@@ -592,6 +672,62 @@ function scheduleGraveyard(band: Band, def: TrackDef, place: StepPlace, at: numb
     attack: 0.06,
   });
   if (secondPass) note(band, 'triangle', leadPitch - 12 + t, at, s * held, 0.035, 0.08);
+}
+
+/**
+ * Napoli, a tarantella in 6/8. The organetto pumps its bass on the two beats
+ * (the root, then the fifth every other bar) and a short chord after each; the
+ * tammorra booms on the beats and rattles its jingles on every eighth; from the
+ * major half on, castanets click in between; the mandolin plays the tune,
+ * picking the quick notes and trembling on the long ones; firecrackers go off at
+ * the end of every phrase. On the second pass the organetto takes the first half
+ * of the tune while the mandolin picks the chord, two mandolins play the second
+ * half in thirds and sixths, and the last bar sends a rocket whistling up.
+ */
+function scheduleTarantella(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step === 0 || step === 3) {
+    const fifth = step === 3 && barIndex % 2 === 0 ? 7 : 0;
+    note(band, 'sawtooth', c.bass + fifth + t, at, s * 1.7, 0.16, 0.008, 0, 520);
+  }
+  if (step === 2 || step === 5) {
+    for (const tone of c.tones) note(band, 'sawtooth', tone + t, at, s * 0.9, 0.03, 0.006, 0, 1500);
+  }
+  tammorra(band, at, step === 0 ? 0.24 + 0.08 * def.drive : 0.2, step === 0 || step === 3);
+  if (secondPass || !firstHalf) {
+    if (step === 1 || step === 2 || step === 4) castanet(band, at, 0.1);
+    if (step === 5) {
+      castanet(band, at, 0.08);
+      castanet(band, at + s / 2, 0.12);
+    }
+  }
+  if (barIndex % 8 === 7 && (step === 3 || step === 4)) firecracker(band, at, step === 3 ? 0.12 : 0.16);
+  if (secondPass && barIndex === def.bars.length - 1 && step === 0) {
+    glide(band, 'sine', 100, 84, at, s * 5, 0.03, { glide: s * 4.5, vibratoHz: 9, vibratoCents: 30, attack: 0.05 });
+  }
+
+  const pitch = soundingPitch(lead, step);
+  if (pitch === null) return;
+  if (secondPass && firstHalf) {
+    if (leadPitch !== null) reed(band, leadPitch + t, at, s * heldSteps(lead, step, 6) * 0.94, 0.05);
+    const order = [0, 1, 2, 1, 2, 1];
+    mandolin(band, c.tones[order[step]!]! + 12 + t, at, 0.035, step % 2 === 0 ? -6 : 6);
+    return;
+  }
+  // A quick note gets one pick; a note that rings on is picked again and again (tremolo).
+  const picks = leadPitch === null || lead[step + 1] === null ? 2 : 1;
+  for (let k = 0; k < picks; k++) {
+    const when = at + (k * s) / 2;
+    const gain = leadPitch !== null && k === 0 ? 0.075 : 0.05;
+    const detune = k % 2 === 0 ? -6 : 6;
+    mandolin(band, pitch + t, when, gain, detune);
+    if (secondPass) mandolin(band, harmonyBelow(c, pitch) + t, when, gain * 0.6, -detune);
+  }
 }
 
 /**
