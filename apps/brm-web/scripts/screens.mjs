@@ -11,13 +11,19 @@
  *   enemy-<kind>.webp   800x600    every enemy of the custom maps (kinds of ENEMY_KINDS in
  *                                  apps/brm-game/src/config.ts) in close-up, with what it
  *                                  leaves behind on the floor next to it
+ *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-5, worlds of
+ *                                  apps/brm-game/src/sim/adventure.ts) from the game camera,
+ *                                  with its enemy generator, its enemies and its traps
  *
- * Stage and arenas are real moments of a round. The sandbox's random driver plays a
+ * Stage, arenas and worlds are real moments of a round. The sandbox's random driver plays a
  * fixed seed (the four automata are invulnerable while it plays, so that all of them
  * are still on stage) and the frame is taken about a fifth of a second after a blast,
  * when the flames show their colour and the debris is in the air. Graphics quality
  * high, screen shake off, no HUD; each picture is drawn 2x larger and scaled down.
  * Same seeds, same moments; the pixels can differ slightly on another GPU.
+ *
+ * In the worlds some traps are set by hand before the moment, so that the picture
+ * shows them warning (on the cells they will strike) and striking.
  *
  * The enemies are staged instead: Piazza Grande with the crates around the scene
  * cleared, the enemy (and its puddle, portal or missile) put down by hand, the four
@@ -69,6 +75,22 @@ const arenaShot = (arena, seed, tick) => ({
 });
 
 /**
+ * A map of the adventure from the game camera: `world` 1-5 and `map` 1-3 of that world,
+ * at the tick `tick` of the round played with `seed`. `warn` and `strike` list the traps
+ * (indices in the map) shown warning and striking in the picture.
+ */
+const worldShot = (world, map, seed, tick, warn = [], strike = []) => ({
+  name: `world-${world}`,
+  size: [1600, 900],
+  arena: null,
+  adventure: (world - 1) * 3 + (map - 1),
+  seed,
+  tick,
+  camera: 'game',
+  traps: { warn, strike },
+});
+
+/**
  * An enemy in close-up on Piazza Grande. `cast` lists calls to the stage tools of the
  * sandbox (dev/render-sandbox.ts, StageTools) as [tool, ...arguments]; `focus` is the
  * point the camera looks at, in cells (x, y), and `zoom` how close it gets.
@@ -88,7 +110,8 @@ const enemyShot = (kind, cast, focus, zoom = 2.3) => ({
  * name: file name without extension; size: pixels of the WebP; arena: id; seed and
  * tick: the moment; camera: 'game' or 'attract', the latter with the orbit angle
  * (radians, 0 = from the south side) and a zoom; quality: of the WebP; enemy: a
- * staged close-up instead of a moment of the round (enemyShot).
+ * staged close-up instead of a moment of the round (enemyShot); adventure: a stage of
+ * the adventure (0-14) played instead of the arena, with `traps` (worldShot).
  */
 const SHOTS = [
   {
@@ -119,6 +142,11 @@ const SHOTS = [
   arenaShot('tetti-e-comignoli', 370, 2322),
   // The lawn and the flower beds are full of detail: a lower quality keeps the file as light as the others.
   { ...arenaShot('parco-delle-lucciole', 50, 1649), quality: 0.78 },
+  worldShot(1, 1, 7, 900, [0, 3], [1]),
+  worldShot(2, 1, 7, 900, [0, 3], [1]),
+  worldShot(3, 1, 7, 900, [0, 3], [1]),
+  worldShot(4, 1, 7, 900, [0, 3], [1]),
+  worldShot(5, 1, 7, 900, [0, 3], [1]),
   // Headings: 0 up, 1 right, 2 down (towards the camera), 3 left.
   enemyShot(
     'zombie',
@@ -165,13 +193,23 @@ const SHOTS = [
   ),
 ].map((shot) => ({ quality: 0.82, zoom: 1, ...shot }));
 
-/** Runs in the page: a new round in the arena of the picture, without a time limit. */
+/** Runs in the page: a new round in the arena (or adventure map) of the picture, without a time limit. */
 function begin(s, shot) {
-  const arena = s.arenas.findIndex((a) => a.id === shot.arena);
+  const adventure = shot.adventure ?? null;
+  const arena = adventure === null ? s.arenas.findIndex((a) => a.id === shot.arena) : 0;
   if (arena < 0) throw new Error(`unknown arena ${shot.arena}`);
   s.paused = true;
   s.driver = true;
-  s.restart({ arena, seed: shot.seed, theme: null, size: null, players: 4, slots: [0, 1, 2, 3], roundSeconds: 0 });
+  s.restart({
+    arena,
+    adventure,
+    seed: shot.seed,
+    theme: null,
+    size: null,
+    players: 4,
+    slots: [0, 1, 2, 3],
+    roundSeconds: 0,
+  });
 }
 
 /**
@@ -185,8 +223,15 @@ function compose(s, shot) {
   s.step(Math.max(0, shot.tick - shot.lead - 1));
   // Rebuilds the scene from the state: drops the effects left over by the ticks that
   // were not drawn, and the shields picked up so far (the bubble hides the automaton).
-  s.stage((state) => {
+  // In a world, the chosen traps are set so that after the lead ticks they still warn or strike.
+  s.stage((state, t) => {
     for (const p of state.players) p.shield = false;
+    if (!shot.traps) return;
+    state.adventure.traps.forEach((_, i) => {
+      if (shot.traps.warn.includes(i)) t.trap(i, { stage: 'warning', timer: shot.lead + 20 });
+      else if (shot.traps.strike.includes(i)) t.trap(i, { stage: 'active', timer: shot.lead + 20 });
+      else t.trap(i, { stage: 'idle', timer: shot.lead + 200 });
+    });
   });
   s.play(shot.lead / 60);
   // Back to mortal for the last tick: an invulnerable automaton flickers.
@@ -201,6 +246,9 @@ function compose(s, shot) {
   const st = s.state;
   return {
     tick: st.tick,
+    ...(st.adventure
+      ? { enemies: st.enemies.length, traps: st.adventure.traps.map((trap) => trap.stage[0]).join('') }
+      : {}),
     alive: st.players.filter((p) => p.alive).length,
     shields: st.players.filter((p) => p.shield).length,
     flames: st.flames.length,

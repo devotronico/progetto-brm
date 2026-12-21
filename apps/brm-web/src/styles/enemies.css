@@ -1,25 +1,6 @@
 /* ───────────────────────────── i nemici ───────────────────────────── */
 
-/* Signature colour of each enemy: the game's (apps/brm-game/src/app/ui/icons.ts, ENEMY_COLORS). */
-[data-enemy='zombie'] {
-  --enemy: #86d94a;
-}
-
-[data-enemy='slime'] {
-  --enemy: #f25fd0;
-}
-
-[data-enemy='mummy'] {
-  --enemy: #e6c98a;
-}
-
-[data-enemy='alien'] {
-  --enemy: #5fe3f0;
-}
-
-[data-enemy='robot'] {
-  --enemy: #ff9a3c;
-}
+/* Signature colours of the enemies: adventure.css. */
 
 .enemies {
   display: grid;
@@ -68,6 +49,16 @@
   margin-top: 0.3rem;
   font-weight: 600;
   color: var(--cream);
+}
+
+/* The world where it is the enemy, under the motto. */
+.enemy__world {
+  margin-top: 0.3rem;
+  font-size: var(--text-s);
+}
+
+.enemy__world .link {
+  text-decoration-color: var(--enemy, var(--spark));
 }
 
 .enemy__text {

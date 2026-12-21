@@ -79,7 +79,7 @@ Struttura di `brm-game`:
 
 Struttura di `brm-web`:
 
-- `index.html` — tutto il contenuto della pagina, leggibile anche senza JavaScript
+- `index.html`, `avventura.html` — tutto il contenuto della pagina principale e di quella dell'Avventura, leggibile anche senza JavaScript; ingressi `src/main.ts` e `src/adventure.ts`
 - `src/board` — campo di prova: simulazione pura che segue le regole del gioco (`sim.ts`) e la sua vista nel DOM
 - `src/hero`, `src/fx` — apertura con la miccia che brucia e i fuochi d'artificio, particelle su Canvas 2D
 - `src/arenas`, `src/players`, `src/ui` — schede delle arene, tastiera dei comandi, disegni e piccoli comportamenti

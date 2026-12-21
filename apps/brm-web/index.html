@@ -38,7 +38,7 @@
         <a href="#chi-gioca">Chi gioca?</a>
         <a href="#online">Online</a>
         <a href="#arene">Le arene</a>
-        <a href="#nemici">I nemici</a>
+        <a href="./avventura.html">Avventura</a>
       </nav>
       <a class="button button--primary button--small" href="%GAME_URL%">Gioca nel browser</a>
     </div>
@@ -484,126 +484,44 @@
         </div>
       </section>
 
-      <section class="section" id="nemici" aria-labelledby="nemici-titolo">
-        <div class="wrap">
-          <h2 class="title" id="nemici-titolo">I nemici</h2>
-          <p class="lead">
-            Con l'Editor di mappe del gioco disegni le tue arene e ci metti fino a 12 nemici. Attaccano tutti, umani e
-            automi del paese, e un morso ti mette fuori. Uno scoppio li elimina, ma quello che lasciano resta in campo.
-          </p>
+      <section class="section" id="avventura" aria-labelledby="avventura-titolo">
+        <div class="wrap teaser">
+          <div class="teaser__text">
+            <h2 class="title" id="avventura-titolo">Avventura</h2>
+            <p class="lead">
+              Da 1 a 4 giocatori, tutti dalla stessa parte: cinque mondi da tre mappe, ognuno con il suo nemico, le sue
+              trappole e un generatore che manda nemici finché non lo distruggete.
+            </p>
+            <a class="button" href="./avventura.html">Scopri l'Avventura</a>
+          </div>
 
-          <ul class="enemies">
-            <li class="enemy" data-enemy="zombie">
-              <h3 class="enemy__name">Zombie</h3>
-              <p class="enemy__motto">Ti insegue; il suo acido ti trasforma.</p>
-              <div class="enemy__shot">
-                <img
-                  src="./src/assets/screens/enemy-zombie.webp"
-                  width="800"
-                  height="600"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Lo zombie in primo piano tra i pilastri di Piazza Grande: un pupazzo verde in giacca viola, con gli occhi accesi; accanto, una pozza di acido verde che ribolle."
-                />
-              </div>
-              <p class="enemy__text">
-                Cammina dritto e gira quando trova un muro. Se ti vede davanti o di lato, fino a sei caselle, gli occhi
-                diventano rossi e ti corre dietro più veloce.
-              </p>
-              <p class="enemy__leaves">
-                Lascia una pozza di acido per 10 secondi: chi ci entra diventa uno zombie per 10 secondi, non piazza
-                mortaretti e con un tocco elimina gli altri automi.
-              </p>
+          <ol class="route teaser__route" aria-label="I cinque mondi dell'Avventura, in ordine">
+            <li class="route__stop" data-enemy="zombie">
+              <a href="./avventura.html#mondo-1"
+                ><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a
+              >
             </li>
-            <li class="enemy" data-enemy="slime">
-              <h3 class="enemy__name">Slime</h3>
-              <p class="enemy__motto">Morde, si sdoppia, lascia melma.</p>
-              <div class="enemy__shot">
-                <img
-                  src="./src/assets/screens/enemy-slime.webp"
-                  width="800"
-                  height="600"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Lo slime in primo piano: un mucchietto di gelatina rosa con due occhi tondi; accanto, due pozze di melma rosa sul selciato."
-                />
-              </div>
-              <p class="enemy__text">
-                Va più piano di tutti e non insegue nessuno. Il primo scoppio lo divide in due slime più piccoli, che
-                partono in direzioni opposte: serve un altro scoppio per ciascuna metà.
-              </p>
-              <p class="enemy__leaves">
-                Lascia una pozza di melma fino a fine round: chi ci cammina sopra va a metà velocità.
-              </p>
+            <li class="route__stop" data-enemy="slime">
+              <a href="./avventura.html#mondo-2"
+                ><span class="route__number">2</span> <span class="route__name">Il Regno Incantato</span></a
+              >
             </li>
-            <li class="enemy" data-enemy="mummy">
-              <h3 class="enemy__name">Mummia</h3>
-              <p class="enemy__motto">Ti insegue, si ripara, lascia spine.</p>
-              <div class="enemy__shot">
-                <img
-                  src="./src/assets/screens/enemy-mummy.webp"
-                  width="800"
-                  height="600"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Una mummia fasciata di bende, con gli occhi accesi; accanto, un pavimento di spine e una piramide di arenaria che copre un'altra mummia."
-                />
-              </div>
-              <p class="enemy__text">
-                Ti vede e ti insegue come lo zombie. Quando uno scoppio sta per prenderla si chiude in una piramide che
-                le fiamme non scalfiscono; il potere torna dopo 15 secondi, e finché ce l'ha ha gli occhi accesi.
-              </p>
-              <p class="enemy__leaves">Lascia un pavimento di spine fino a fine round: chi lo tocca è fuori.</p>
+            <li class="route__stop" data-enemy="mummy">
+              <a href="./avventura.html#mondo-3"
+                ><span class="route__number">3</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+              >
             </li>
-            <li class="enemy" data-enemy="alien">
-              <h3 class="enemy__name">Alieno</h3>
-              <p class="enemy__motto">Spara laser, sparisce, lascia un portale.</p>
-              <div class="enemy__shot">
-                <img
-                  src="./src/assets/screens/enemy-alien.webp"
-                  width="800"
-                  height="600"
-                  loading="lazy"
-                  decoding="async"
-                  alt="L'alieno in primo piano: testa tonda azzurra con due antenne, occhi accesi e pistola laser in mano; accanto, un portale a spirale che brilla sul pavimento."
-                />
-              </div>
-              <p class="enemy__text">
-                Non ti insegue: quando ti vede si ferma, mira per mezzo secondo con un raggio sottile e spara lungo la
-                linea. Esci dalla linea e lo schivi. Se uno scoppio sta per prenderlo, si teletrasporta lontano da
-                tutti.
-              </p>
-              <p class="enemy__leaves">
-                Lascia un portale fino a fine round: chi ci passa finisce su una casella libera a caso.
-              </p>
+            <li class="route__stop" data-enemy="alien">
+              <a href="./avventura.html#mondo-4"
+                ><span class="route__number">4</span> <span class="route__name">Il Pianeta Alieno</span></a
+              >
             </li>
-            <li class="enemy" data-enemy="robot">
-              <h3 class="enemy__name">Robot</h3>
-              <p class="enemy__motto">Spara missili, calcia, lascia un mortaretto.</p>
-              <div class="enemy__shot">
-                <img
-                  src="./src/assets/screens/enemy-robot.webp"
-                  width="800"
-                  height="600"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Il robot arancione con la testa di metallo e l'antenna, di profilo; davanti a lui un missile appena sparato vola lungo la fila lasciando scintille."
-                />
-              </div>
-              <p class="enemy__text">
-                Se ti vede da tre a sei caselle ti spara un missile, più veloce di qualsiasi automa, che scoppia come un
-                mortaretto. Ai mortaretti fermi accanto a lui dà un calcio e li fa scivolare via.
-              </p>
-              <p class="enemy__leaves">
-                Lascia un mortaretto arancione con la miccia accesa e la portata massima, che chiunque può calciare.
-              </p>
+            <li class="route__stop" data-enemy="robot">
+              <a href="./avventura.html#mondo-5"
+                ><span class="route__number">5</span> <span class="route__name">Il Laboratorio</span></a
+              >
             </li>
-          </ul>
-
-          <p class="note enemies__note">
-            Lo Scudo di latta assorbe morsi, acido, spine, laser e missili come uno scoppio. I nemici non contano per la
-            vittoria: chi ne elimina uno non guadagna punti.
-          </p>
+          </ol>
         </div>
       </section>
 

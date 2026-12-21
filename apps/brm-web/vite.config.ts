@@ -36,6 +36,13 @@ export default defineConfig({
   plugins: [gameUrl()],
   build: {
     target: 'es2022',
+    // Two pages: the home page and the adventure page (relative to the app folder, where Vite runs).
+    rolldownOptions: {
+      input: {
+        main: 'index.html',
+        avventura: 'avventura.html',
+      },
+    },
   },
   test: {
     include: ['tests/**/*.test.ts'],
