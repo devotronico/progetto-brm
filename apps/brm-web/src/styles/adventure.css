@@ -6,6 +6,10 @@
   --enemy: #86d94a;
 }
 
+[data-enemy='pulcinella'] {
+  --enemy: #f4efe2;
+}
+
 [data-enemy='slime'] {
   --enemy: #f25fd0;
 }
@@ -22,12 +26,12 @@
   --enemy: #ff9a3c;
 }
 
-/* ───────────── the route: the five worlds in order, strung on a fuse ───────────── */
+/* ───────────── the route: the six worlds in order, strung on a fuse ───────────── */
 
 .route {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.6rem;
   margin: 0;
   padding: 0;
@@ -302,7 +306,7 @@
   color: var(--spark);
 }
 
-/* ───────────── the five worlds ───────────── */
+/* ───────────── the six worlds ───────────── */
 
 .worlds {
   display: grid;

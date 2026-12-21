@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di cinque mondi</title>
+    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di sei mondi</title>
     <meta
       name="description"
-      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso cinque mondi da tre mappe, tra generatori di nemici e trappole."
+      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso sei mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <meta name="theme-color" content="#141b3a" />
     <meta name="color-scheme" content="dark" />
@@ -16,7 +16,7 @@
     <meta property="og:title" content="Miccia Corta — Avventura" />
     <meta
       property="og:description"
-      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso cinque mondi da tre mappe, tra generatori di nemici e trappole."
+      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso sei mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <link
       rel="icon"
@@ -48,36 +48,41 @@
       <div class="page-head__body">
         <p class="page-head__back"><a class="link" href="./">Miccia Corta</a> · modalità</p>
         <h1 class="page-head__title">Avventura</h1>
-        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di cinque mondi.</p>
+        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di sei mondi.</p>
         <p class="hero__text">
-          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: cinque mondi da tre mappe,
-          ognuno con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
+          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: sei mondi da tre mappe, ognuno
+          con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
         </p>
         <div class="hero__actions">
           <a class="button button--primary" href="%GAME_URL%" data-hero-cta>Gioca nel browser</a>
-          <a class="link" href="#mondi">I cinque mondi</a>
+          <a class="link" href="#mondi">I sei mondi</a>
         </div>
       </div>
 
-      <ol class="route page-head__route" aria-label="I cinque mondi, in ordine">
+      <ol class="route page-head__route" aria-label="I sei mondi, in ordine">
         <li class="route__stop" data-enemy="zombie">
           <a href="#mondo-1"><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a>
         </li>
-        <li class="route__stop" data-enemy="slime">
+        <li class="route__stop" data-enemy="pulcinella">
           <a href="#mondo-2"
-            ><span class="route__number">2</span> <span class="route__name">Il Regno Incantato</span></a
+            ><span class="route__number">2</span> <span class="route__name">Napoli a Capodanno</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="slime">
+          <a href="#mondo-3"
+            ><span class="route__number">3</span> <span class="route__name">Il Regno Incantato</span></a
           >
         </li>
         <li class="route__stop" data-enemy="mummy">
-          <a href="#mondo-3"
-            ><span class="route__number">3</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+          <a href="#mondo-4"
+            ><span class="route__number">4</span> <span class="route__name">Il Deserto dei Faraoni</span></a
           >
         </li>
         <li class="route__stop" data-enemy="alien">
-          <a href="#mondo-4"><span class="route__number">4</span> <span class="route__name">Il Pianeta Alieno</span></a>
+          <a href="#mondo-5"><span class="route__number">5</span> <span class="route__name">Il Pianeta Alieno</span></a>
         </li>
         <li class="route__stop" data-enemy="robot">
-          <a href="#mondo-5"><span class="route__number">5</span> <span class="route__name">Il Laboratorio</span></a>
+          <a href="#mondo-6"><span class="route__number">6</span> <span class="route__name">Il Laboratorio</span></a>
         </li>
       </ol>
     </header>
@@ -115,7 +120,7 @@
                 </p>
               </li>
               <li>
-                <h3 class="quest__title">Liberate i cinque mondi</h3>
+                <h3 class="quest__title">Liberate i sei mondi</h3>
                 <p>
                   Superata l'ultima mappa di un mondo si sblocca il successivo, e il browser se lo ricorda: la prossima
                   volta potete partire da lì.
@@ -149,7 +154,7 @@
 
       <section class="section" id="mondi" aria-labelledby="mondi-titolo">
         <div class="wrap">
-          <h2 class="title" id="mondi-titolo">I cinque mondi</h2>
+          <h2 class="title" id="mondi-titolo">I sei mondi</h2>
           <p class="lead">
             Tre mappe per mondo, tutte di 21 × 17 caselle, la misura più grande. Il generatore sta in alto, al centro;
             voi partite affiancati in basso.
@@ -216,10 +221,73 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-2" data-enemy="slime">
+            <li class="world" id="mondo-2" data-enemy="pulcinella">
               <div class="world__shot">
                 <img
                   src="./src/assets/screens/world-2.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il vicolo dei presepi, la prima mappa di Napoli a Capodanno, dall'alto: pilastri di tufo con un corno rosso e casse piene di razzi sui basoli, il teatrino del generatore in alto con i Pulcinella, un razzo che sfreccia lungo una fila in una scia di scintille color magenta, altre due file segnate dall'avviso e due automi in basso."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 2</p>
+                <h3 class="world__name">Napoli a Capodanno</h3>
+                <p class="world__blurb">Vicoli in festa, botti a mezzanotte e Pulcinella: occhio ai razzi.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-pulcinella">Pulcinella</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Razzo di Capodanno</strong>: parte da un muro e sfreccia lungo la fila davanti, fino a 6
+                      caselle, in una pioggia di scintille.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe di Napoli a Capodanno
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-1</span> Il vicolo dei presepi</th>
+                      <td>3</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-2</span> Il lungomare</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-3</span> La piazza a mezzanotte</th>
+                      <td>4</td>
+                      <td>4</td>
+                      <td>4</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-3" data-enemy="slime">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-3.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -228,7 +296,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 2</p>
+                <p class="world__number">Mondo 3</p>
                 <h3 class="world__name">Il Regno Incantato</h3>
                 <p class="world__blurb">Un castello da sogno, slime che rimbalzano e draghi di pietra.</p>
                 <dl class="world__facts">
@@ -258,19 +326,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">2-1</span> Il ponte levatoio</th>
+                      <th scope="row"><span class="world__stage">3-1</span> Il ponte levatoio</th>
                       <td>4</td>
                       <td>3</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">2-2</span> Il bosco dei sogni</th>
+                      <th scope="row"><span class="world__stage">3-2</span> Il bosco dei sogni</th>
                       <td>4</td>
                       <td>3</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">2-3</span> La torre della strega</th>
+                      <th scope="row"><span class="world__stage">3-3</span> La torre della strega</th>
                       <td>5</td>
                       <td>4</td>
                       <td>6</td>
@@ -279,10 +347,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-3" data-enemy="mummy">
+            <li class="world" id="mondo-4" data-enemy="mummy">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-3.webp"
+                  src="./src/assets/screens/world-4.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -291,7 +359,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 3</p>
+                <p class="world__number">Mondo 4</p>
                 <h3 class="world__name">Il Deserto dei Faraoni</h3>
                 <p class="world__blurb">Piramidi, catacombe e mummie: attenti alle sabbie mobili.</p>
                 <dl class="world__facts">
@@ -318,19 +386,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">3-1</span> Le dune</th>
+                      <th scope="row"><span class="world__stage">4-1</span> Le dune</th>
                       <td>4</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">3-2</span> Il tempio</th>
+                      <th scope="row"><span class="world__stage">4-2</span> Il tempio</th>
                       <td>5</td>
                       <td>4</td>
                       <td>5</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">3-3</span> Le catacombe</th>
+                      <th scope="row"><span class="world__stage">4-3</span> Le catacombe</th>
                       <td>5</td>
                       <td>5</td>
                       <td>5</td>
@@ -339,10 +407,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-4" data-enemy="alien">
+            <li class="world" id="mondo-5" data-enemy="alien">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-4.webp"
+                  src="./src/assets/screens/world-5.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -351,7 +419,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 4</p>
+                <p class="world__number">Mondo 5</p>
                 <h3 class="world__name">Il Pianeta Alieno</h3>
                 <p class="world__blurb">Crateri, astronavi e alieni: occhio ai raggi traenti.</p>
                 <dl class="world__facts">
@@ -378,19 +446,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">4-1</span> Il cratere</th>
+                      <th scope="row"><span class="world__stage">5-1</span> Il cratere</th>
                       <td>5</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">4-2</span> La stiva</th>
+                      <th scope="row"><span class="world__stage">5-2</span> La stiva</th>
                       <td>5</td>
                       <td>4</td>
                       <td>5</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">4-3</span> Il ponte di comando</th>
+                      <th scope="row"><span class="world__stage">5-3</span> Il ponte di comando</th>
                       <td>6</td>
                       <td>4</td>
                       <td>7</td>
@@ -399,10 +467,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-5" data-enemy="robot">
+            <li class="world" id="mondo-6" data-enemy="robot">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-5.webp"
+                  src="./src/assets/screens/world-6.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -411,7 +479,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 5</p>
+                <p class="world__number">Mondo 6</p>
                 <h3 class="world__name">Il Laboratorio</h3>
                 <p class="world__blurb">Fabbriche, server e robot: le barriere laser non perdonano.</p>
                 <dl class="world__facts">
@@ -441,19 +509,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-1</span> La catena di montaggio</th>
+                      <th scope="row"><span class="world__stage">6-1</span> La catena di montaggio</th>
                       <td>5</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-2</span> Il deposito</th>
+                      <th scope="row"><span class="world__stage">6-2</span> Il deposito</th>
                       <td>6</td>
                       <td>4</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-3</span> Il nucleo dell’IA</th>
+                      <th scope="row"><span class="world__stage">6-3</span> Il nucleo dell’IA</th>
                       <td>7</td>
                       <td>5</td>
                       <td>4</td>
@@ -499,10 +567,34 @@
                 mortaretti e con un tocco elimina gli altri automi.
               </p>
             </li>
+            <li class="enemy" id="nemico-pulcinella" data-enemy="pulcinella">
+              <h3 class="enemy__name">Pulcinella</h3>
+              <p class="enemy__motto">Ti segue, alza casse, lascia un botto.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-2">Mondo 2 · Napoli a Capodanno</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-pulcinella.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Pulcinella in primo piano tra i pilastri di Piazza Grande: camiciotto bianco con la cintura, maschera nera dal naso lungo e cappello bianco a cono; accanto, il suo botto: un grosso petardo a strisce rosse e bianche con la miccia accesa che sfavilla."
+                />
+              </div>
+              <p class="enemy__text">
+                Ti segue anche quando non ti vede, per la strada più corta, fino all'automa più vicino; se ti vede, fino
+                a cinque caselle, ti corre dietro più veloce. Distrugge i potenziamenti che tocca. Quando uno scoppio
+                sta per prenderlo alza una cassa tra sé e il mortaretto: tre in tutto.
+              </p>
+              <p class="enemy__leaves">
+                Lascia un botto con la miccia accesa, che scoppia con la portata massima. Gli altri scoppi non lo
+                accendono e non lo rompono: con il Calcione lo puoi solo calciare via.
+              </p>
+            </li>
             <li class="enemy" id="nemico-slime" data-enemy="slime">
               <h3 class="enemy__name">Slime</h3>
               <p class="enemy__motto">Morde, si sdoppia, lascia melma.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-2">Mondo 2 · Il Regno Incantato</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-3">Mondo 3 · Il Regno Incantato</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-slime.webp"
@@ -524,7 +616,7 @@
             <li class="enemy" id="nemico-mummy" data-enemy="mummy">
               <h3 class="enemy__name">Mummia</h3>
               <p class="enemy__motto">Ti insegue, si ripara, lascia spine.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-3">Mondo 3 · Il Deserto dei Faraoni</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-4">Mondo 4 · Il Deserto dei Faraoni</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-mummy.webp"
@@ -544,7 +636,7 @@
             <li class="enemy" id="nemico-alien" data-enemy="alien">
               <h3 class="enemy__name">Alieno</h3>
               <p class="enemy__motto">Spara laser, sparisce, lascia un portale.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-4">Mondo 4 · Il Pianeta Alieno</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-5">Mondo 5 · Il Pianeta Alieno</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-alien.webp"
@@ -566,8 +658,8 @@
             </li>
             <li class="enemy" id="nemico-robot" data-enemy="robot">
               <h3 class="enemy__name">Robot</h3>
-              <p class="enemy__motto">Spara missili, calcia, lascia un mortaretto.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-5">Mondo 5 · Il Laboratorio</a></p>
+              <p class="enemy__motto">Spara missili, calcia, lascia una mina.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-6">Mondo 6 · Il Laboratorio</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-robot.webp"
@@ -575,7 +667,7 @@
                   height="600"
                   loading="lazy"
                   decoding="async"
-                  alt="Il robot arancione con la testa di metallo e l'antenna, di profilo; davanti a lui un missile appena sparato vola lungo la fila lasciando scintille."
+                  alt="Il robot arancione con la testa di metallo e l'antenna, di profilo; poco più in là, tra i pilastri, una mina: un disco d'acciaio con il coperchio arancione, circondato dal bordo tratteggiato del suo cerchio."
                 />
               </div>
               <p class="enemy__text">
@@ -583,7 +675,8 @@
                 mortaretto. Ai mortaretti fermi accanto a lui dà un calcio e li fa scivolare via.
               </p>
               <p class="enemy__leaves">
-                Lascia un mortaretto arancione con la miccia accesa e la portata massima, che chiunque può calciare.
+                Lascia una mina, che nessuno può calciare: scoppia con la portata massima appena entri nel suo cerchio,
+                le otto caselle intorno, o se la raggiunge un altro scoppio.
               </p>
             </li>
           </ul>

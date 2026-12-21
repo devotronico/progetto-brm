@@ -11,7 +11,7 @@
  *   enemy-<kind>.webp   800x600    every enemy of the custom maps (kinds of ENEMY_KINDS in
  *                                  apps/brm-game/src/config.ts) in close-up, with what it
  *                                  leaves behind on the floor next to it
- *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-5, worlds of
+ *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-6, worlds of
  *                                  apps/brm-game/src/sim/adventure.ts) from the game camera,
  *                                  with its enemy generator, its enemies and its traps
  *
@@ -26,7 +26,7 @@
  * shows them warning (on the cells they will strike) and striking.
  *
  * The enemies are staged instead: Piazza Grande with the crates around the scene
- * cleared, the enemy (and its puddle, portal or missile) put down by hand, the four
+ * cleared, the enemy (and its puddle, portal, mine or firecracker) put down by hand, the four
  * automata in the corners out of the picture, and the camera of the winner's close-up
  * (CameraRig.celebrate) brought onto the scene and zoomed in. Nothing is simulated:
  * only the visuals run, so the enemy idles or walks on the spot.
@@ -75,7 +75,7 @@ const arenaShot = (arena, seed, tick) => ({
 });
 
 /**
- * A map of the adventure from the game camera: `world` 1-5 and `map` 1-3 of that world,
+ * A map of the adventure from the game camera: `world` 1-6 and `map` 1-3 of that world,
  * at the tick `tick` of the round played with `seed`. `warn` and `strike` list the traps
  * (indices in the map) shown warning and striking in the picture.
  */
@@ -111,7 +111,7 @@ const enemyShot = (kind, cast, focus, zoom = 2.3) => ({
  * tick: the moment; camera: 'game' or 'attract', the latter with the orbit angle
  * (radians, 0 = from the south side) and a zoom; quality: of the WebP; enemy: a
  * staged close-up instead of a moment of the round (enemyShot); adventure: a stage of
- * the adventure (0-14) played instead of the arena, with `traps` (worldShot).
+ * the adventure (0-17) played instead of the arena, with `traps` (worldShot).
  */
 const SHOTS = [
   {
@@ -147,6 +147,7 @@ const SHOTS = [
   worldShot(3, 1, 7, 900, [0, 3], [1]),
   worldShot(4, 1, 7, 900, [0, 3], [1]),
   worldShot(5, 1, 7, 900, [0, 3], [1]),
+  worldShot(6, 1, 7, 900, [0, 3], [1]),
   // Headings: 0 up, 1 right, 2 down (towards the camera), 3 left.
   enemyShot(
     'zombie',
@@ -155,6 +156,14 @@ const SHOTS = [
       ['acid', 8, 3, 540],
     ],
     [7.5, 3.3],
+  ),
+  enemyShot(
+    'pulcinella',
+    [
+      ['pulcinella', 7, 3, { dir: 2, moving: true }],
+      ['firecracker', 8, 3],
+    ],
+    [7.5, 3.4],
   ),
   enemyShot(
     'slime',
@@ -187,9 +196,10 @@ const SHOTS = [
     'robot',
     [
       ['robot', 6, 4, { dir: 1 }],
-      ['missile', 7.5, 4, 1],
+      ['mine', 8, 3],
     ],
-    [6.9, 4],
+    [7.2, 3.6],
+    2.1,
   ),
 ].map((shot) => ({ quality: 0.82, zoom: 1, ...shot }));
 
@@ -290,7 +300,7 @@ function composeEnemy(s, shot) {
     goo: st.goo.length,
     spikes: st.spikes.length,
     portals: st.portals.length,
-    missiles: probe ? probe.missiles.length : null,
+    mines: probe ? probe.mines.length : null,
   };
 }
 
