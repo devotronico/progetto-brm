@@ -312,7 +312,7 @@ describe('enemies · death and acid', () => {
     const log = step(s);
     expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'zombie', cause: 'blast', killedBy: 1, puddle: 'acid' });
     expect(s.enemies).toEqual([]);
-    expect(s.acid).toEqual([{ cx: 6, cy: 4, timer: ENEMY.acidTicks }]);
+    expect(s.acid).toEqual([{ cx: 6, cy: 4, timer: ENEMY.acidSpreadTicks }]);
     expect(s.players.map((p) => p.kills)).toEqual([0, 0]);
   });
 
@@ -328,7 +328,7 @@ describe('enemies · death and acid', () => {
     expect(s.acid.map(({ cx, cy }) => [cx, cy])).toEqual([[Math.round(died.x), Math.round(died.y)]]);
   });
 
-  it('acid lasts its time, turns the players who step on it into zombies, and then dries up', () => {
+  it('acid turns the players who step on it into zombies, spreads once to the floor around it and never dries', () => {
     const s = newGame(withEnemies(HALL, [zombie(6, 4)]), { players: 3 });
     stageFlame(s, 6, 4, 1, 1);
     step(s);
@@ -340,14 +340,68 @@ describe('enemies · death and acid', () => {
     expect(theEvent(log, 'playerZombified')).toMatchObject({ player: 0, cx: 6, cy: 4 });
     expect(eventsOf(log, 'playerDied')).toEqual([]);
     expect(player(s, 0).alive).toBe(true);
-    // The puddle goes away exactly ENEMY.acidTicks ticks after it appeared.
-    runTo(s, spilled + ENEMY.acidTicks - 1);
-    expect(s.acid).toHaveLength(1);
-    step(s);
-    expect(s.acid).toEqual([]);
-    teleport(s, 1, 6, 4);
+    // Exactly ENEMY.acidSpreadTicks ticks after it appeared it spreads onto the floor cells next to it:
+    // the hall's row 4 has walls above and below.
+    runTo(s, spilled + ENEMY.acidSpreadTicks - 1);
+    expect(s.acid).toEqual([{ cx: 6, cy: 4, timer: 1 }]);
     log = step(s);
-    expect(eventsOf(log, 'playerZombified')).toEqual([]);
+    expect(theEvent(log, 'acidSpread')).toEqual({
+      type: 'acidSpread',
+      tick: spilled + ENEMY.acidSpreadTicks,
+      cx: 6,
+      cy: 4,
+      cells: [
+        { cx: 7, cy: 4 },
+        { cx: 5, cy: 4 },
+      ],
+    });
+    expect(s.acid).toEqual([
+      { cx: 6, cy: 4, timer: 0 },
+      { cx: 7, cy: 4, timer: 0 },
+      { cx: 5, cy: 4, timer: 0 },
+    ]);
+    // Only once, and for good.
+    log = run(s, ENEMY.acidSpreadTicks * 2);
+    expect(eventsOf(log, 'acidSpread')).toEqual([]);
+    expect(s.acid).toHaveLength(3);
+    teleport(s, 1, 7, 4);
+    log = step(s);
+    expect(theEvent(log, 'playerZombified')).toMatchObject({ player: 1, cx: 7, cy: 4 });
+  });
+
+  it('acid spreads only onto floor without acid: not onto walls, crates, pits or puddles it would meet', () => {
+    const s = newGame(openArena(9, 9), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 7, 7);
+    setCell(s, 4, 3, CELL.Wall);
+    setCrate(s, 5, 4);
+    setCell(s, 4, 5, CELL.Pit);
+    s.acid.push({ cx: 4, cy: 4, timer: 1 }, { cx: 3, cy: 4, timer: 50 });
+    const log = step(s);
+    expect(eventsOf(log, 'acidSpread')).toEqual([]);
+    expect(s.acid).toEqual([
+      { cx: 4, cy: 4, timer: 0 },
+      { cx: 3, cy: 4, timer: 49 },
+    ]);
+    // The other one still spreads in its own time, past the first.
+    run(s, 49);
+    expect(s.acid.map(({ cx, cy }) => [cx, cy]).sort()).toEqual([
+      [2, 4],
+      [3, 3],
+      [3, 4],
+      [3, 5],
+      [4, 4],
+    ]);
+  });
+
+  it('a zombie bursting on acid gives the puddle a new countdown to its spread', () => {
+    const s = newGame(withEnemies(HALL, [zombie(6, 4)]), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    s.acid.push({ cx: 6, cy: 4, timer: 0 });
+    stageFlame(s, 6, 4, 1, 1);
+    step(s);
+    expect(s.acid).toEqual([{ cx: 6, cy: 4, timer: ENEMY.acidSpreadTicks }]);
   });
 
   it('acid does nothing to an invulnerable player, nor to zombies, and blocks nobody', () => {
@@ -385,7 +439,7 @@ describe('enemies · death and acid', () => {
     const s = newGame(withEnemies(HALL, [zombie(1, 4)]), { players: 2, roundSeconds: 1 });
     teleport(s, 0, 4, 4);
     teleport(s, 1, 8, 4);
-    s.acid.push({ cx: 1, cy: 2, timer: ENEMY.acidTicks });
+    s.acid.push({ cx: 1, cy: 2, timer: ENEMY.acidSpreadTicks });
     s.grid[3 * s.cols + 1] = CELL.Wall;
     s.grid[5 * s.cols + 1] = CELL.Wall;
     s.grid[4 * s.cols + 2] = CELL.Wall;
@@ -1302,34 +1356,53 @@ describe('enemies · pulcinella', () => {
 describe('zombie players', () => {
   /** Player 0 turned zombie by a puddle at (cx, cy); returns the tick it happened. */
   function zombify(s: GameState, cx: number, cy: number): number {
-    s.acid.push({ cx, cy, timer: ENEMY.acidTicks });
+    s.acid.push({ cx, cy, timer: ENEMY.acidSpreadTicks });
     teleport(s, 0, cx, cy);
     const log = step(s);
     expect(theEvent(log, 'playerZombified')).toMatchObject({ player: 0, cx, cy });
     return s.tick;
   }
 
-  it('acid turns a player into a zombie for ENEMY.zombifyTicks ticks, then it is itself again', () => {
-    const s = newGame(HALL, { players: 2 });
+  it('acid turns a player into a zombie for ENEMY.zombifyTicks ticks, then the acid finishes it off', () => {
+    const s = newGame(HALL, { players: 3 });
     teleport(s, 1, 11, 7);
+    teleport(s, 2, 1, 1);
     const from = zombify(s, 3, 4);
     expect(player(s, 0).zombieTicks).toBe(ENEMY.zombifyTicks);
     // Standing on in the acid does not start the spell over.
     run(s, 10);
     expect(player(s, 0).zombieTicks).toBe(ENEMY.zombifyTicks - 10);
-    teleport(s, 0, 5, 4);
+    teleport(s, 0, 7, 4);
     runTo(s, from + ENEMY.zombifyTicks - 1);
-    expect(player(s, 0).zombieTicks).toBe(1);
+    expect(player(s, 0)).toMatchObject({ alive: true, zombieTicks: 1 });
     const log = step(s);
-    expect(theEvent(log, 'playerCured')).toMatchObject({ player: 0 });
-    expect(player(s, 0).zombieTicks).toBe(0);
+    expect(theEvent(log, 'playerDied')).toMatchObject({ tick: from + ENEMY.zombifyTicks, player: 0, cause: 'acid' });
+    expect(eventsOf(log, 'playerCured')).toEqual([]);
+    expect(player(s, 0)).toMatchObject({ alive: false, zombieTicks: 0, deathCause: 'acid', killedBy: null });
+    expect(s.players.map((p) => p.kills)).toEqual([0, 0, 0]);
+  });
+
+  it('a pickup makes it itself again, and works as usual', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 1, 11, 7);
+    zombify(s, 3, 4);
+    dropPickup(s, 'bomb', 5, 4);
+    const bombs = player(s, 0).maxBombs;
+    let log = run(s, 40, only(0, go(DIR.Right)));
+    const collected = theEvent(log, 'pickupCollected');
+    expect(collected).toMatchObject({ player: 0, kind: 'bomb' });
+    expect(theEvent(log, 'playerCured')).toMatchObject({ tick: collected.tick, player: 0 });
+    expect(player(s, 0)).toMatchObject({ zombieTicks: 0, invulnTicks: 0, maxBombs: bombs + 1 });
+    // Itself again, it lays charges.
+    log = step(s, only(0, { move: null, alt: null, bomb: true }));
+    expect(theEvent(log, 'bombPlaced')).toMatchObject({ owner: 0 });
   });
 
   it('the shield takes the acid instead', () => {
     const s = newGame(HALL, { players: 2 });
     teleport(s, 1, 11, 7);
     player(s, 0).shield = true;
-    s.acid.push({ cx: 3, cy: 4, timer: ENEMY.acidTicks });
+    s.acid.push({ cx: 3, cy: 4, timer: ENEMY.acidSpreadTicks });
     teleport(s, 0, 3, 4);
     const log = step(s);
     expect(theEvent(log, 'shieldBroken')).toMatchObject({ player: 0 });
@@ -1363,24 +1436,51 @@ describe('zombie players', () => {
     expect(player(s, 0).kills).toBe(1);
   });
 
-  it('zombie players leave each other alone, and so do the zombies; a slime still bites it', () => {
-    const s = newGame(withEnemies(HALL, [zombie(9, 4), slime(10, 7)]), { players: 3 });
+  it('two zombie players that touch are both themselves again, out of harm for a moment', () => {
+    const s = newGame(HALL, { players: 3 });
     teleport(s, 2, 1, 1);
     zombify(s, 3, 4);
     player(s, 1).zombieTicks = 300;
-    teleport(s, 1, 3, 4);
-    let log = run(s, 10);
+    teleport(s, 1, 5, 4);
+    let log = run(s, 5);
+    expect(eventsOf(log, 'playerCured')).toEqual([]);
+    teleport(s, 1, 3.5, 4);
+    log = step(s);
+    expect(eventsOf(log, 'playerCured').map((e) => e.player)).toEqual([0, 1]);
     expect(eventsOf(log, 'playerDied')).toEqual([]);
-    // A zombie walks over it without biting, and does not chase it either.
-    const z = enemy(s);
-    z.x = 3;
-    z.y = 4;
-    z.dir = DIR.Left;
-    log = run(s, 10);
-    expect(eventsOf(log, 'playerDied')).toEqual([]);
-    expect(eventsOf(log, 'enemySpotted')).toEqual([]);
+    for (const p of [player(s, 0), player(s, 1)]) {
+      expect(p).toMatchObject({ alive: true, zombieTicks: 0, invulnTicks: ENEMY.cureInvulnTicks });
+    }
+    // Standing in the acid, they turn again once that runs out.
+    teleport(s, 1, 9, 4);
+    log = run(s, ENEMY.cureInvulnTicks);
+    expect(theEvent(log, 'playerZombified')).toMatchObject({ player: 0, cx: 3, cy: 4 });
+  });
+
+  it('zombies neither see nor bite a zombie player: their touch cures it; a slime still bites it', () => {
+    const s = newGame(withEnemies(HALL, [zombie(9, 4), slime(10, 7)]), { players: 3 });
     teleport(s, 1, 11, 1);
-    const slimeNow = enemy(s, 1);
+    teleport(s, 2, 1, 1);
+    zombify(s, 5, 4);
+    teleport(s, 0, 3, 4);
+    // A zombie heading its way does not chase it.
+    const z = enemy(s);
+    z.dir = DIR.Left;
+    let log = run(s, 10);
+    expect(eventsOf(log, 'enemySpotted')).toEqual([]);
+    // Its touch makes it itself again, and does not bite it while it gets away.
+    z.x = 3.5;
+    z.y = 4;
+    log = step(s);
+    expect(theEvent(log, 'playerCured')).toMatchObject({ player: 0 });
+    expect(player(s, 0)).toMatchObject({ zombieTicks: 0, invulnTicks: ENEMY.cureInvulnTicks });
+    log = run(s, ENEMY.cureInvulnTicks - 1);
+    expect(eventsOf(log, 'playerDied')).toEqual([]);
+    // Zombie again, a slime bites it all the same.
+    player(s, 0).zombieTicks = 300;
+    player(s, 0).invulnTicks = 0;
+    s.enemies = s.enemies.filter((e) => e.kind === 'slime');
+    const slimeNow = enemy(s);
     slimeNow.x = Math.round(player(s, 0).x);
     slimeNow.y = Math.round(player(s, 0).y);
     log = step(s);
@@ -1403,7 +1503,7 @@ describe('enemies · blasts wipe puddles', () => {
     const s = newGame(HALL, { players: 2 });
     teleport(s, 0, 1, 1);
     teleport(s, 1, 1, 7);
-    s.acid.push({ cx: 4, cy: 4, timer: ENEMY.acidTicks }, { cx: 10, cy: 4, timer: ENEMY.acidTicks });
+    s.acid.push({ cx: 4, cy: 4, timer: ENEMY.acidSpreadTicks }, { cx: 10, cy: 4, timer: ENEMY.acidSpreadTicks });
     s.goo.push({ cx: 7, cy: 4 }, { cx: 1, cy: 4 }, { cx: 6, cy: 2 });
     stageCharge(s, 0, 6, 4, { timer: 1, range: 3 });
     const log = step(s);
@@ -1413,7 +1513,7 @@ describe('enemies · blasts wipe puddles', () => {
       ['acid', 4, 4],
     ]);
     // Out of reach along the row, and behind a wall.
-    expect(s.acid).toEqual([{ cx: 10, cy: 4, timer: ENEMY.acidTicks - 1 }]);
+    expect(s.acid).toEqual([{ cx: 10, cy: 4, timer: ENEMY.acidSpreadTicks - 1 }]);
     expect(s.goo).toEqual([
       { cx: 1, cy: 4 },
       { cx: 6, cy: 2 },
@@ -1427,7 +1527,7 @@ describe('enemies · blasts wipe puddles', () => {
     stageCharge(s, 0, 6, 4, { timer: 1, range: 1 });
     step(s);
     s.goo.push({ cx: 6, cy: 4 });
-    s.acid.push({ cx: 7, cy: 4, timer: ENEMY.acidTicks });
+    s.acid.push({ cx: 7, cy: 4, timer: ENEMY.acidSpreadTicks });
     const log = run(s, SIM.flameTicks);
     expect(eventsOf(log, 'puddleCleared')).toEqual([]);
     expect(s.goo).toHaveLength(1);
@@ -1445,7 +1545,7 @@ describe('enemies · blasts wipe puddles', () => {
     expect(eventsOf(log, 'puddleCleared')).toHaveLength(1);
     const died = theEvent(log, 'enemyDied');
     expect(died.puddle).toBe('acid');
-    expect(s.acid).toEqual([{ cx: Math.round(died.x), cy: Math.round(died.y), timer: ENEMY.acidTicks }]);
+    expect(s.acid).toEqual([{ cx: Math.round(died.x), cy: Math.round(died.y), timer: ENEMY.acidSpreadTicks }]);
     run(s, SIM.flameTicks);
     expect(s.acid).toHaveLength(1);
   });

@@ -267,6 +267,13 @@ export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   tone(v, { type: 'sine', from: 90, via: [260, 0.4], to: 160, duration: 0.16, gain: 0.14, pan, at: 0.05 });
 }
 
+/** An acid puddle spilling over onto the cells around it: a thick glug, then a hiss as it lands. */
+export function acidSpread(v: Voice, pan: number): void {
+  tone(v, { type: 'sine', from: 110, via: [170, 0.35], to: 70, duration: 0.3, gain: 0.2, pan, vibrato: [14, 18] });
+  noise(v, { filter: 'bandpass', from: 700, to: 350, q: 3, duration: 0.2, gain: 0.1, pan });
+  noise(v, { filter: 'highpass', from: 3400, to: 6000, duration: 0.6, gain: 0.07, pan, at: 0.15, attack: 0.08 });
+}
+
 /** A player turned zombie by acid: a hiss, then a low groan that bends down. */
 export function playerZombified(v: Voice, pan: number): void {
   noise(v, { filter: 'highpass', from: 2600, to: 7000, duration: 0.4, gain: 0.12, pan });
@@ -305,6 +312,11 @@ export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
   }
   if (cause === 'laser') {
     noise(v, { filter: 'bandpass', from: 4000, to: 1500, q: 2, duration: 0.18, gain: 0.16, pan });
+  }
+  if (cause === 'acid') {
+    // The acid finishes the zombie off: a last groan sinking into a fizz.
+    tone(v, { type: 'sawtooth', from: 120, to: 60, duration: 0.45, gain: 0.12, pan, vibrato: [7, 10] });
+    noise(v, { filter: 'highpass', from: 6000, to: 2600, duration: 0.5, gain: 0.1, pan, attack: 0.03 });
   }
   if (cause === 'fall') {
     tone(v, { from: 1500, to: 180, duration: 0.75, gain: 0.26, pan });

@@ -117,7 +117,7 @@ interface StageTools {
   pulcinella(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** Pulcinella's firecracker on (cx, cy) with `timer` ticks of fuse left (default: the full fuse). */
   firecracker(cx: number, cy: number, timer?: number): BombState;
-  /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
+  /** An acid puddle on (cx, cy) that spreads in `timer` ticks (default: just spilled; 0: it does not spread). */
   acid(cx: number, cy: number, timer?: number): void;
   /** Adventure maps: patches the generator (its cell turns Empty with hp 0, Wall otherwise). */
   generator(patch: Partial<GeneratorState>): void;
@@ -566,7 +566,7 @@ function boot(): void {
       target.enemies.push(enemy);
       return enemy;
     },
-    acid(cx, cy, timer = ENEMY.acidTicks) {
+    acid(cx, cy, timer = ENEMY.acidSpreadTicks) {
       target.acid.push({ cx, cy, timer });
     },
     goo(cx, cy) {

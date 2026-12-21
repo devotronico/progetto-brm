@@ -327,8 +327,9 @@ export class BlastForecast {
   }
 
   /**
-   * Acid is as bad as lethal until it dries: a zombie lays no charges. Spikes are
-   * lethal for good (only a blast breaks them, which the bot does not count on). An enemy
+   * Acid is as bad as lethal, for good: a zombie lays no charges and dies unless
+   * something cures it; so is the floor around a puddle yet to spread, from the
+   * moment it spreads. Spikes are lethal for good too (only a blast breaks them, which the bot does not count on). An enemy
    * is lethal around itself: every cell it could walk to within ENEMY_REACH_CELLS
    * steps, from the moment it could get there at its fastest pace until a while
    * later - and further down the lane it is heading along, where a zombie runs
@@ -344,7 +345,15 @@ export class BlastForecast {
     const { cols } = state;
     const me = state.players[viewer];
     const spared = me && me.alive ? me.zombieTicks : 0;
-    for (const a of state.acid) this.addSpan(a.cy * cols + a.cx, spared, a.timer - 1);
+    for (const a of state.acid) {
+      const cell = a.cy * cols + a.cx;
+      this.addSpan(cell, spared, NEVER);
+      if (a.timer === 0) continue;
+      // Its timer runs out during the step `timer` ticks from now, before the acid turns anybody.
+      for (const next of [cell - cols, cell + 1, cell + cols, cell - 1]) {
+        if (state.grid[next] === CELL.Empty) this.addSpan(next, Math.max(spared, a.timer), NEVER);
+      }
+    }
     for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
     for (const p of state.portals) this.addSpan(p.cy * cols + p.cx, 0, NEVER);
     for (const e of state.enemies) {

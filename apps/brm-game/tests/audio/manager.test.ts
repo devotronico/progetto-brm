@@ -107,6 +107,17 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],
   playerCured: [{ type: 'playerCured', player: 2 }],
+  acidSpread: [
+    {
+      type: 'acidSpread',
+      cx: 4,
+      cy: 3,
+      cells: [
+        { cx: 4, cy: 2 },
+        { cx: 5, cy: 3 },
+      ],
+    },
+  ],
   puddleCleared: [
     { type: 'puddleCleared', kind: 'acid', cx: 2, cy: 4 },
     { type: 'puddleCleared', kind: 'goo', cx: 5, cy: 4 },
@@ -121,6 +132,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'playerDied', player: 2, cause: 'spikes', killedBy: null, x: 6, y: 2 },
     { type: 'playerDied', player: 1, cause: 'laser', killedBy: null, x: 6, y: 5 },
     { type: 'playerDied', player: 3, cause: 'trap', killedBy: null, x: 7, y: 3 },
+    { type: 'playerDied', player: 0, cause: 'acid', killedBy: null, x: 4, y: 3 },
   ],
   enemySpawned: ENEMY_KINDS.map((kind, i) => ({
     type: 'enemySpawned' as const,

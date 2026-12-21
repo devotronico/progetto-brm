@@ -19,7 +19,8 @@
  *
  * TICK ORDER — one call to stepGame, while phase !== 'over':
  *   1. tick += 1; the event list is cleared; invulnerability timers tick down;
- *      zombie timers of the living players tick down (event playerCured at 0).
+ *      zombie timers of the living players tick down (at 0 the player dies, see
+ *      ZOMBIE PLAYERS).
  *   2. Players, in index order: movement, then charge placement (never while
  *      the player is a zombie).
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
@@ -28,14 +29,14 @@
  *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
  *      alien counts down and shoots, or a robot kicks a charge or fires a
  *      missile (see ENEMIES); then every living enemy that touches a player
- *      bites it.
+ *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS).
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
- *   5. Flames, burning crates, acid puddles, the flame guard of split slimes,
- *      the power of mummies and aliens and the reload of aliens and robots:
- *      timers tick down, expired ones are removed (a crate that finishes burning
- *      becomes Empty and reveals its loot).
+ *   5. Flames, burning crates, the flame guard of split slimes, the power of
+ *      mummies and aliens and the reload of aliens and robots: timers tick down,
+ *      expired ones are removed (a crate that finishes burning becomes Empty and
+ *      reveals its loot). Acid puddles count down to their spread (see Puddles).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks (a robot's mine only by a flame newer than itself,
  *      Pulcinella's firecracker never); then
@@ -52,12 +53,14 @@
  *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits).
  *      Then acid: every living, non-invulnerable player who is not a zombie and
  *      stands on an acid cell loses the shield or becomes a zombie (see ZOMBIE
- *      PLAYERS). Then zombie players bite. Then spikes: every living,
+ *      PLAYERS). Then zombie players that touch each other are cured, and the
+ *      others bite (not in the adventure). Then spikes: every living,
  *      non-invulnerable player standing on a spikes cell loses the shield or
  *      dies (cause 'spikes', killedBy null). Then portals: every living player
  *      on a portal cell is teleported (see ENEMIES). Then goo: every living player's
  *      `slowed` becomes "a slime puddle on its cell".
- *   8. Pickups: a living player standing on a pickup's cell collects it.
+ *   8. Pickups: a living player standing on a pickup's cell collects it (a
+ *      zombie player is cured).
  *   9. Sudden death (ring warnings / collapses).
  *  10. Round end bookkeeping.
  *  Once phase === 'over', stepGame does nothing and returns an empty list.
@@ -242,7 +245,8 @@
  *  - Bite: a living enemy and a living, non-invulnerable player closer than
  *    ENEMY.reach along both axes: the player loses the shield
  *    (invulnTicks = SIM.shieldInvulnTicks) or dies (cause 'enemy', killedBy null).
- *    A zombie neither sees nor bites a player who is a zombie; a slime bites it.
+ *    A zombie neither sees nor bites a player who is a zombie: its touch cures it
+ *    (see ZOMBIE PLAYERS); a slime bites it.
  *  - Hit: an enemy standing on a flame cell with guardTicks === 0 is hit.
  *      · A slime that has not split yet splits instead of dying: it becomes
  *        `split`, keeps its id, position and heading, and a second split slime
@@ -252,8 +256,13 @@
  *      · Any other enemy (a sheltered mummy is not hit) dies (killedBy = owner of
  *        the flame; it does not count as a kill) and leaves a puddle on its cell
  *        (a robot its mine, a Pulcinella its firecracker).
- *  - Puddles: a zombie leaves acid for ENEMY.acidTicks ticks; a newer puddle on
- *    the same cell restarts the timer. Acid turns players into zombies (see
+ *  - Puddles: a zombie leaves acid, one per cell, with `timer` =
+ *    ENEMY.acidSpreadTicks; a newer puddle on the same cell restarts the timer.
+ *    In step 5 every puddle with `timer` > 0 ticks down; at 0 it spreads, once:
+ *    each of the four cells next to it (ALL_DIRS order) that is Empty and holds
+ *    no acid gets a puddle with `timer` 0, which never spreads (event acidSpread,
+ *    only when at least one cell got acid). Acid never dries: it stays until a
+ *    blast wipes it or its cell collapses. Acid turns players into zombies (see
  *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one per cell, until the round
  *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
  *    (event playerSlowed when it turns on). A mummy leaves spikes, one per cell,
@@ -279,12 +288,19 @@
  *    ENEMY.zombifyTicks ticks (`zombieTicks`, event playerZombified); acid does
  *    nothing more to it meanwhile. Its owner keeps moving it, at its own speed,
  *    and it still collects pickups, but it lays no charges.
- *  - Bite: a living zombie player and a living, non-invulnerable player who is
- *    not a zombie, closer than ENEMY.reach along both axes, in index order: the
- *    other loses the shield or dies (cause 'enemy', killedBy = the zombie
- *    player, which counts as a kill).
- *  - Flames, falls and slimes hurt it like any player. When the timer runs out
- *    it is itself again (event playerCured); a dead player is no zombie.
+ *  - Bite (not in the adventure, where every player is on the same side): a
+ *    living zombie player and a living, non-invulnerable player who is not a
+ *    zombie, closer than ENEMY.reach along both axes, in index order: the other
+ *    loses the shield or dies (cause 'enemy', killedBy = the zombie player,
+ *    which counts as a kill).
+ *  - Cure: it is itself again (`zombieTicks` = 0, event playerCured) when it
+ *    collects a pickup (step 8, the pickup works as usual), when a living zombie
+ *    touches it (step 3, instead of the bite) or when it touches another living
+ *    zombie player (step 7, both are cured). Cured by a touch it gets
+ *    invulnTicks = ENEMY.cureInvulnTicks (unless it already has more).
+ *  - When the timer runs out uncured it dies (step 1, cause 'acid', killedBy
+ *    null). Flames, falls and slimes hurt it like any player; a dead player is
+ *    no zombie.
  *  - It counts as a living player for the end of the round.
  *
  * PICKUPS
@@ -546,8 +562,11 @@ export interface GameConfig {
 /** The owner of charges and flames that belong to no player: a robot's missiles and mines. */
 export const NO_OWNER = -1;
 
-/** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser, a trap of the adventure. */
-export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser' | 'trap';
+/**
+ * A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an
+ * alien's laser, a trap of the adventure, the acid of a zombie player never cured.
+ */
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser' | 'trap' | 'acid';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -572,7 +591,7 @@ export interface PlayerState {
   invulnTicks: number;
   /** Is the player standing in a slime puddle (as of the end of the latest tick)? It walks slower. */
   slowed: boolean;
-  /** Ticks left as a zombie, after stepping into acid; 0 = itself. */
+  /** Ticks left as a zombie, after stepping into acid, before the acid finishes it off; 0 = itself. */
   zombieTicks: number;
   kills: number;
   /** Tick of death, -1 while alive. */
@@ -668,10 +687,11 @@ export interface EnemyState {
   crates: number;
 }
 
+/** An acid puddle: it stays until a blast wipes it or its cell collapses. */
 export interface AcidState {
   cx: number;
   cy: number;
-  /** Ticks left. */
+  /** Ticks left before it spreads onto the cells around it; 0 = it does not spread (any more). */
   timer: number;
 }
 
@@ -785,7 +805,7 @@ export interface GameState {
   pickups: PickupState[];
   /** Living enemies, ascending id. */
   enemies: EnemyState[];
-  /** Acid puddles left by the zombies. */
+  /** Acid puddles left by the zombies and spread from them, at most one per cell. */
   acid: AcidState[];
   /** Slime puddles left by the slimes, at most one per cell. */
   goo: GooState[];
@@ -855,8 +875,10 @@ export type GameEvent =
   | { type: 'playerTeleported'; player: number; fromX: number; fromY: number; cx: number; cy: number }
   /** A player stepped into acid and became a zombie. */
   | { type: 'playerZombified'; player: number; cx: number; cy: number }
-  /** A zombie player is itself again. */
+  /** A zombie player is itself again: it collected a pickup, or touched a zombie or another zombie player. */
   | { type: 'playerCured'; player: number }
+  /** The acid puddle on (cx, cy) spread onto `cells`, the cells next to it. */
+  | { type: 'acidSpread'; cx: number; cy: number; cells: CellPos[] }
   /** An explosion wiped a puddle (one event per puddle). */
   | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }

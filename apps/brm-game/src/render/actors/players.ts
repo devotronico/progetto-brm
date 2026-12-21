@@ -16,7 +16,7 @@ import {
   type Scene,
 } from 'three';
 import { TICK_RATE } from '../../config';
-import type { Dir, GameEvent, GameState } from '../../sim/types';
+import type { DeathCause, Dir, GameEvent, GameState } from '../../sim/types';
 import { angleDelta, clamp, damp, easeOutBack, lerp, smoothstep, TAU, type Rng } from '../core/math';
 import type { SeatColors } from '../core/seats';
 import type { Effects } from '../fx/effects';
@@ -68,8 +68,8 @@ const ZOMBIE_SKIN = new Color(0.5, 0.95, 0.38);
 const ZOMBIE_GLOW = new Color(0.16, 0.36, 0.04);
 const _black = new Color(0, 0, 0);
 const ZOMBIE_EYES = new Color(2.2, 0.25, 0.15);
-/** Ticks before the spell ends from which the automaton flickers back to itself. */
-const CURE_WARNING_TICKS = 120;
+/** Ticks before the acid finishes a zombie automaton off from which it flickers back to itself, faster over the last second. */
+const DOOM_WARNING_TICKS = 180;
 const _axis = new Vector3();
 const _quat = new Quaternion();
 
@@ -309,7 +309,7 @@ export class PlayersView {
           this.effects.shieldPop(arena.cellX(p.x), AUTOMATON.centerY, arena.cellZ(p.y), actor.seat.light);
         }
         actor.shield = p.shield;
-        if (!p.alive) this.die(actor, p.deathCause === 'fall', arena);
+        if (!p.alive) this.die(actor, p.deathCause, arena);
       }
     }
     for (const event of events) {
@@ -337,17 +337,19 @@ export class PlayersView {
     }
   }
 
-  private die(actor: Actor, fell: boolean, arena: ArenaView): void {
+  private die(actor: Actor, cause: DeathCause | null, arena: ArenaView): void {
     actor.dancing = false;
     actor.puppet.skin.emissive.setRGB(0, 0, 0);
     actor.shield = false;
     actor.puppet.bubble.visible = false;
     const wx = arena.cellX(actor.x);
     const wz = arena.cellZ(actor.y);
-    if (!fell) {
+    if (cause !== 'fall') {
       actor.phase = 'gone';
       actor.puppet.root.visible = false;
       this.effects.playerBurst(wx, wz, actor.seat.color, actor.seat.dark, actor.seat.light);
+      // Finished off by the acid: the green of its spell spatters around.
+      if (cause === 'acid') this.effects.puddleBurst(wx, wz, false);
       return;
     }
     actor.phase = 'falling';
@@ -441,9 +443,10 @@ export class PlayersView {
       }
     }
 
-    // Turned zombie by acid: green tin, red eyes, arms held out; it flickers back to itself just before the spell ends.
+    // Turned zombie by acid: green tin, red eyes, arms held out; it flickers as the acid is about to finish it off.
+    const beat = actor.zombie < TICK_RATE ? 2 : 3;
     const spell =
-      actor.zombie === 0 ? 0 : actor.zombie < CURE_WARNING_TICKS && ((actor.zombie >> 3) & 1) === 1 ? 0.3 : 1;
+      actor.zombie === 0 ? 0 : actor.zombie < DOOM_WARNING_TICKS && ((actor.zombie >> beat) & 1) === 1 ? 0.3 : 1;
     actor.ghoul = damp(actor.ghoul, spell, 10, dt);
     const ghoul = actor.ghoul;
     puppet.skin.color.copy(_white).lerp(ZOMBIE_SKIN, ghoul);

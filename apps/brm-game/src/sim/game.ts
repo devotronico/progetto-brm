@@ -1300,11 +1300,47 @@ function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy:
     if (!portalAtCell(state, cx, cy)) state.portals.push({ cx, cy });
     return 'portal';
   }
-  // A newer acid puddle on the same cell starts over.
+  // A newer acid puddle on the same cell starts its countdown to the spread over.
   const existing = acidAtCell(state, cx, cy);
-  if (existing) existing.timer = ENEMY.acidTicks;
-  else state.acid.push({ cx, cy, timer: ENEMY.acidTicks });
+  if (existing) existing.timer = ENEMY.acidSpreadTicks;
+  else state.acid.push({ cx, cy, timer: ENEMY.acidSpreadTicks });
   return 'acid';
+}
+
+/**
+ * Step 5 for the acid (see Puddles in types.ts): every puddle still counting down
+ * gets one tick closer to its spread; at 0 it spreads onto the floor cells around
+ * it that hold no acid yet, in the order of ALL_DIRS, and the new puddles never spread.
+ */
+function spreadAcid(state: GameState, events: GameEvent[]): void {
+  const count = state.acid.length;
+  for (let i = 0; i < count; i++) {
+    const a = state.acid[i]!;
+    if (a.timer === 0) continue;
+    a.timer -= 1;
+    if (a.timer > 0) continue;
+    const cells: CellPos[] = [];
+    for (const dir of ALL_DIRS) {
+      const cx = a.cx + DIR_DX[dir]!;
+      const cy = a.cy + DIR_DY[dir]!;
+      if (getCell(state, cx, cy) !== CELL.Empty || acidAtCell(state, cx, cy)) continue;
+      state.acid.push({ cx, cy, timer: 0 });
+      cells.push({ cx, cy });
+    }
+    if (cells.length > 0) events.push({ type: 'acidSpread', cx: a.cx, cy: a.cy, cells });
+  }
+}
+
+/** A zombie player is itself again; `guard` ticks of invulnerability come with it (see ZOMBIE PLAYERS). */
+function curePlayer(p: PlayerState, guard: number, events: GameEvent[]): void {
+  p.zombieTicks = 0;
+  if (guard > p.invulnTicks) p.invulnTicks = guard;
+  events.push({ type: 'playerCured', player: p.index });
+}
+
+/** Are a player and something at (x, y) touching, closer than ENEMY.reach along both axes? */
+function touching(p: PlayerState, x: number, y: number): boolean {
+  return Math.abs(p.x - x) < ENEMY.reach && Math.abs(p.y - y) < ENEMY.reach;
 }
 
 /**
@@ -1665,7 +1701,8 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (p.invulnTicks > 0) p.invulnTicks -= 1;
     if (p.zombieTicks > 0 && p.alive) {
       p.zombieTicks -= 1;
-      if (p.zombieTicks === 0) events.push({ type: 'playerCured', player: p.index });
+      // Its time as a zombie is up and nothing brought it back: the acid finishes it off.
+      if (p.zombieTicks === 0) killPlayer(state, p, 'acid', null, events);
     }
   }
 
@@ -1716,10 +1753,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const e of state.enemies) {
       if (e.sheltered) continue;
       for (const p of state.players) {
-        if (!p.alive || p.invulnTicks > 0 || (p.zombieTicks > 0 && e.kind === 'zombie')) continue;
-        if (Math.abs(p.x - e.x) < ENEMY.reach && Math.abs(p.y - e.y) < ENEMY.reach) {
-          hurtPlayer(state, p, 'enemy', null, events);
-        }
+        if (!p.alive || p.invulnTicks > 0 || !touching(p, e.x, e.y)) continue;
+        // A zombie does not bite a zombie player: its touch makes it itself again.
+        if (p.zombieTicks > 0 && e.kind === 'zombie') curePlayer(p, ENEMY.cureInvulnTicks, events);
+        else hurtPlayer(state, p, 'enemy', null, events);
       }
     }
   }
@@ -1743,10 +1780,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const f of state.flames) f.timer -= 1;
     state.flames = state.flames.filter((f) => f.timer > 0);
   }
-  if (state.acid.length > 0) {
-    for (const a of state.acid) a.timer -= 1;
-    state.acid = state.acid.filter((a) => a.timer > 0);
-  }
+  if (state.acid.length > 0) spreadAcid(state, events);
   for (const e of state.enemies) {
     if (e.guardTicks > 0) e.guardTicks -= 1;
     if (e.powerTicks > 0) e.powerTicks -= 1;
@@ -1801,7 +1835,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     }
   }
 
-  // 7. blast damage, then acid, then zombie bites, then spikes, then portals, then goo
+  // 7. blast damage, then acid, then zombie players touching, then spikes, then portals, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
@@ -1825,12 +1859,18 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       events.push({ type: 'playerZombified', player: p.index, cx, cy });
     }
   }
-  for (const z of state.players) {
-    if (!z.alive || z.zombieTicks === 0) continue;
-    for (const p of state.players) {
-      if (!p.alive || p.zombieTicks > 0 || p.invulnTicks > 0) continue;
-      if (Math.abs(p.x - z.x) < ENEMY.reach && Math.abs(p.y - z.y) < ENEMY.reach) {
-        hurtPlayer(state, p, 'enemy', z.index, events);
+  // Two zombie players that touch are both themselves again; then the zombie players bite (never in the adventure).
+  const zombies = state.players.filter((z) => z.alive && z.zombieTicks > 0);
+  if (zombies.length > 1) {
+    const cured = zombies.filter((z) => zombies.some((o) => o !== z && touching(z, o.x, o.y)));
+    for (const z of cured) curePlayer(z, ENEMY.cureInvulnTicks, events);
+  }
+  if (adventure === null) {
+    for (const z of zombies) {
+      if (!z.alive || z.zombieTicks === 0) continue;
+      for (const p of state.players) {
+        if (!p.alive || p.zombieTicks > 0 || p.invulnTicks > 0) continue;
+        if (touching(p, z.x, z.y)) hurtPlayer(state, p, 'enemy', z.index, events);
       }
     }
   }
@@ -1876,6 +1916,8 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       state.pickups.splice(at, 1);
       applyPickup(p, pk.kind);
       events.push({ type: 'pickupCollected', pickupId: pk.id, kind: pk.kind, player: p.index, cx, cy });
+      // Any pickup makes a zombie player itself again.
+      if (p.zombieTicks > 0) curePlayer(p, 0, events);
     }
   }
 

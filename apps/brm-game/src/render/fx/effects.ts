@@ -765,6 +765,27 @@ export class Effects {
     }
   }
 
+  /** Acid spilling over from the puddle at (x, z) onto the cell at (tx, tz): a low splash thrown that way. */
+  acidSpill(x: number, z: number, tx: number, tz: number): void {
+    const r = this.rng;
+    const dx = tx - x;
+    const dz = tz - z;
+    for (let i = this.n(6); i > 0; i--) {
+      const push = 1.4 + r.next() * 1.6;
+      this.smoke.emit(
+        DROPLET,
+        x + dx * 0.4 + r.signed() * 0.15,
+        0.08,
+        z + dz * 0.4 + r.signed() * 0.15,
+        dx * push + r.signed() * 0.4,
+        1 + r.next() * 1.4,
+        dz * push + r.signed() * 0.4,
+        ACID,
+        0.9,
+      );
+    }
+  }
+
   /** Sand kicked up by a pyramid rising out of the floor (`rising`) or sinking back into it. */
   sandPuff(x: number, z: number, rising: boolean): void {
     const r = this.rng;

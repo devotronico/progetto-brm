@@ -143,13 +143,20 @@ export const ENEMY = {
   },
   /** An enemy and a player touch when they are closer than this along both axes (tile units). */
   reach: 0.6,
-  /** Ticks the acid puddle left by a zombie stays on its cell (10 s). */
-  acidTicks: 600,
   /**
-   * Ticks a player who steps into acid stays a zombie (10 s): it cannot lay charges,
-   * the zombies leave it alone and its touch takes out the other automata.
+   * Ticks after which the acid puddle left by a zombie spreads, once, onto the four
+   * cells around it (10 s). Acid never dries: it stays until a blast wipes it.
+   */
+  acidSpreadTicks: 600,
+  /**
+   * Ticks a player who steps into acid stays a zombie before the acid finishes it
+   * off (10 s): it cannot lay charges, the zombies leave it alone and, in a battle,
+   * its touch takes out the other automata. A pickup, or the touch of another
+   * zombie, makes it itself again.
    */
   zombifyTicks: 600,
+  /** Invulnerability of a zombie player cured by the touch of another zombie, so that a zombie does not bite it at once (1.2 s). */
+  cureInvulnTicks: SIM.shieldInvulnTicks,
   /**
    * Ticks a slime that has just split is not hurt by flames: as long as the flames
    * of the blast that split it (SIM.flameTicks), so both halves get away from it.

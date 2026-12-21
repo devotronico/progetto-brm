@@ -36,8 +36,9 @@ import type { AdventureOutcome, ArenaDef, Dir, PlayerInput } from '../sim/types'
  * 6: the adventure - the mode and the world of a room, the stage of a round, the outcome of a map.
  * 7: the robot's mine - a robot leaves a mine that goes off when an automaton comes near, instead of a charge with a fuse.
  * 8: Pulcinella - a sixth enemy, with its crates and its firecracker, and its world, Napoli, second of six: the worlds after it moved up.
+ * 9: the zombie's acid - it spreads once and stays; a zombie player dies when its time is up, unless a pickup or a zombie cures it.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';

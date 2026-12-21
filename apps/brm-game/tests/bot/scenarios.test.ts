@@ -174,6 +174,38 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(near).toBe(true);
   });
 
+  it('turned zombie, it goes for a pickup to be itself again', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 2, 5);
+    teleport(state, 1, 11, 9);
+    player(state, 0).zombieTicks = 400;
+    dropPickup(state, 'speed', 8, 3);
+    const log = drive(state, difficulty, 300);
+    expect(log.some((e) => e.type === 'playerCured' && e.player === 0)).toBe(true);
+    expect(player(state, 0).alive).toBe(true);
+  });
+
+  it('turned zombie, it goes for a zombie to be cured by its touch, and gets away', () => {
+    const state = newGame({ ...FIELD, enemies: [zombie(9, 5)] }, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 1);
+    player(state, 0).zombieTicks = 400;
+    state.enemies[0]!.dir = 2;
+    const log = drive(state, difficulty, 360);
+    expect(log.some((e) => e.type === 'playerCured' && e.player === 0)).toBe(true);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('keeps off the floor around a puddle about to spread', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9);
+    state.acid.push({ cx: 5, cy: 5, timer: 30 });
+    const log = drive(state, difficulty, 120);
+    expect(log.some((e) => e.type === 'acidSpread')).toBe(true);
+    expect(log.filter((e) => e.type === 'playerZombified')).toEqual([]);
+  });
+
   it('gets away from a mummy coming for it', () => {
     const state = newGame({ ...FIELD, enemies: [{ cx: 9, cy: 5, kind: 'mummy' }] }, { players: 2 });
     teleport(state, 0, 6, 5);

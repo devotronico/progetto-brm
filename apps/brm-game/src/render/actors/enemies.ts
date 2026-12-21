@@ -2,7 +2,7 @@
  * The zombies of the custom maps and what they leave behind (the slimes are in
  * slimes.ts): one zombie puppet per living zombie, animated from the state (position, heading, chasing) and
  * from visual time (the shuffle, the lolling head), and the acid puddles, one
- * InstancedMesh for all of them, that bubble while they last and dry up.
+ * InstancedMesh for all of them, that bubble, and swell and boil before they spread.
  */
 import {
   Color,
@@ -19,10 +19,10 @@ import {
   type CanvasTexture,
   type Scene,
 } from 'three';
-import { ENEMY, TICK_RATE } from '../../config';
+import { TICK_RATE } from '../../config';
 import type { Dir, GameEvent, GameState } from '../../sim/types';
 import { paintingToTexture } from '../core/canvas';
-import { angleDelta, clamp01, damp, easeOutBack, hash2, lerp, smoothstep, TAU, type Rng } from '../core/math';
+import { angleDelta, clamp01, damp, easeOutBack, hash2, lerp, TAU, type Rng } from '../core/math';
 import type { Effects } from '../fx/effects';
 import type { ArenaView } from '../world/arena';
 import { paintAcidPuddle } from '../world/painters';
@@ -36,10 +36,13 @@ const PUDDLE_SIZE = 1.06;
 /** The zombies stand a little taller than the automata: they must read at a glance. */
 const ZOMBIE_SCALE = 1.18;
 const PUDDLE_POP_SECONDS = 0.35;
-/** The puddle shrinks away over its last second. */
-const PUDDLE_DRY_SECONDS = 1;
 /** Bubbles per second on each puddle. */
 const BUBBLE_RATE = 2.2;
+/** A puddle about to spread swells over its last ticks before it does (1.5 s) … */
+const SPREAD_WARN_TICKS = 90;
+/** … by this share at most, wobbling faster and bubbling up to this many times as much. */
+const SPREAD_SWELL = 0.16;
+const SPREAD_BUBBLES = 5;
 
 const _matrix = new Matrix4();
 const _fall = new Matrix4();
@@ -316,6 +319,14 @@ export class EnemiesView {
   }
 }
 
+/** An acid puddle as drawn: its countdown to the spread, and the visual time it appeared at. */
+interface AcidCell {
+  cx: number;
+  cy: number;
+  timer: number;
+  born: number;
+}
+
 /** The acid puddles of the state, one instance each. */
 export class AcidPuddles {
   private readonly scene: Scene;
@@ -326,7 +337,12 @@ export class AcidPuddles {
   private readonly geometry = new PlaneGeometry(PUDDLE_SIZE, PUDDLE_SIZE).rotateX(-Math.PI / 2);
   private mesh: InstancedMesh | null = null;
   private capacity = 0;
-  private cells: { cx: number; cy: number; timer: number }[] = [];
+  private cells: AcidCell[] = [];
+  /** The puddles of the latest sync by cell index (and the spare map for the next one). */
+  private byCell = new Map<number, AcidCell>();
+  private spare = new Map<number, AcidCell>();
+  /** Visual time of the latest frame. */
+  private clock = 0;
   private cols = 1;
   private rows = 1;
 
@@ -352,6 +368,7 @@ export class AcidPuddles {
     this.cols = cols;
     this.rows = rows;
     this.cells = [];
+    this.byCell.clear();
     const size = cols * rows;
     if (size > this.capacity) {
       this.disposeMesh();
@@ -369,7 +386,19 @@ export class AcidPuddles {
   }
 
   sync(state: GameState): void {
-    this.cells = state.acid.map(({ cx, cy, timer }) => ({ cx, cy, timer }));
+    const next = this.spare;
+    next.clear();
+    this.cells = state.acid.map(({ cx, cy, timer }) => {
+      const cell = cy * this.cols + cx;
+      const before = this.byCell.get(cell);
+      // New on the floor, or spilled afresh (its countdown went back up: another zombie burst on it): it pops up.
+      const born = before && timer <= before.timer ? before.born : this.clock;
+      const entry = { cx, cy, timer, born };
+      next.set(cell, entry);
+      return entry;
+    });
+    this.spare = this.byCell;
+    this.byCell = next;
   }
 
   /** Shows the mesh for a moment, so that its shader is compiled with the rest of the round; returns the undo. */
@@ -388,24 +417,26 @@ export class AcidPuddles {
   }
 
   update(alpha: number, dt: number, time: number): void {
+    this.clock = time;
     const mesh = this.mesh;
     if (!mesh) return;
     const ox = (this.cols - 1) / 2;
     const oz = (this.rows - 1) / 2;
     let count = 0;
-    for (const { cx, cy, timer } of this.cells) {
+    for (const { cx, cy, timer, born } of this.cells) {
       const seed = hash2(cx, cy);
-      const age = (ENEMY.acidTicks - timer + alpha) / TICK_RATE;
-      const left = (timer - alpha) / TICK_RATE;
-      const pop = easeOutBack(clamp01(age / PUDDLE_POP_SECONDS));
-      const dry = smoothstep(0, PUDDLE_DRY_SECONDS, left);
-      const wobble = 1 + Math.sin(time * 2.6 + seed * 20) * 0.025;
-      const s = pop * dry * wobble;
+      const pop = easeOutBack(clamp01((time - born) / PUDDLE_POP_SECONDS));
+      // About to spread: it swells, wobbles faster and boils.
+      const swell = timer > 0 ? clamp01(1 - (timer - alpha) / SPREAD_WARN_TICKS) : 0;
+      const wobble = 1 + Math.sin(time * (2.6 + 10 * swell) + seed * 20) * (0.025 + 0.035 * swell);
+      const s = pop * wobble * (1 + SPREAD_SWELL * swell);
       if (s <= 0.001) continue;
       _quat.setFromAxisAngle(_up, seed * TAU);
       _matrix.compose(_pos.set(cx - ox, 0.015, cy - oz), _quat, _scale.set(s, 1, s));
       mesh.setMatrixAt(count++, _matrix);
-      if (dry > 0.5 && this.rng.next() < dt * BUBBLE_RATE) this.effects.acidBubble(cx - ox, cy - oz);
+      if (pop > 0.5 && this.rng.next() < dt * BUBBLE_RATE * (1 + SPREAD_BUBBLES * swell)) {
+        this.effects.acidBubble(cx - ox, cy - oz);
+      }
     }
     mesh.count = count;
     mesh.visible = count > 0;

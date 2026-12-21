@@ -566,6 +566,16 @@ export class StageRenderer implements GameRenderer {
           this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), event.kind === 'goo');
         }
         break;
+      case 'acidSpread':
+        for (const cell of event.cells) {
+          this.effects.acidSpill(
+            arena.cellX(event.cx),
+            arena.cellZ(event.cy),
+            arena.cellX(cell.cx),
+            arena.cellZ(cell.cy),
+          );
+        }
+        break;
       case 'ringWarning':
         this.effects.shake(0.16);
         break;

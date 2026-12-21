@@ -50,6 +50,8 @@ export default async function levels({ page, log }) {
     out.ringWarning = await measure(3, (v) => sfx.ringWarning(v));
     out.ringCollapsed = await measure(2, (v) => sfx.ringCollapsed(v));
     out.diedTrap = await measure(1, (v) => sfx.playerDied(v, 0, 'trap'));
+    out.diedAcid = await measure(1, (v) => sfx.playerDied(v, 0, 'acid'));
+    out.acidSpread = await measure(1, (v) => sfx.acidSpread(v, 0));
     for (const kind of ['zombie', 'pulcinella', 'slime', 'mummy', 'alien', 'robot']) {
       out[`spawned:${kind}`] = await measure(1, (v) => sfx.enemySpawned(v, 0, kind));
     }

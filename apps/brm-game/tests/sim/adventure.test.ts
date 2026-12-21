@@ -267,6 +267,22 @@ describe('adventure · creation', () => {
     const battle = createGame({ arena: arena(lair().layout), players, seed: 1, roundSeconds: 0 });
     expect(player(battle, 1).alive).toBe(true);
   });
+
+  it('a player turned zombie does not bite its teammates, and two that touch are cured', () => {
+    const s = newGame(lair(), { players: 3 });
+    teleport(s, 0, 2, 2);
+    teleport(s, 1, 2, 2);
+    teleport(s, 2, 10, 8);
+    player(s, 0).zombieTicks = 300;
+    let log = run(s, 5);
+    expect(eventsOf(log, 'playerDied')).toEqual([]);
+    expect(player(s, 1).alive).toBe(true);
+    // Another zombie teammate on the same spot: both are themselves again.
+    player(s, 1).zombieTicks = 300;
+    log = step(s);
+    expect(eventsOf(log, 'playerCured').map((e) => e.player)).toEqual([0, 1]);
+    expect(s.players.map((p) => p.zombieTicks)).toEqual([0, 0, 0]);
+  });
 });
 
 // ───────────────────────────── generator ─────────────────────────────

@@ -19,7 +19,7 @@ import { SIM, TICK_RATE, type PickupKind } from '../config';
 import type { BotController, BotDifficulty } from '../contracts';
 import { BlastForecast, NEVER, type ForecastView, type PlannedCharge } from './bot-forecast';
 import { MinHeap, RouteSearch } from './bot-search';
-import { bombAtCell, canPlayerEnter, computeBlast, playerSpeed, ringOf, strideSpeed } from './game';
+import { acidAtCell, bombAtCell, canPlayerEnter, computeBlast, playerSpeed, ringOf, strideSpeed } from './game';
 import { nextRandom, seedRng, type RngHolder } from './rng';
 import {
   CELL,
@@ -228,6 +228,8 @@ const CORE_RUSH_TICKS = 25 * TICK_RATE;
 const LONG_ROUND_TICKS = 120 * TICK_RATE;
 /** How far (in cells) a rival is followed when working out which cells it could block. */
 const REACH_CELLS = 6;
+/** A zombie bot only goes for a cure it reaches at least this many ticks before its time is up. */
+const CURE_SLACK = 6;
 
 class Brain {
   private readonly cols: number;
@@ -410,13 +412,14 @@ class Brain {
       this.routes.avoid = 0;
     }
 
-    if (calm && tick < this.dawdleUntil) {
-      this.pathLength = 0;
+    // Turned zombie there is no time to loiter.
+    if (me.zombieTicks > 0) {
+      this.hunt(state, me, tick, calm, cover);
       return;
     }
 
-    if (me.zombieTicks > 0) {
-      this.hunt(state, me, tick, calm, cover);
+    if (calm && tick < this.dawdleUntil) {
+      this.pathLength = 0;
       return;
     }
 
@@ -486,10 +489,18 @@ class Brain {
   }
 
   /**
-   * Turned zombie, it lays no charges: it goes for the nearest automaton it could
+   * Turned zombie, it lays no charges and the acid finishes it off when its time is
+   * up: it goes for the cure it can reach first in time - a pickup, a zombie or
+   * another zombie player. Without one it goes for the nearest automaton it could
    * bite, over the cells where it can stay safe; with nobody to bite, it takes cover.
    */
   private hunt(state: GameState, me: PlayerState, tick: number, calm: boolean, cover: number): void {
+    const cure = this.cureNode(state, me);
+    if (cure >= 0) {
+      this.goal = -1;
+      this.follow(tick, this.routes, cure);
+      return;
+    }
     const { routes, base, cols } = this;
     const { havens, havenCount } = routes;
     let best = -1;
@@ -516,6 +527,33 @@ class Brain {
     }
     this.goal = best;
     this.follow(tick, routes, routes.havenNode(base, best));
+  }
+
+  /**
+   * The route node of the cure a zombie bot reaches first, with CURE_SLACK ticks to
+   * spare before its time is up: the cell of a pickup, of a zombie or of another
+   * zombie player, even one it cannot stay on; -1 when there is none in time.
+   */
+  private cureNode(state: GameState, me: PlayerState): number {
+    const { routes, base, cols } = this;
+    const deadline = me.zombieTicks - CURE_SLACK;
+    let best = -1;
+    let bestAt = Infinity;
+    const consider = (cx: number, cy: number): void => {
+      const node = routes.earliestNode(base, cy * cols + cx);
+      if (node < 0) return;
+      const at = routes.arrivalAt(node);
+      if (at < deadline && at < bestAt) {
+        best = node;
+        bestAt = at;
+      }
+    };
+    for (const pk of state.pickups) consider(pk.cx, pk.cy);
+    for (const e of state.enemies) if (e.kind === 'zombie') consider(Math.round(e.x), Math.round(e.y));
+    for (const p of state.players) {
+      if (p.alive && p.index !== me.index && p.zombieTicks > 0) consider(Math.round(p.x), Math.round(p.y));
+    }
+    return best;
   }
 
   /** Nothing to gain: just get out of harm's way (or stay put when there is none). */
@@ -1120,10 +1158,8 @@ class Brain {
 
   /** Last check before stepping towards a cell: will a flame still be there when the walker gets onto it? */
   private wouldBurn(state: GameState, me: PlayerState, cx: number, cy: number): boolean {
-    // Acid and spikes outlast any walk onto them; a shield's invulnerability may not.
-    for (const a of state.acid) {
-      if (a.cx === cx && a.cy === cy && a.timer > me.invulnTicks && me.zombieTicks === 0) return true;
-    }
+    // Acid and spikes outlast any walk onto them, and a shield's invulnerability.
+    if (me.zombieTicks === 0 && acidAtCell(state, cx, cy)) return true;
     for (const s of state.spikes) {
       if (s.cx === cx && s.cy === cy) return true;
     }

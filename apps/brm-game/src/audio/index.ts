@@ -162,6 +162,9 @@ class WebAudioManager implements AudioManager {
         case 'puddleCleared':
           sfx.puddleCleared(voice, panOf(event.cx), event.kind);
           break;
+        case 'acidSpread':
+          sfx.acidSpread(voice, panOf(event.cx));
+          break;
         case 'playerSlowed':
           sfx.playerSlowed(voice, panOf(event.cx));
           break;

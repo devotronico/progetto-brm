@@ -211,6 +211,22 @@ export class RouteSearch {
     return cell * WINDOWS + forecast.spanCount[cell];
   }
 
+  /** The node on which the walker gets onto `cell` the earliest, even if only for a while; -1 when it cannot. */
+  earliestNode(forecast: BlastForecast, cell: number): number {
+    const base = cell * WINDOWS;
+    let best = -1;
+    for (let w = 0, n = forecast.spanCount[cell]; w <= n; w++) {
+      const node = base + w;
+      if (this.closed[node] === 1 && (best < 0 || this.arrive[node] < this.arrive[best])) best = node;
+    }
+    return best;
+  }
+
+  /** When the walker gets onto a node the search has reached. */
+  arrivalAt(node: number): number {
+    return this.arrive[node];
+  }
+
   /** Can the walker get onto this cell at all, even if only for a while? */
   touches(forecast: BlastForecast, cell: number): boolean {
     const base = cell * WINDOWS;
