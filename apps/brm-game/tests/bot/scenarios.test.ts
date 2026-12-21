@@ -7,8 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import type { BotDifficulty } from '../../src/contracts';
 import { createBot } from '../../src/sim/bot';
-import { ringOf, stepGame } from '../../src/sim/game';
-import { CELL, type GameEvent, type GameState, type PlayerInput } from '../../src/sim/types';
+import { SIM } from '../../src/config';
+import { inMineCircle, ringOf, stepGame } from '../../src/sim/game';
+import { CELL, NO_OWNER, type BombState, type GameEvent, type GameState, type PlayerInput } from '../../src/sim/types';
 import { dropPickup, FIELD, newGame, player, setCell, setCrate, stageCharge, teleport } from '../sim/helpers';
 
 const DIFFICULTIES: readonly BotDifficulty[] = ['easy', 'normal', 'hard'];
@@ -29,6 +30,26 @@ function drive(state: GameState, difficulty: BotDifficulty, ticks: number, seed 
 function oldCharge(state: GameState, owner: number, cx: number, cy: number, timer: number, range = 2): void {
   const charge = stageCharge(state, owner, cx, cy, { timer, range });
   charge.placedTick = state.tick - 200;
+}
+
+/** A robot's mine on (cx, cy), left long enough ago for every difficulty to have noticed it. */
+function oldMine(state: GameState, cx: number, cy: number): BombState {
+  const mine: BombState = {
+    id: state.nextId++,
+    owner: NO_OWNER,
+    x: cx,
+    y: cy,
+    slideDir: null,
+    timer: SIM.bombFuseTicks,
+    fuseTicks: SIM.bombFuseTicks,
+    placedTick: state.tick - 200,
+    range: SIM.maxRange,
+    pierce: false,
+    passThrough: [],
+    mine: true,
+  };
+  state.bombs.push(mine);
+  return mine;
 }
 
 function chargesLaidBy(log: readonly GameEvent[], who: number): number {
@@ -234,6 +255,26 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     const log = drive(state, difficulty, 200);
     expect(log.some((e) => e.type === 'explosion')).toBe(true);
     expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('keeps out of the circle of a robot s mine on its way to a pickup', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 9);
+    const mine = oldMine(state, 6, 5);
+    dropPickup(state, 'bomb', 9, 5);
+    const bot = createBot(0, difficulty, 7);
+    const log: GameEvent[] = [];
+    let entered = false;
+    for (let i = 0; i < 400; i++) {
+      log.push(...stepGame(state, [bot.update(state), null]));
+      const me = player(state, 0);
+      if (state.bombs.includes(mine) && inMineCircle(mine, me.x, me.y)) entered = true;
+    }
+    expect(entered).toBe(false);
+    expect(log.some((e) => e.type === 'explosion' && e.bombId === mine.id)).toBe(false);
+    expect(log.some((e) => e.type === 'pickupCollected' && e.player === 0)).toBe(true);
+    expect(player(state, 0).alive).toBe(true);
   });
 
   it('gets away from a slime coming its way', () => {

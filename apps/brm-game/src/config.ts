@@ -109,8 +109,13 @@ export const ENEMY = {
     missileSpeed: 6,
     /** Reach of a missile's blast: a charge as laid at the start of the round. */
     missileRange: SIM.startRange,
-    /** Reach of the charge it leaves when it dies: as far as gunpowder gets. */
-    wreckRange: SIM.maxRange,
+    /** Reach of the blast of the mine it leaves when it dies: as far as gunpowder gets. */
+    mineRange: SIM.maxRange,
+    /**
+     * Radius of the circle of its mine, in tiles from the centre of its cell: it
+     * covers the eight cells around. An automaton that comes into it sets it off.
+     */
+    mineRadius: 1.5,
   },
   slime: {
     /** Tiles per second, whole or split: it never hurries. */

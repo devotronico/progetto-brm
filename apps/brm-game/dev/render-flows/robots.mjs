@@ -2,8 +2,9 @@
  * The robots and their missiles: a loaded robot (eye aglow) next to one that is
  * reloading, a robot firing a missile down a row and the missile in flight, the
  * missile going off on an automaton, a robot kicking a charge away, a robot
- * taken out by a blast and the orange charge it leaves, and a robot riding a
- * collapsing slab down. Checks the stage against the state.
+ * taken out by a blast and the mine it leaves with its circle, an automaton
+ * coming near it (the mine on edge) and walking in (it goes off), and a robot
+ * riding a collapsing slab down. Checks the stage against the state.
  *
  *   node scripts/shot.mjs --url "dev/render-sandbox.html?paused=1" --script dev/render-flows/robots.mjs --out .shots/qa-stage/robots
  */
@@ -83,7 +84,7 @@ export default async function (ctx) {
   assert(kick.probe.robots[0].kicking, 'the kick is on');
   await snap(ctx, 'kick');
 
-  // A blast takes it: it leaves an orange charge of the longest reach.
+  // A blast takes it: it leaves a mine, with its circle on the floor, and no charge drum.
   const killed = await run(ctx, (s) => {
     s.restart();
     s.stage((state, t) => {
@@ -94,11 +95,47 @@ export default async function (ctx) {
       t.bomb(0, 3, 5, { timer: 2, range: 3 });
     });
     const events = s.play(0.6);
-    return { died: events.filter((e) => e.type === 'enemyDied' && e.puddle === 'charge').length, probe: s.probe() };
+    return { died: events.filter((e) => e.type === 'enemyDied' && e.puddle === 'mine').length, probe: s.probe() };
   });
-  assert(killed.died === 1, 'the blast takes the robot and it leaves a charge');
+  assert(killed.died === 1, 'the blast takes the robot and it leaves a mine');
   assert(killed.probe.robots.length === 0, 'no robot left');
-  await snap(ctx, 'wreck');
+  assert(killed.probe.mines.length === 1, 'a mine on stage');
+  assert(killed.probe.charges.length === 0, 'the mine is no charge drum');
+  const settled = await run(ctx, (s) => {
+    s.settle(1);
+    return s.probe();
+  });
+  const mine = settled.mines[0];
+  assert(Math.abs(mine.radius - 1.5) < 0.01, `the circle spreads to the radius, found ${mine.radius}`);
+  assert(mine.alert < 0.05, 'nobody near: the mine is calm');
+  await snap(ctx, 'mine');
+
+  // An automaton comes near: the mine gets on edge; it walks in: off it goes.
+  const near = await run(ctx, (s) => {
+    s.restart();
+    s.stage((state, t) => {
+      t.clear(1, 1, 9, 7);
+      t.player(0, { x: 5, y: 1 });
+      t.player(1, { x: 9, y: 7 });
+      t.player(2, { x: 1, y: 7 });
+      t.player(3, { x: 9, y: 1 });
+      t.mine(5, 5);
+    });
+    s.play(0.6, [{ move: 2, bomb: false }]);
+    return s.probe();
+  });
+  assert(near.mines.length === 1 && near.mines[0].alert > 0.3, 'the mine is on edge');
+  await snap(ctx, 'mine-edge');
+  const tripped = await run(ctx, (s) => {
+    const events = s.play(0.6, [{ move: 2, bomb: false }]);
+    return {
+      blasts: events.filter((e) => e.type === 'explosion' && e.owner === -1 && e.range === 9).length,
+      probe: s.probe(),
+    };
+  });
+  assert(tripped.blasts === 1, 'the automaton sets the mine off');
+  assert(tripped.probe.mines.length === 0, 'the mine is gone');
+  await snap(ctx, 'mine-blast');
 
   const fall = await run(ctx, (s) => {
     s.restart({ roundSeconds: 1 });
@@ -121,7 +158,7 @@ export default async function (ctx) {
   );
   await snap(ctx, 'falling');
 
-  // Close up: one loaded facing the camera, one reloading to the side, a missile, a robot's charge.
+  // Close up: one loaded facing the camera, one reloading to the side, a missile, a robot's mine.
   await run(ctx, (s) => {
     s.restart({ size: { cols: 7, rows: 7 }, roundSeconds: 0 });
     s.stage((state, t) => {
@@ -131,8 +168,7 @@ export default async function (ctx) {
       t.robot(3, 3, { dir: 2 });
       t.robot(2, 1, { dir: 1, reloadTicks: 100 });
       t.missile(4.4, 1, 1);
-      t.bomb(0, 5, 5, { timer: 140, range: 9 });
-      state.bombs[state.bombs.length - 1].owner = -1;
+      t.mine(5, 5);
     });
     s.settle(0.8);
   });

@@ -151,6 +151,29 @@ export function isCrateBurning(state: GameState, cx: number, cy: number): boolea
   return false;
 }
 
+/** A robot's mine no flame has set off yet: its timer stands still, an automaton in its circle sets it off. */
+export function isWaitingMine(bomb: BombState): boolean {
+  return bomb.mine && bomb.timer > SIM.chainTicks;
+}
+
+/** Is the position (x, y) in the circle of this mine (see Robot's mine in types.ts)? */
+export function inMineCircle(bomb: BombState, x: number, y: number): boolean {
+  const dx = x - bomb.x;
+  const dy = y - bomb.y;
+  return dx * dx + dy * dy < ENEMY.robot.mineRadius * ENEMY.robot.mineRadius;
+}
+
+/**
+ * Does this flame, on the cell of this charge, set it off? Any flame does, but a
+ * mine only one lit (or relit) after it was left. `ticked`: the flame timers of
+ * `state.tick` have already ticked down (from step 5 on, and between two ticks).
+ */
+export function flameSetsOff(state: GameState, bomb: BombState, flame: FlameState, ticked = true): boolean {
+  if (!bomb.mine) return true;
+  const lit = state.tick - (ticked ? 0 : 1) - (SIM.flameTicks - flame.timer);
+  return lit > bomb.placedTick;
+}
+
 /** Walking speed in tiles per second on clean floor, whatever the player stands in. */
 export function strideSpeed(p: PlayerState): number {
   return SIM.baseSpeed + SIM.speedStep * p.speedLevel;
@@ -605,8 +628,8 @@ function pickLane(v: number, open: (lane: number) => boolean): number | null {
 
 function tryKick(state: GameState, p: PlayerState, cx: number, cy: number, dir: Dir, events: GameEvent[]): boolean {
   const bomb = bombAtCell(state, cx, cy);
-  // A robot's wreck can be kicked by anybody.
-  if (!bomb || (!p.kick && bomb.owner !== NO_OWNER)) return false;
+  // Nobody kicks a robot's mine.
+  if (!bomb || !p.kick || bomb.mine) return false;
   if (bomb.slideDir !== null || bomb.passThrough.includes(p.index)) return false;
   if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) return false;
   bomb.slideDir = dir;
@@ -694,6 +717,7 @@ function tryPlaceBomb(state: GameState, p: PlayerState, events: GameEvent[]): vo
     range: p.range,
     pierce: p.pierce,
     passThrough,
+    mine: false,
   };
   state.bombs.push(bomb);
   p.activeBombs += 1;
@@ -830,7 +854,7 @@ function robotActs(state: GameState, e: EnemyState, events: GameEvent[]): boolea
     const cx = e.x + DIR_DX[dir]!;
     const cy = e.y + DIR_DY[dir]!;
     const bomb = bombAtCell(state, cx, cy);
-    if (!bomb || bomb.slideDir !== null || bomb.x !== cx || bomb.y !== cy) continue;
+    if (!bomb || bomb.mine || bomb.slideDir !== null || bomb.x !== cx || bomb.y !== cy) continue;
     if (!canBombEnter(state, bomb, cx + DIR_DX[dir]!, cy + DIR_DY[dir]!)) continue;
     bomb.slideDir = dir;
     events.push({ type: 'robotKicked', enemyId: e.id, bombId: bomb.id, dir, cx, cy });
@@ -954,14 +978,17 @@ function fireLaser(state: GameState, e: EnemyState, events: GameEvent[]): void {
 /**
  * The cells a blast will reach within `lead` ticks (see the mummy's pyramid in
  * types.ts): from every charge whose timer is at most `lead` or which stands on
- * a flame. As cell indices.
+ * a flame that sets it off (a mine no flame has set off has no timer to count).
+ * As cell indices. `ticked` as in flameSetsOff.
  */
-function threatenedCells(state: GameState, lead: number): Set<number> {
+function threatenedCells(state: GameState, lead: number, ticked: boolean): Set<number> {
   const cells = new Set<number>();
   for (const b of state.bombs) {
     const cx = Math.round(b.x);
     const cy = Math.round(b.y);
-    if (b.timer > lead && !flameAtCell(state, cx, cy)) continue;
+    const flame = flameAtCell(state, cx, cy);
+    const lit = flame !== null && flameSetsOff(state, b, flame, ticked);
+    if ((b.timer > lead || isWaitingMine(b)) && !lit) continue;
     for (const c of computeBlast(state, cx, cy, b.range, b.pierce, b.id).cells) cells.add(c.cy * state.cols + c.cx);
   }
   return cells;
@@ -974,7 +1001,7 @@ function shelterMummies(state: GameState, events: GameEvent[]): void {
     if (e.kind !== 'mummy' || (!e.sheltered && e.powerTicks > 0)) continue;
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    threats ??= threatenedCells(state, ENEMY.mummy.shelterLeadTicks);
+    threats ??= threatenedCells(state, ENEMY.mummy.shelterLeadTicks, false);
     const threatened = threats.has(cy * state.cols + cx);
     if (e.sheltered) {
       if (threatened || flameAtCell(state, cx, cy)) continue;
@@ -1000,7 +1027,7 @@ function teleportAliens(state: GameState, events: GameEvent[]): EnemyState[] | n
     if (e.kind !== 'alien' || e.powerTicks > 0) continue;
     const fromX = e.x;
     const fromY = e.y;
-    threats ??= threatenedCells(state, ENEMY.alien.dodgeLeadTicks);
+    threats ??= threatenedCells(state, ENEMY.alien.dodgeLeadTicks, false);
     if (!threats.has(Math.round(fromY) * state.cols + Math.round(fromX))) continue;
     const landing = farthestCell(state, e, threats);
     if (landing === null) continue;
@@ -1048,8 +1075,9 @@ function farthestCell(state: GameState, alien: EnemyState, threats: Set<number>)
 /** Where a portal sends a player (see Puddles in types.ts), as a cell index; null when nowhere. */
 function portalLanding(state: GameState): number | null {
   const { cols, rows } = state;
-  const threats = threatenedCells(state, ENEMY.alien.dodgeLeadTicks);
+  const threats = threatenedCells(state, ENEMY.alien.dodgeLeadTicks, true);
   const warning = state.collapse.warningRing;
+  const mines = state.bombs.filter(isWaitingMine);
   const free: number[] = [];
   for (let cy = 1; cy < rows - 1; cy++) {
     for (let cx = 1; cx < cols - 1; cx++) {
@@ -1059,6 +1087,7 @@ function portalLanding(state: GameState): number | null {
       if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
       if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
       if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy)) continue;
+      if (mines.some((m) => inMineCircle(m, cx, cy))) continue;
       // Neither on an enemy nor right next to one.
       if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
       free.push(cell);
@@ -1069,12 +1098,12 @@ function portalLanding(state: GameState): number | null {
 
 /**
  * What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes,
- * an alien a portal, a robot a charge (none when its cell already holds one).
+ * an alien a portal, a robot a mine (none when its cell already holds a charge).
  */
 function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): Leftover | null {
   if (kind === 'robot') {
     if (bombAtCell(state, cx, cy)) return null;
-    state.bombs.push({
+    const mine: BombState = {
       id: state.nextId++,
       owner: NO_OWNER,
       x: cx,
@@ -1083,11 +1112,17 @@ function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy:
       timer: SIM.bombFuseTicks,
       fuseTicks: SIM.bombFuseTicks,
       placedTick: state.tick,
-      range: ENEMY.robot.wreckRange,
+      range: ENEMY.robot.mineRange,
       pierce: false,
-      passThrough: state.players.filter((p) => p.alive && overlapsCell(p.x, p.y, cx, cy)).map((p) => p.index),
-    });
-    return 'charge';
+      passThrough: [],
+      mine: true,
+    };
+    // Whoever is in its circle already does not set it off until it has stepped out.
+    for (const p of state.players) {
+      if (p.alive && inMineCircle(mine, p.x, p.y)) mine.passThrough.push(p.index);
+    }
+    state.bombs.push(mine);
+    return 'mine';
   }
   if (kind === 'slime') {
     if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
@@ -1157,6 +1192,14 @@ function removePickupAt(state: GameState, cx: number, cy: number, events: GameEv
       events.push({ type: 'pickupDestroyed', pickupId: pk.id, kind: pk.kind, cx, cy });
     }
   }
+}
+
+/** Is a living player, other than the ones already there when it was left, in the circle of this mine? */
+function mineTripped(state: GameState, mine: BombState): boolean {
+  for (const p of state.players) {
+    if (p.alive && !mine.passThrough.includes(p.index) && inMineCircle(mine, p.x, p.y)) return true;
+  }
+  return false;
 }
 
 function explode(state: GameState, bomb: BombState, events: GameEvent[]): void {
@@ -1516,12 +1559,13 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   const adventure = state.adventure;
   if (adventure !== null) runGenerator(state, adventure, events);
 
-  // 4. pass-through bookkeeping
+  // 4. pass-through bookkeeping (a mine keeps whoever is still in its circle)
   for (const b of state.bombs) {
     if (b.passThrough.length === 0) continue;
     b.passThrough = b.passThrough.filter((i) => {
       const p = state.players[i];
-      return !!p && p.alive && overlapsCell(p.x, p.y, b.x, b.y);
+      if (!p || !p.alive) return false;
+      return b.mine ? inMineCircle(b, p.x, p.y) : overlapsCell(p.x, p.y, b.x, b.y);
     });
   }
 
@@ -1567,9 +1611,12 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const b of state.bombs) {
       if (b.timer > SIM.chainTicks) {
         const flame = flameAtCell(state, Math.round(b.x), Math.round(b.y));
-        // A robot's wreck is set off only by a flame lit (or relit) after it was left.
-        const lit = flame ? state.tick - (SIM.flameTicks - flame.timer) : 0;
-        if (flame && (b.owner !== NO_OWNER || lit > b.placedTick)) b.timer = SIM.chainTicks;
+        if (flame && flameSetsOff(state, b, flame)) b.timer = SIM.chainTicks;
+      }
+      if (isWaitingMine(b)) {
+        // No fuse: it goes off as soon as an automaton comes into its circle.
+        if (mineTripped(state, b)) exploding.push(b);
+        continue;
       }
       if (b.placedTick !== state.tick) b.timer -= 1;
       if (b.timer <= 0) exploding.push(b);

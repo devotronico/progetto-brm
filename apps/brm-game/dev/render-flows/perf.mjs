@@ -59,6 +59,7 @@ function storm(s, { waves, sync }) {
           range: 4,
           pierce: k % 5 === 0,
           passThrough: [],
+          mine: false,
         });
         state.players[owner].activeBombs += 1;
         k += 1;

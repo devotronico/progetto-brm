@@ -2,7 +2,8 @@
  * The charges ("mortaretti"): a short fat paper drum in the owner's colour with
  * a cream band and a curly fuse. It pulses faster and faster, flashes white when
  * it is about to go, leans and spins while it slides after a kick, and wears a
- * ring of steel spikes when it pierces crates.
+ * ring of steel spikes when it pierces crates. A robot's mine is no drum: it is
+ * drawn with the robots (robots.ts).
  */
 import {
   Color,
@@ -230,6 +231,7 @@ export class ChargesView {
   sync(state: GameState, events: readonly GameEvent[], seats: readonly SeatColors[], arena: ArenaView): void {
     const stamp = ++this.stamp;
     for (const bomb of state.bombs) {
+      if (bomb.mine) continue;
       let view = this.live.get(bomb.id);
       if (!view) {
         view = this.acquire(seats[bomb.owner] ?? MACHINE_SEAT);

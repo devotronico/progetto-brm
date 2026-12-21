@@ -17,8 +17,9 @@ const SEATS: readonly SeatColors[] = SLOT_LOOKS.map((look) => ({
 }));
 
 /**
- * Colours of what belongs to no seat: the robots' missiles and the charges they
- * leave (owner NO_OWNER). Hot machine orange; slot -1 keys its charge drum.
+ * Colours of what belongs to no seat: the robots' missiles and the mines they
+ * leave (owner NO_OWNER), and their flames. Hot machine orange; slot -1 keys a
+ * charge drum, should a charge of nobody's ever be drawn as one.
  */
 export const MACHINE_SEAT: SeatColors = {
   look: { slot: -1, name: 'Robot', color: '#ff8a2a', dark: '#5a3a1c', light: '#ffd0a0' },

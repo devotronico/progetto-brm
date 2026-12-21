@@ -4,7 +4,7 @@
  * it touches, dies in a blast and leaves an acid puddle behind; the slime that
  * splits in two at the first blast and leaves slowing goo at the second; the
  * mummy under its pyramid and its spikes; the alien, its laser, its teleport and
- * its portal; the robot, its missiles, its kicks and the charge it leaves.
+ * its portal; the robot, its missiles, its kicks and the mine it leaves.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -14,6 +14,7 @@ import {
   DIR,
   NO_OWNER,
   type ArenaDef,
+  type BombState,
   type EnemyState,
   type GameState,
   type PlacedEnemy,
@@ -38,6 +39,7 @@ import {
   step,
   teleport,
   theEvent,
+  walkStep,
 } from './helpers';
 
 const WANDER_STEP = ENEMY.zombie.speed / TICK_RATE;
@@ -904,37 +906,165 @@ describe('enemies · robot', () => {
     expect(charge).toMatchObject({ x: 11, y: 4, slideDir: null });
   });
 
-  it('dies in a blast and leaves a charge of the longest reach, which anyone may kick and only a newer flame sets off', () => {
+  /** A robot on (cx, cy) taken out by a flame of player 1: returns the mine it leaves, once that flame is out. */
+  function mineOf(s: GameState, cx: number, cy: number): BombState {
+    stageFlame(s, cx, cy, 1);
+    const log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'robot', puddle: 'mine' });
+    run(s, 2);
+    expect(s.flames).toEqual([]);
+    const mine = s.bombs.find((b) => b.mine);
+    if (!mine) throw new Error('no mine');
+    return mine;
+  }
+  const RADIUS = ENEMY.robot.mineRadius;
+
+  it('dies in a blast and leaves a mine of the longest reach, which no time and no old flame set off', () => {
     const s = hall([robot(6, 4)]);
     stageFlame(s, 6, 4, 1, 20);
-    let log = step(s);
-    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'robot', killedBy: 1, puddle: 'charge' });
-    const wreck = s.bombs[0]!;
-    expect(wreck).toMatchObject({
+    const log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'robot', killedBy: 1, puddle: 'mine' });
+    const mine = s.bombs[0]!;
+    expect(mine).toMatchObject({
       owner: NO_OWNER,
       x: 6,
       y: 4,
-      range: ENEMY.robot.wreckRange,
-      timer: SIM.bombFuseTicks,
+      range: ENEMY.robot.mineRange,
+      pierce: false,
+      mine: true,
       slideDir: null,
+      passThrough: [],
+      timer: SIM.bombFuseTicks,
     });
-    // The flames of the blast that left it do not set it off.
-    run(s, 25);
-    expect(wreck.timer).toBe(SIM.bombFuseTicks - 25);
-    // Player 0 has no kick, and kicks it all the same.
-    expect(player(s, 0).kick).toBe(false);
-    teleport(s, 0, 7, 4);
+    expect(ENEMY.robot.mineRange).toBe(SIM.maxRange);
+    // Neither the flames of the blast that left it nor the passing of time set it off.
+    expect(eventsOf(run(s, SIM.bombFuseTicks * 3), 'explosion')).toEqual([]);
+    expect(mine.timer).toBe(SIM.bombFuseTicks);
+    expect(s.bombs).toEqual([mine]);
+  });
+
+  it('an automaton walking into its circle sets it off on that very tick: a blast as far as gunpowder gets', () => {
+    const s = hall([robot(6, 4)]);
+    const mine = mineOf(s, 6, 4);
+    teleport(s, 0, 10, 4);
+    const log = run(s, 60, only(0, go(DIR.Left)));
+    const blast = theEvent(log, 'explosion');
+    expect(blast).toMatchObject({ bombId: mine.id, owner: NO_OWNER, cx: 6, cy: 4, range: SIM.maxRange, pierce: false });
+    // Down the whole row of the hall, both ways.
+    expect(blast.reach[DIR.Left]).toBe(5);
+    expect(blast.reach[DIR.Right]).toBe(5);
+    const died = theEvent(log, 'playerDied');
+    expect(died).toMatchObject({ player: 0, cause: 'blast', killedBy: null, tick: blast.tick });
+    // It went off as soon as the automaton was closer than the radius, not a step later.
+    expect(died.x).toBeLessThan(6 + RADIUS);
+    expect(died.x).toBeGreaterThanOrEqual(6 + RADIUS - walkStep() - 1e-9);
+    expect(s.bombs).toEqual([]);
+  });
+
+  it('its circle covers the eight cells around: coming in by a corner sets it off too, out of its blast', () => {
+    const s = newGame(withEnemies(openArena(11, 9), [robot(5, 4)]), { players: 2 });
+    teleport(s, 0, 6, 7);
+    teleport(s, 1, 9, 1);
+    const mine = mineOf(s, 5, 4);
+    let log: ReturnType<typeof step> = [];
+    for (let i = 0; i < 60 && log.length === 0; i++) log = eventsOf(step(s, only(0, go(DIR.Up))), 'explosion');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ bombId: mine.id });
+    const p = player(s, 0);
+    // In the cell below and to the right of the mine, inside the circle, beside the cross of its blast.
+    expect(p.x).toBe(6);
+    expect(Math.round(p.y)).toBe(5);
+    expect(Math.hypot(p.x - 5, p.y - 4)).toBeLessThan(RADIUS);
+    expect(Math.hypot(p.x - 5, p.y + walkStep() - 4)).toBeGreaterThanOrEqual(RADIUS - 1e-9);
+    run(s, SIM.flameTicks + 5);
+    expect(p.alive).toBe(true);
+  });
+
+  it('an automaton in its circle when it is left does not set it off until it steps out and comes back', () => {
+    const s = hall([robot(6, 4)]);
+    teleport(s, 0, 7.4, 4);
+    const mine = mineOf(s, 6, 4);
+    expect(mine.passThrough).toEqual([0]);
+    expect(eventsOf(run(s, 30), 'explosion')).toEqual([]);
+    // Out of the circle: off the list.
+    let log = run(s, 3, only(0, go(DIR.Right)));
+    expect(player(s, 0).x).toBeGreaterThanOrEqual(6 + RADIUS);
+    expect(mine.passThrough).toEqual([]);
+    expect(eventsOf(log, 'explosion')).toEqual([]);
+    // Back in: off it goes.
     log = run(s, 3, only(0, go(DIR.Left)));
-    expect(theEvent(log, 'bombKicked')).toMatchObject({ by: 0, dir: DIR.Left });
-    teleport(s, 0, 11, 1);
-    run(s, 45);
-    expect(wreck).toMatchObject({ x: 1, y: 4, slideDir: null });
-    // A newer blast reaching it does.
-    stageCharge(s, 1, 3, 4, { timer: 1, range: 2 });
+    expect(theEvent(log, 'explosion')).toMatchObject({ bombId: mine.id });
+    expect(player(s, 0).alive).toBe(false);
+  });
+
+  it('an invulnerable zombie automaton sets it off as well, and lives', () => {
+    const s = hall([robot(6, 4)]);
+    const mine = mineOf(s, 6, 4);
+    const p = teleport(s, 0, 7, 4);
+    p.zombieTicks = 300;
+    p.invulnTicks = 300;
+    const log = step(s);
+    expect(theEvent(log, 'explosion')).toMatchObject({ bombId: mine.id });
+    run(s, SIM.flameTicks);
+    expect(p.alive).toBe(true);
+  });
+
+  it('enemies do not set it off and robots do not kick it; it stops them like a charge', () => {
+    const s = hall([robot(6, 4), robot(4, 4)]);
+    const other = enemy(s, 1);
+    other.reloadTicks = 9999;
+    other.dir = DIR.Right;
+    const mine = mineOf(s, 6, 4);
+    const log = run(s, 300);
+    expect(eventsOf(log, 'robotKicked')).toEqual([]);
+    expect(eventsOf(log, 'explosion')).toEqual([]);
+    expect(mine).toMatchObject({ x: 6, y: 4, slideDir: null });
+    // The robot stayed on its side of the mine.
+    expect(other.x).toBeLessThan(6);
+  });
+
+  it('a newer blast reaching it sets it off like a charge; the blast that left it does not', () => {
+    const s = hall([robot(6, 4)]);
+    stageCharge(s, 1, 3, 4, { timer: 1, range: 3 });
+    let log = step(s);
+    expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'robot', killedBy: 1, puddle: 'mine' });
+    const mine = s.bombs.find((b) => b.mine)!;
+    expect(eventsOf(run(s, SIM.flameTicks + 10), 'explosion')).toEqual([]);
+    const charge = stageCharge(s, 1, 3, 4, { timer: 1, range: 3 });
     log = run(s, SIM.chainTicks + 2);
     const blasts = eventsOf(log, 'explosion');
-    expect(blasts).toHaveLength(2);
-    expect(blasts[1]).toMatchObject({ bombId: wreck.id, owner: NO_OWNER, range: ENEMY.robot.wreckRange });
+    expect(blasts.map((b) => b.bombId)).toEqual([charge.id, mine.id]);
+    expect(blasts[1]!.tick - blasts[0]!.tick).toBe(SIM.chainTicks);
+    expect(blasts[1]).toMatchObject({ owner: NO_OWNER, range: ENEMY.robot.mineRange });
+  });
+
+  it('a portal never drops a player into the circle of a mine', () => {
+    const s = newGame(arena(['#######', '#1--3-#', '#-----#', '#4--2-#', '#######', '#######', '#######']));
+    // A mine on (2, 2): its circle holds the whole left of the room. Every other cell but (5, 3) is taken.
+    s.bombs.push({
+      id: s.nextId++,
+      owner: NO_OWNER,
+      x: 2,
+      y: 2,
+      slideDir: null,
+      timer: SIM.bombFuseTicks,
+      fuseTicks: SIM.bombFuseTicks,
+      placedTick: 0,
+      range: ENEMY.robot.mineRange,
+      pierce: false,
+      passThrough: [],
+      mine: true,
+    });
+    s.portals.push({ cx: 4, cy: 1 });
+    s.goo.push({ cx: 5, cy: 1 }, { cx: 4, cy: 2 });
+    s.spikes.push({ cx: 5, cy: 2 });
+    s.acid.push({ cx: 4, cy: 3, timer: 900 });
+    teleport(s, 0, 4, 2);
+    teleport(s, 1, 5, 3);
+    player(s, 0).invulnTicks = 900;
+    const log = run(s, 40, only(0, go(DIR.Up)));
+    expect(theEvent(log, 'playerTeleported')).toMatchObject({ player: 0, cx: 5, cy: 3 });
+    expect(eventsOf(log, 'explosion')).toEqual([]);
   });
 });
 

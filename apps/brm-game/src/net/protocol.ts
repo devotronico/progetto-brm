@@ -34,8 +34,9 @@ import type { AdventureOutcome, ArenaDef, Dir, PlayerInput } from '../sim/types'
  * 4: custom maps - the options of a room and the settings of a match may carry the map itself.
  * 5: enemies - a custom map may carry zombies, slimes, mummies, aliens and robots, which every computer of the room simulates.
  * 6: the adventure - the mode and the world of a room, the stage of a round, the outcome of a map.
+ * 7: the robot's mine - a robot leaves a mine that goes off when an automaton comes near, instead of a charge with a fuse.
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';

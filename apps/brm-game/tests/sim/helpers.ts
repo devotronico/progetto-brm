@@ -330,6 +330,7 @@ export function stageCharge(
     range: overrides.range ?? p.range,
     pierce: overrides.pierce ?? p.pierce,
     passThrough: [],
+    mine: false,
   };
   state.bombs.push(charge);
   p.activeBombs += 1;

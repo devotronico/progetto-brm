@@ -51,6 +51,7 @@ describe('charges · placement', () => {
         range: 4,
         pierce: true,
         passThrough: [0],
+        mine: false,
       },
     ]);
     expect(events).toEqual([{ type: 'bombPlaced', tick: 5, bombId: id, owner: 0, cx: 4, cy: 3 }]);

@@ -1,16 +1,26 @@
 /**
  * Blast forecast for the CPU players.
  *
- * Replays the fuse of every charge on the field — chain reactions, crates that
+ * Replays the fuse of every charge on the field (and when a robot's mine may be
+ * set off) — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
- * about to collapse, acid puddles, the enemies walking about and the players
- * turned zombie — and records for each cell when it will be lethal ("spans",
+ * about to collapse, acid puddles, the enemies walking about, the players
+ * turned zombie and the robots' mines — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
  * forecast is rebuilt without allocating.
  */
 import { ENEMY, SIM, TICK_RATE } from '../config';
-import { bombAtCell, overlapsCell, playerSpeed, ringOf } from './game';
+import {
+  bombAtCell,
+  flameAtCell,
+  flameSetsOff,
+  inMineCircle,
+  isWaitingMine,
+  overlapsCell,
+  playerSpeed,
+  ringOf,
+} from './game';
 import {
   CELL,
   DIR_DX,
@@ -32,6 +42,8 @@ const MAX_CHARGES = 48;
 const ENEMY_REACH_CELLS = 3;
 /** Two spans closer than this are stored as one: such a short lull is of no use to anybody. */
 const MIN_LULL = 5;
+/** A robot's mine counts as about to go off when another automaton could walk into its circle within this many ticks. */
+const MINE_WATCH_TICKS = 60;
 
 export interface ForecastView {
   /** Index of the player the forecast is made for. */
@@ -90,7 +102,7 @@ export class BlastForecast {
   private readonly chargeRange = new Uint8Array(MAX_CHARGES);
   private readonly chargePierce = new Uint8Array(MAX_CHARGES);
   private readonly chargeBlind = new Uint8Array(MAX_CHARGES);
-  private readonly chargeMine = new Uint8Array(MAX_CHARGES);
+  private readonly chargeOwn = new Uint8Array(MAX_CHARGES);
   private readonly chargeOwner = new Int8Array(MAX_CHARGES);
   private readonly chargeDone = new Uint8Array(MAX_CHARGES);
   private chargeCount = 0;
@@ -142,12 +154,16 @@ export class BlastForecast {
       if (b.owner !== view.viewer && state.tick - b.placedTick < view.reactionTicks) continue;
       const cell = b.slideDir === null ? Math.round(b.y) * cols + Math.round(b.x) : restingCell(state, b);
       this.chargeCell[count] = cell;
-      this.chargeTime[count] = flameNow[cell] === 1 ? Math.min(b.timer, SIM.chainTicks) : b.timer;
+      this.chargeTime[count] = isWaitingMine(b)
+        ? mineFuse(state, b, view.viewer)
+        : flameNow[cell] === 1
+          ? Math.min(b.timer, SIM.chainTicks)
+          : b.timer;
       this.chargeFrom[count] = 0;
       this.chargeRange[count] = b.range;
       this.chargePierce[count] = b.pierce ? 1 : 0;
       this.chargeBlind[count] = misjudged(b.id, view) ? 1 : 0;
-      this.chargeMine[count] = b.owner === view.viewer ? 1 : 0;
+      this.chargeOwn[count] = b.owner === view.viewer ? 1 : 0;
       this.chargeOwner[count] = b.owner;
       this.chargeDone[count] = 0;
       if (chargeAt[cell] < 0) chargeAt[cell] = count;
@@ -182,13 +198,14 @@ export class BlastForecast {
       if (next === this.existing) {
         this.plannedBlastAt = at;
         this.plannedCrates = crates;
-      } else if (this.chargeMine[next] === 1 && at < this.ownNextBlast) {
+      } else if (this.chargeOwn[next] === 1 && at < this.ownNextBlast) {
         this.ownNextBlast = at;
       }
     }
 
     this.addCollapses(state, view.collapseLead);
     this.addEnemies(state, view.viewer);
+    this.addMines(state, view);
   }
 
   /** Will anything lethal happen on this cell from now on? */
@@ -231,7 +248,7 @@ export class BlastForecast {
     this.chargeRange[index] = planned.range;
     this.chargePierce[index] = planned.pierce ? 1 : 0;
     this.chargeBlind[index] = 0;
-    this.chargeMine[index] = 0;
+    this.chargeOwn[index] = 0;
     this.chargeDone[index] = 0;
     if (grid[planned.cell] === CELL.Empty) this.openAt[planned.cell] = NEVER;
     this.chargeCount = index + 1;
@@ -415,6 +432,24 @@ export class BlastForecast {
     }
   }
 
+  /**
+   * The circle of a robot's mine no flame has set off is kept off like spikes,
+   * for as long as the mine lies there: whoever walks into it sets the mine off.
+   * Every cell whose centre lies in it, the eight around included. Mines laid
+   * too recently to be perceived are left out, as in the charges.
+   */
+  private addMines(state: GameState, view: ForecastView): void {
+    const { cols } = state;
+    for (const b of state.bombs) {
+      if (!isWaitingMine(b) || state.tick - b.placedTick < view.reactionTicks) continue;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (inMineCircle(b, b.x + dx, b.y + dy)) this.addSpan((b.y + dy) * cols + b.x + dx, 0, NEVER);
+        }
+      }
+    }
+  }
+
   /** Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative ticks `floor` and `until`. */
   private addHunter(
     state: GameState,
@@ -525,6 +560,25 @@ function misjudged(bombId: number, view: ForecastView): boolean {
   if (view.chainBlindness <= 0) return false;
   const h = Math.imul(bombId ^ view.salt, 0x9e3779b1) >>> 0;
   return h / 4294967296 < view.chainBlindness;
+}
+
+/**
+ * When a robot's mine no flame has set off yet goes off, as a relative tick: right
+ * after a flame lit on it after it was left; otherwise when the nearest other
+ * automaton could walk into its circle, if that is soon (MINE_WATCH_TICKS); else
+ * NEVER. A blast reaching it later is the forecast's chain reaction.
+ */
+function mineFuse(state: GameState, mine: BombState, viewer: number): number {
+  const flame = flameAtCell(state, mine.x, mine.y);
+  // A flame with one tick left is gone before the charges are looked at.
+  if (flame && flame.timer >= 2 && flameSetsOff(state, mine, flame)) return SIM.chainTicks;
+  let soonest = NEVER;
+  for (const p of state.players) {
+    if (!p.alive || p.index === viewer || mine.passThrough.includes(p.index)) continue;
+    const gap = Math.hypot(p.x - mine.x, p.y - mine.y) - ENEMY.robot.mineRadius;
+    soonest = Math.min(soonest, Math.max(1, Math.ceil((gap * TICK_RATE) / playerSpeed(p))));
+  }
+  return soonest <= MINE_WATCH_TICKS ? soonest : NEVER;
 }
 
 /** Cell on which a sliding charge will be when it stops or goes off, with the field as it is now. */

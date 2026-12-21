@@ -392,7 +392,7 @@ export const T = {
     },
     robot: {
       name: 'Robot',
-      effect: 'Spara missili, calcia, lascia un mortaretto.',
+      effect: 'Spara missili, calcia, lascia una mina.',
     },
   } satisfies Record<EnemyKind, { name: string; effect: string }>,
 

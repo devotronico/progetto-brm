@@ -4,7 +4,7 @@
  * independently of) the real one. Every call is also counted on
  * `window.__renderLog`, for the flow scripts.
  */
-import { ADVENTURE } from '../../src/config';
+import { ADVENTURE, ENEMY } from '../../src/config';
 import {
   SLOT_LOOKS,
   type CameraMode,
@@ -322,9 +322,25 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
     for (const bomb of current.bombs) {
       const x = px(bomb.x) + cell / 2;
       const y = py(bomb.y) + cell / 2;
+      if (bomb.mine) {
+        // A robot's mine: a steel disc in the circle that sets it off.
+        ctx.strokeStyle = 'rgba(255, 138, 42, 0.8)';
+        ctx.lineWidth = Math.max(1.5, cell * 0.05);
+        ctx.beginPath();
+        ctx.arc(x, y, cell * ENEMY.robot.mineRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#4b525c';
+        ctx.beginPath();
+        ctx.arc(x, y, cell * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff3b1f';
+        ctx.beginPath();
+        ctx.arc(x, y, cell * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       const pulse = 0.3 + 0.05 * Math.sin((bomb.fuseTicks - bomb.timer) * 0.35);
-      // A robot's charge is machine orange.
-      ctx.fillStyle = bomb.owner < 0 ? '#ff8a2a' : '#c92a2a';
+      ctx.fillStyle = '#c92a2a';
       ctx.beginPath();
       ctx.arc(x, y, cell * pulse, 0, Math.PI * 2);
       ctx.fill();

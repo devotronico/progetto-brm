@@ -28,14 +28,17 @@
  *      and shoots, or a robot kicks a charge or fires a missile (see ENEMIES);
  *      then every living enemy that touches a player bites it.
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
- *      loses the right to walk through it).
+ *      loses the right to walk through it; one out of the circle of a robot's
+ *      mine leaves its list, see Robot's mine).
  *   5. Flames, burning crates, acid puddles, the flame guard of split slimes,
  *      the power of mummies and aliens and the reload of aliens and robots:
  *      timers tick down, expired ones are removed (a crate that finishes burning
  *      becomes Empty and reveals its loot).
  *   6. Charges: any charge standing on a flame has its timer clamped to
- *      SIM.chainTicks; then every timer ticks down; charges at 0 explode in
- *      ascending id order; an explosion wipes the acid and goo on every cell it
+ *      SIM.chainTicks (a robot's mine only by a flame newer than itself); then
+ *      every timer ticks down, except the one of a mine no flame has set off,
+ *      which goes off at once with an automaton in its circle; charges at 0
+ *      (and those mines) explode in ascending id order; an explosion wipes the acid and goo on every cell it
  *      reaches (event puddleCleared): acid, goo, spikes and portals. Then the
  *      missiles fly, in id order, and one that hits explodes (see Robot).
  *      (Flames created now are processed from the next tick,
@@ -85,7 +88,7 @@
  *    `passThrough`.
  *  - Kick: a player with `kick`, standing exactly on a cell centre, whose move is
  *    blocked by a resting charge on the next cell (and who is not in its
- *    passThrough list) sends it sliding in that direction — provided the cell
+ *    passThrough list; never a robot's mine) sends it sliding in that direction — provided the cell
  *    beyond is free for it. The player does not move on that tick.
  *  - A sliding charge moves SIM.bombSlideSpeed tiles/s. Each time it is on a cell
  *    centre it checks the next cell and stops (resting, snapped to the centre)
@@ -159,7 +162,7 @@
  *    cell it covers, who loses the shield or dies (cause 'laser', killedBy null;
  *    an invulnerable player stops the beam unharmed).
  *  - Robot: wanders at ENEMY.robot.speed and never chases. On a cell centre:
- *      · kick: a resting charge on a cell next to it (heading, right, left,
+ *      · kick: a resting charge (not a mine) on a cell next to it (heading, right, left,
  *        back) whose cell beyond is free for it gets kicked away, sliding as
  *        from a player's kick (event robotKicked); the robot then heads the
  *        other way and stays put on that tick;
@@ -176,11 +179,20 @@
  *    is a charge's (event explosion with bombId = the missile's id): range
  *    ENEMY.robot.missileRange, no pierce, owner NO_OWNER. Flames with owner
  *    NO_OWNER credit nobody: whoever they kill has killedBy null.
- *  - Robot's wreck: a robot that dies in a blast leaves a charge on its cell
- *    (unless one is there): owner NO_OWNER, timer SIM.bombFuseTicks, range
- *    ENEMY.robot.wreckRange, every player overlapping the cell in passThrough.
- *    Any player may kick it, kick pickup or not. It chains like any charge, but
- *    only from a flame newer than itself (not from the blast that left it).
+ *  - Robot's mine: a robot that dies in a blast leaves a mine on its cell
+ *    (unless a charge is there): a charge with `mine` set, owner NO_OWNER, range
+ *    ENEMY.robot.mineRange, no pierce, timer = fuseTicks = SIM.bombFuseTicks.
+ *    It is solid like any charge, but nobody kicks it, robots included. Its
+ *    circle holds every position closer than ENEMY.robot.mineRadius to the
+ *    centre of its cell ((x - cx)² + (y - cy)² < radius²): the eight cells
+ *    around, up to their centres. Every living player in the circle when it is
+ *    left goes into its passThrough and does not set it off; one leaves the list
+ *    as soon as it is out of the circle (step 4). Its timer stands still: in
+ *    step 6 a mine goes off on that very tick when a living player (zombie or
+ *    invulnerable too) not in its list is in its circle; enemies never set it
+ *    off. A flame newer than itself (not the blast that left it) sets it off as
+ *    any charge: timer SIM.chainTicks, then it ticks down. Its blast is a
+ *    charge's (event explosion with the mine's id, owner NO_OWNER).
  *  - Alien's teleport. With powerTicks === 0, an alien whose rounded cell is
  *    threatened (as for the pyramid, with ENEMY.alien.dodgeLeadTicks) jumps,
  *    before moving, to the free cell farthest from the automata: an Empty cell
@@ -215,7 +227,8 @@
  *    picked with the round's random generator (event playerTeleported): Empty,
  *    with no charge, flame, puddle, portal, pyramid or pickup, not threatened
  *    (ENEMY.alien.dodgeLeadTicks), not on the ring flashing its warning, with no
- *    enemy on it or next to it. With no such cell nothing happens. Puddles block nobody and no blast,
+ *    enemy on it or next to it, its centre out of the circle of every robot's
+ *    mine no flame has set off. With no such cell nothing happens. Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
@@ -493,7 +506,7 @@ export interface GameConfig {
   loot?: boolean;
 }
 
-/** The owner of charges and flames that belong to no player: a robot's missiles and wrecks. */
+/** The owner of charges and flames that belong to no player: a robot's missiles and mines. */
 export const NO_OWNER = -1;
 
 /** A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an alien's laser, a trap of the adventure. */
@@ -534,14 +547,14 @@ export interface PlayerState {
 
 export interface BombState {
   id: number;
-  /** Index of the player who placed it; NO_OWNER for the charge a robot leaves. */
+  /** Index of the player who placed it; NO_OWNER for the mine a robot leaves. */
   owner: number;
   /** Position in tile units; integers while resting. */
   x: number;
   y: number;
   /** Direction of travel while sliding after a kick, null when resting. */
   slideDir: Dir | null;
-  /** Ticks left before detonation. */
+  /** Ticks left before detonation; a mine's stands still at `fuseTicks` until a flame sets it off. */
   timer: number;
   /** Fuse length it started with (for animations). */
   fuseTicks: number;
@@ -549,8 +562,13 @@ export interface BombState {
   placedTick: number;
   range: number;
   pierce: boolean;
-  /** Indices of players that may still walk through it (they overlapped it when placed). */
+  /**
+   * Indices of players that may still walk through it (they overlapped it when placed).
+   * A mine's: the players already in its circle when it was left, who do not set it off.
+   */
   passThrough: number[];
+  /** A robot's mine (see Robot's mine): no fuse, it goes off when an automaton comes into its circle. */
+  mine: boolean;
 }
 
 export interface FlameState {
@@ -558,7 +576,7 @@ export interface FlameState {
   cy: number;
   /** Ticks left. */
   timer: number;
-  /** Index of the player whose charge produced it; NO_OWNER for a robot's missile or wreck. */
+  /** Index of the player whose charge produced it; NO_OWNER for a robot's missile or mine. */
   owner: number;
 }
 
@@ -642,8 +660,8 @@ export interface MissileState {
 
 /** What a dead enemy leaves on its cell and a blast can wipe. */
 export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal';
-/** What a dead enemy leaves on its cell: a puddle, or a robot's charge. */
-export type Leftover = PuddleKind | 'charge';
+/** What a dead enemy leaves on its cell: a puddle, or a robot's mine. */
+export type Leftover = PuddleKind | 'mine';
 
 export interface CollapseState {
   /** How many rings will collapse in total (0 when sudden death is off). */
@@ -755,9 +773,9 @@ export type GameEvent =
   | { type: 'bombStopped'; bombId: number; cx: number; cy: number }
   | {
       type: 'explosion';
-      /** The charge, or the robot's missile, that went off. */
+      /** The charge (a robot's mine too), or the robot's missile, that went off. */
       bombId: number;
-      /** NO_OWNER for a robot's missile or wreck. */
+      /** NO_OWNER for a robot's missile or mine. */
       owner: number;
       cx: number;
       cy: number;

@@ -87,7 +87,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemyDied', enemyId: 4, kind: 'zombie', cause: 'fall', killedBy: null, x: 1, y: 2, puddle: null },
     { type: 'enemyDied', enemyId: 7, kind: 'mummy', cause: 'blast', killedBy: 2, x: 6, y: 2, puddle: 'spikes' },
     { type: 'enemyDied', enemyId: 8, kind: 'alien', cause: 'blast', killedBy: 3, x: 2, y: 5, puddle: 'portal' },
-    { type: 'enemyDied', enemyId: 9, kind: 'robot', cause: 'blast', killedBy: null, x: 8, y: 5, puddle: 'charge' },
+    { type: 'enemyDied', enemyId: 9, kind: 'robot', cause: 'blast', killedBy: null, x: 8, y: 5, puddle: 'mine' },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],

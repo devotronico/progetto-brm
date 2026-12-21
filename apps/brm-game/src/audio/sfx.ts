@@ -150,11 +150,12 @@ export function enemyDied(v: Voice, pan: number, puddle: Leftover | null): void 
     noise(v, { filter: 'highpass', from: 3800, to: 6000, duration: 0.7, gain: 0.07, pan, at: 0.12, attack: 0.1 });
   if (puddle === 'goo')
     tone(v, { type: 'sine', from: 140, via: [90, 0.5], to: 60, duration: 0.35, gain: 0.22, pan, at: 0.1 });
-  if (puddle === 'charge') {
-    // Scrap metal crashing down, then a fuse catching.
+  if (puddle === 'mine') {
+    // Scrap metal crashing down, then the mine arming with two short beeps.
     noise(v, { filter: 'bandpass', from: 2600, to: 900, q: 2, duration: 0.3, gain: 0.18, pan, at: 0.05 });
     tone(v, { type: 'square', from: 340, to: 160, duration: 0.18, gain: 0.08, pan, at: 0.08 });
-    noise(v, { filter: 'highpass', from: 5000, to: 7000, duration: 0.4, gain: 0.06, pan, at: 0.3, attack: 0.05 });
+    tone(v, { type: 'square', from: 1480, duration: 0.07, gain: 0.06, pan, at: 0.34 });
+    tone(v, { type: 'square', from: 1980, duration: 0.09, gain: 0.06, pan, at: 0.46 });
   }
   if (puddle === 'portal') {
     // A hole in space opening with a hum.

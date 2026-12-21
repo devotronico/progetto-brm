@@ -111,6 +111,8 @@ interface StageTools {
   robot(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A robot's missile at (x, y) flying along `dir`. */
   missile(x: number, y: number, dir: Dir): void;
+  /** A robot's mine on (cx, cy), left a while ago (`fresh`: just now, so that it pops up). */
+  mine(cx: number, cy: number, fresh?: boolean): BombState;
   /** An acid puddle on (cx, cy) with `timer` ticks left (default: just spilled). */
   acid(cx: number, cy: number, timer?: number): void;
   /** Adventure maps: patches the generator (its cell turns Empty with hp 0, Wall otherwise). */
@@ -521,6 +523,7 @@ function boot(): void {
         range: extra.range ?? p.range,
         pierce: extra.pierce ?? p.pierce,
         passThrough: [],
+        mine: false,
       };
       target.bombs.push(bomb);
       p.activeBombs += 1;
@@ -580,6 +583,24 @@ function boot(): void {
     },
     missile(x, y, dir) {
       target.missiles.push({ id: target.nextId++, x, y, dir });
+    },
+    mine(cx, cy, fresh = false) {
+      const mine: BombState = {
+        id: target.nextId++,
+        owner: -1,
+        x: cx,
+        y: cy,
+        slideDir: null,
+        timer: SIM.bombFuseTicks,
+        fuseTicks: SIM.bombFuseTicks,
+        placedTick: fresh ? target.tick : target.tick - 120,
+        range: ENEMY.robot.mineRange,
+        pierce: false,
+        passThrough: [],
+        mine: true,
+      };
+      target.bombs.push(mine);
+      return mine;
     },
     generator(patch) {
       const generator = target.adventure?.generator;
