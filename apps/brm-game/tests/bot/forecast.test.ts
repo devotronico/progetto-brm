@@ -4,7 +4,8 @@
  * blast is expected down its cross as soon as another automaton could walk into
  * that circle, or right after a flame that sets it off; around Pulcinella's
  * firecracker, which only its own fuse sets off; around a ghost, which may walk
- * through crates and charges, and around the soul of a dead one.
+ * through crates and charges, and around the soul of a dead one; around a vampire's
+ * bat, which is faster than any other enemy.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -184,5 +185,20 @@ describe('bot forecast · ghosts and their souls', () => {
     // Too far for the ghost to feel it: a sphere of light and nothing more.
     const far = withSoul(10, 8);
     expect(forecast(far).isThreatened(cell(far, 4, 2))).toBe(false);
+  });
+});
+
+describe('bot forecast · vampires', () => {
+  it('expects the bat of a vampire sooner than the vampire', () => {
+    const due = (bat: boolean): number => {
+      const state = newGame({ ...FIELD, enemies: [{ cx: 4, cy: 5, kind: 'vampire' }] }, { players: 2 });
+      teleport(state, 0, 1, 1);
+      teleport(state, 1, 1, 9);
+      Object.assign(state.enemies[0]!, { dir: 1, bat, bats: bat ? 0 : 1 });
+      return forecast(state).firstThreat(cell(state, 7, 5));
+    };
+    const reach = 3 - ENEMY.reach;
+    expect(due(false)).toBe(Math.floor((reach * TICK_RATE) / ENEMY.vampire.chaseSpeed));
+    expect(due(true)).toBe(Math.floor((reach * TICK_RATE) / ENEMY.vampire.batChaseSpeed));
   });
 });

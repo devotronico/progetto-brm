@@ -266,8 +266,10 @@ export function mayEnter(state: GameState, e: EnemyState, cx: number, cy: number
   return (cell === CELL.Empty || cell === CELL.Crate) && pyramidAtCell(state, cx, cy) === null;
 }
 
-/** Walking speed of an enemy in tiles per second: some kinds run while they chase. */
+/** Walking speed of an enemy in tiles per second: some kinds run while they chase, a vampire as long as it is mist. */
 export function enemySpeed(e: EnemyState): number {
+  if (e.bat) return e.chasing ? ENEMY.vampire.batChaseSpeed : ENEMY.vampire.batSpeed;
+  if (e.mistTicks > 0) return ENEMY.vampire.chaseSpeed;
   const tuning = ENEMY[e.kind];
   return e.chasing && 'chaseSpeed' in tuning ? tuning.chaseSpeed : tuning.speed;
 }
@@ -563,6 +565,9 @@ function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir)
     crates: kind === 'pulcinella' ? ENEMY.pulcinella.crates : 0,
     fadeTicks: 0,
     fades: kind === 'ghost' ? ENEMY.ghost.fades : 0,
+    mistTicks: 0,
+    bat: false,
+    bats: kind === 'vampire' ? ENEMY.vampire.bats : 0,
   };
 }
 
@@ -895,8 +900,8 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
     e.targetY = Math.round(seen.player.y);
     return seen.dir;
   }
-  if (e.kind === 'pulcinella') {
-    // Nobody in sight: it follows the nearest automaton all the same, along the shortest way.
+  if (e.kind === 'pulcinella' || e.mistTicks > 0) {
+    // Nobody in sight: Pulcinella, or the mist of a vampire, follows the nearest automaton all the same, along the shortest way.
     e.chasing = false;
     const way = wayToNearest(state, e);
     if (way !== null) return way;
@@ -960,7 +965,7 @@ function firstStep(
 }
 
 /**
- * Pulcinella's way to the nearest living automaton (see Pulcinella in types.ts):
+ * The way of Pulcinella, or of a vampire's mist, to the nearest living automaton (see Pulcinella in types.ts):
  * the first step of a shortest walk to the cell (rounded position) of a living
  * player. Null when none can be reached, or one stands on its own cell.
  */
@@ -1320,6 +1325,43 @@ function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boo
   return !state.missiles.some((m) => overlapsCell(m.x, m.y, cx, cy));
 }
 
+/** Vampires: into mist with a charge close by (see Mist in types.ts). It does not stop them. */
+function mistVampires(state: GameState, events: GameEvent[]): void {
+  if (state.bombs.length === 0) return;
+  for (const e of state.enemies) {
+    if (e.kind !== 'vampire' || e.bat || e.mistTicks > 0 || e.powerTicks > 0) continue;
+    if (!nearCharge(state, Math.round(e.x), Math.round(e.y))) continue;
+    e.mistTicks = ENEMY.vampire.mistTicks;
+    e.powerTicks = ENEMY.vampire.powerTicks;
+    events.push({ type: 'vampireMisted', enemyId: e.id, x: e.x, y: e.y });
+  }
+}
+
+/** Is there a charge at most ENEMY.vampire.mistSense steps from (cx, cy), walls or not? */
+function nearCharge(state: GameState, cx: number, cy: number): boolean {
+  return state.bombs.some(
+    (b) => Math.abs(Math.round(b.x) - cx) + Math.abs(Math.round(b.y) - cy) <= ENEMY.vampire.mistSense,
+  );
+}
+
+/**
+ * A vampire's bat touches a player (see Vampire's bat in types.ts): the player is
+ * back to what every automaton starts a round with, the bat to a vampire.
+ */
+function drainPlayer(p: PlayerState, bat: EnemyState, events: GameEvent[]): void {
+  p.maxBombs = SIM.startBombs;
+  p.range = SIM.startRange;
+  p.speedLevel = 0;
+  p.kick = false;
+  p.pierce = false;
+  p.shield = false;
+  // The vampire is right on top of it: time to get away.
+  p.invulnTicks = ENEMY.vampire.drainGuardTicks;
+  bat.bat = false;
+  bat.chasing = false;
+  events.push({ type: 'playerDrained', player: p.index, enemyId: bat.id, x: bat.x, y: bat.y });
+}
+
 /** Where a teleporting alien lands (see Alien's teleport in types.ts), as a cell index; null when nowhere. */
 function farthestCell(state: GameState, alien: EnemyState, threats: Set<number>): number | null {
   const { cols, rows } = state;
@@ -1376,10 +1418,11 @@ function portalLanding(state: GameState): number | null {
 /**
  * What an enemy leaves where it dies: a zombie acid, a ghost its soul, a slime goo,
  * a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
- * (neither of the last two when its cell already holds a charge).
+ * (neither of the last two when its cell already holds a charge), a vampire nothing.
  */
 function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): Leftover | null {
   const { kind } = e;
+  if (kind === 'vampire') return null;
   if (kind === 'ghost') {
     state.souls.push({ id: e.id, cx, cy, fades: e.fades });
     return 'soul';
@@ -1519,8 +1562,8 @@ function touching(p: PlayerState, x: number, y: number): boolean {
 }
 
 /**
- * An enemy on a flame (see ENEMIES in types.ts): a whole slime splits in two,
- * anything else dies and leaves its puddle.
+ * An enemy on a flame (see ENEMIES in types.ts): a whole slime splits in two, a
+ * vampire turns into a bat the first time, anything else dies and leaves its puddle.
  */
 function hitEnemies(state: GameState, events: GameEvent[]): void {
   const still: EnemyState[] = [];
@@ -1528,7 +1571,8 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
   for (const e of state.enemies) {
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    const flame = e.guardTicks > 0 || e.sheltered || e.fadeTicks > 0 ? null : flameAtCell(state, cx, cy);
+    const safe = e.guardTicks > 0 || e.sheltered || e.fadeTicks > 0 || e.mistTicks > 0;
+    const flame = safe ? null : flameAtCell(state, cx, cy);
     if (!flame) {
       still.push(e);
       continue;
@@ -1542,13 +1586,23 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
       events.push({ type: 'enemySplit', enemyId: e.id, newId: half.id, kind: e.kind, x: e.x, y: e.y });
       continue;
     }
+    const by = flame.owner === NO_OWNER ? null : flame.owner;
+    if (e.bats > 0) {
+      e.bats -= 1;
+      e.bat = true;
+      e.chasing = false;
+      e.guardTicks = ENEMY.splitGuardTicks;
+      still.push(e);
+      events.push({ type: 'batRisen', enemyId: e.id, by, x: e.x, y: e.y });
+      continue;
+    }
     const puddle = spillPuddle(state, e, cx, cy);
     events.push({
       type: 'enemyDied',
       enemyId: e.id,
       kind: e.kind,
       cause: 'blast',
-      killedBy: flame.owner === NO_OWNER ? null : flame.owner,
+      killedBy: by,
       x: e.x,
       y: e.y,
       puddle,
@@ -1926,6 +1980,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     shelterMummies(state, events);
     const jumped = teleportAliens(state, events);
     const guarded = guardPulcinellas(state, events);
+    mistVampires(state, events);
     for (const e of state.enemies) {
       // An alien that has just landed, or a Pulcinella that has just raised a crate, stays put until the next tick.
       if (e.sheltered || jumped?.includes(e) || guarded?.includes(e)) continue;
@@ -1947,7 +2002,11 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
         if (!p.alive || p.invulnTicks > 0 || !touching(p, e.x, e.y)) continue;
         // A zombie does not bite a zombie player: its touch makes it itself again.
         if (p.zombieTicks > 0 && e.kind === 'zombie') curePlayer(p, ENEMY.cureInvulnTicks, events);
-        else hurtPlayer(state, p, 'enemy', null, events);
+        else if (e.bat) {
+          // One player is enough for a bat: it is a vampire again, and bites from the next tick on.
+          drainPlayer(p, e, events);
+          break;
+        } else hurtPlayer(state, p, 'enemy', null, events);
       }
     }
     if (state.souls.length > 0) reviveGhosts(state, events);
@@ -1979,6 +2038,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (e.powerTicks > 0) e.powerTicks -= 1;
     if (e.reloadTicks > 0) e.reloadTicks -= 1;
     if (e.fadeTicks > 0) tickFade(state, e, events);
+    if (e.mistTicks > 0) {
+      e.mistTicks -= 1;
+      if (e.mistTicks === 0) events.push({ type: 'vampireReformed', enemyId: e.id, x: e.x, y: e.y });
+    }
   }
   if (state.burning.length > 0) {
     const still: typeof state.burning = [];

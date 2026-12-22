@@ -101,7 +101,7 @@ export const T = {
     failedDetail: (tries: number): string => `La mappa ricomincia da capo: tentativo n. ${tries}.`,
     defeated: (count: number): string => (count === 1 ? '1 nemico sconfitto' : `${count} nemici sconfitti`),
     completeTitle: 'Avventura completata!',
-    completeSubtitle: 'Sette mondi liberati',
+    completeSubtitle: 'Otto mondi liberati',
     statsEnemies: 'Nemici sconfitti',
     statsStrikes: 'Colpi al generatore',
     restart: 'Ricomincia',
@@ -115,6 +115,7 @@ export const T = {
       fire: 'Drago di pietra',
       sand: 'Sabbie mobili',
       beam: 'Raggio traente',
+      lance: 'Lancia dell’armatura',
       laser: 'Barriera laser',
     } satisfies Record<TrapKind, string>,
   },
@@ -276,6 +277,7 @@ export const T = {
       fiaba: 'Fiaba',
       deserto: 'Deserto',
       astronave: 'Astronave',
+      castello: 'Castello',
       laboratorio: 'Laboratorio',
     } satisfies Record<ThemeId, string>,
     spawnModes: { manual: 'Le piazzi tu', auto: 'Sceglie la CPU' } satisfies Record<SpawnMode, string>,
@@ -401,6 +403,10 @@ export const T = {
     alien: {
       name: 'Alieno',
       effect: 'Spara laser, sparisce, lascia un portale.',
+    },
+    vampire: {
+      name: 'Vampiro',
+      effect: 'Ti insegue, si fa nebbia e pipistrello.',
     },
     robot: {
       name: 'Robot',

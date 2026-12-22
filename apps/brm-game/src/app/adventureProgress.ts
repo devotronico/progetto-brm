@@ -4,16 +4,18 @@
  * the last map of a world opens the next one. Kept in the same storage as the
  * settings, and treated the same way: anything odd found there means one world
  * open, and a storage that throws only costs the persistence. The progress kept
- * when the adventure had fewer worlds - six before the haunted villa, five before
- * Napoli, each of which came in second - is read once, with the worlds after the
- * first one moved up.
+ * when the adventure had fewer worlds - seven before the vampire's castle, which
+ * came in seventh, six before the haunted villa and five before Napoli, each of
+ * which came in second - is read once, with the worlds after the new ones moved up.
  */
 import { MAPS_PER_WORLD, WORLD_COUNT } from '../sim/adventure';
 import type { SettingsStorage } from './settings';
 
 /** Bump the suffix when the stored shape or the order of the worlds changes incompatibly. */
-export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v3';
+export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v4';
 
+/** The progress of the seven worlds: zombies, ghosts, Pulcinella, slimes, mummies, aliens, robots. */
+export const SEVEN_WORLDS_STORAGE_KEY = 'miccia-corta.adventure.v3';
 /** The progress of the six worlds: zombies, Pulcinella, slimes, mummies, aliens, robots. */
 export const SIX_WORLDS_STORAGE_KEY = 'miccia-corta.adventure.v2';
 /** The progress of the five worlds: zombies, slimes, mummies, aliens, robots. */
@@ -47,20 +49,30 @@ export function loadProgress(storage: SettingsStorage | null): AdventureProgress
   try {
     const text = storage.getItem(PROGRESS_STORAGE_KEY);
     if (text !== null) return parseProgress(text);
-    const six = storage.getItem(SIX_WORLDS_STORAGE_KEY);
-    if (six !== null) return movedUp(parseProgress(six), 1);
-    return movedUp(parseProgress(storage.getItem(FIVE_WORLDS_STORAGE_KEY)), 2);
+    return movedUp(loadSevenWorlds(storage), CASTLE_WORLD, 1);
   } catch {
     return NO_PROGRESS;
   }
 }
 
+/** The vampire's castle came in seventh, when there were seven worlds. */
+const CASTLE_WORLD = 7;
+
+/** The progress in the seven worlds there were before the castle, moved up from the older ones when there is none. */
+function loadSevenWorlds(storage: SettingsStorage): AdventureProgress {
+  const seven = storage.getItem(SEVEN_WORLDS_STORAGE_KEY);
+  if (seven !== null) return parseProgress(seven);
+  const six = storage.getItem(SIX_WORLDS_STORAGE_KEY);
+  if (six !== null) return movedUp(parseProgress(six), 2, 1);
+  return movedUp(parseProgress(storage.getItem(FIVE_WORLDS_STORAGE_KEY)), 2, 2);
+}
+
 /**
- * An old progress in the worlds of today, `added` more of which came in second:
- * whoever had opened the second world (they had cleared the first) has them too.
+ * An old progress once `added` new worlds have come in as the `first`-th (from 1) and
+ * the ones after it: whoever had opened the world that was there has them too.
  */
-export function movedUp(progress: AdventureProgress, added: number): AdventureProgress {
-  if (progress.worlds < 2) return progress;
+export function movedUp(progress: AdventureProgress, first: number, added: number): AdventureProgress {
+  if (progress.worlds < first) return progress;
   return { worlds: Math.min(WORLD_COUNT, progress.worlds + added), completed: progress.completed };
 }
 

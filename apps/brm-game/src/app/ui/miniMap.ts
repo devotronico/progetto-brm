@@ -22,6 +22,7 @@ const THEME_TINTS: Readonly<Record<string, MapTint>> = {
   fiaba: { floor: '#ecdcf4', wall: '#6a5a8c', crate: '#c08a5a' },
   deserto: { floor: '#f2dcae', wall: '#a8743c', crate: '#8a5a32' },
   astronave: { floor: '#a2a8c0', wall: '#3a2f5c', crate: '#7a4fa8' },
+  castello: { floor: '#a08d90', wall: '#3d1f2e', crate: '#8a2f3a' },
   laboratorio: { floor: '#a6b0c2', wall: '#2f3a44', crate: '#d0a13a' },
 };
 

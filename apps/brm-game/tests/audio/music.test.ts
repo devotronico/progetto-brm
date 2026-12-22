@@ -18,6 +18,7 @@ describe('music tracks', () => {
       [
         'astronave',
         'battle',
+        'castello',
         'cimitero',
         'deserto',
         'fiaba',
@@ -91,6 +92,21 @@ describe('music tracks', () => {
     expect(last.lead[0]! % 12).toBe(7);
     expect(last.chord.bass % 12).toBe(7);
     expect(last.chord.tones.map((tone) => tone % 12)).toContain(10);
+  });
+
+  it("the csárdás of the vampire's castle weeps in long notes, then runs, and lands on its minor tonic", () => {
+    const def = TRACKS.castello;
+    expect(def.stepsPerBar).toBe(8);
+    const half = def.bars.length / 2;
+    const notes = (bars: typeof def.bars): number => bars.flatMap((bar) => bar.lead).filter((p) => p !== null).length;
+    expect(notes(def.bars.slice(half))).toBeGreaterThan(notes(def.bars.slice(0, half)) * 1.2);
+    const last = def.bars[def.bars.length - 1]!;
+    // C minor: the tune and the bass end on C, over a chord with the minor third (E flat).
+    expect(last.lead[0]! % 12).toBe(0);
+    expect(last.chord.bass % 12).toBe(0);
+    expect(last.chord.tones.map((tone) => tone % 12)).toContain(3);
+    // The raised fourth of the gypsy scale (F sharp) colours the tune.
+    expect(def.bars.some((bar) => bar.lead.some((p) => p !== null && p % 12 === 6))).toBe(true);
   });
 
   it.each(TRACK_NAMES)(

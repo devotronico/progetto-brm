@@ -53,15 +53,20 @@ export default async function levels({ page, log }) {
     out.diedAcid = await measure(1, (v) => sfx.playerDied(v, 0, 'acid'));
     out.acidSpread = await measure(1, (v) => sfx.acidSpread(v, 0));
     out.slimeRisen = await measure(1, (v) => sfx.slimeRisen(v, 0));
-    for (const kind of ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'robot']) {
+    for (const kind of ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'vampire', 'robot']) {
       out[`spawned:${kind}`] = await measure(1, (v) => sfx.enemySpawned(v, 0, kind));
     }
-    for (const kind of ['zombie', 'ghost', 'pulcinella', 'mummy']) {
+    for (const kind of ['zombie', 'ghost', 'pulcinella', 'mummy', 'vampire']) {
       out[`spotted:${kind}`] = await measure(1, (v) => sfx.enemySpotted(v, 0, kind));
     }
     for (const puddle of [null, 'acid', 'goo', 'spikes', 'portal', 'mine', 'firecracker', 'soul']) {
       out[`enemyDied:${puddle ?? 'none'}`] = await measure(2, (v) => sfx.enemyDied(v, 0, puddle));
     }
+    out['enemyDied:vampire'] = await measure(2, (v) => sfx.enemyDied(v, 0, null, 'vampire'));
+    out.vampireMisted = await measure(1, (v) => sfx.vampireMisted(v, 0));
+    out.vampireReformed = await measure(1, (v) => sfx.vampireReformed(v, 0));
+    out.batRisen = await measure(1, (v) => sfx.batRisen(v, 0));
+    out.playerDrained = await measure(2, (v) => sfx.playerDrained(v, 0));
     out.mummySheltered = await measure(1, (v) => sfx.mummySheltered(v, 0));
     out.ghostFaded = await measure(1, (v) => sfx.ghostFaded(v, 0));
     out.ghostSolid = await measure(1, (v) => sfx.ghostSolid(v, 0));
@@ -71,7 +76,7 @@ export default async function levels({ page, log }) {
     out.generatorHit = await measure(1, (v) => sfx.generatorHit(v, 0, 0.2));
     out.generatorHitLast = await measure(1, (v) => sfx.generatorHit(v, 0, 1));
     out.generatorDestroyed = await measure(2, (v) => sfx.generatorDestroyed(v, 0));
-    for (const kind of ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'laser']) {
+    for (const kind of ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'lance', 'laser']) {
       out[`trapWarning:${kind}`] = await measure(2, (v) => sfx.trapWarning(v, 0, kind));
       out[`trapStruck:${kind}`] = await measure(2, (v) => sfx.trapStruck(v, 0, kind));
     }

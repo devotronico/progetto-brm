@@ -179,7 +179,16 @@ export interface InputManager {
 // ───────────────────────────── audio ─────────────────────────────
 
 /** One track per world of the adventure, named after its theme (src/sim/adventure.ts). */
-export const WORLD_TRACKS = ['cimitero', 'villa', 'napoli', 'fiaba', 'deserto', 'astronave', 'laboratorio'] as const;
+export const WORLD_TRACKS = [
+  'cimitero',
+  'villa',
+  'napoli',
+  'fiaba',
+  'deserto',
+  'astronave',
+  'castello',
+  'laboratorio',
+] as const;
 
 /** The menu, the battle and 'finale', its sudden-death variation, then the tracks of the worlds. */
 export type MusicTrack = 'menu' | 'battle' | 'finale' | (typeof WORLD_TRACKS)[number];

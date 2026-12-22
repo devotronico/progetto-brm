@@ -57,7 +57,7 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'robot'] as const;
+export const ENEMY_KINDS = ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'vampire', 'robot'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
@@ -112,6 +112,28 @@ export const ENEMY = {
     dodgeLeadTicks: 60,
     /** Ticks before it can teleport again, counted from the jump (15 s). */
     powerTicks: 900,
+  },
+  vampire: {
+    /** Tiles per second while it wanders. */
+    speed: 1.3,
+    /** Tiles per second while it chases a player it has seen, and all the time as mist. */
+    chaseSpeed: 2.4,
+    /** How many cells far it sees, ahead and to its sides, as a bat too. */
+    sight: 6,
+    /** It turns into mist with a charge at most this many steps away (cells along the grid, walls or not). */
+    mistSense: 2,
+    /** Ticks it stays mist (5 s): nothing burns it, and it follows the nearest automaton even out of sight. */
+    mistTicks: 300,
+    /** Ticks before it can turn into mist again, counted from when it did (15 s). */
+    powerTicks: 900,
+    /** Times a blast turns it into a bat instead of killing it, in its whole life. */
+    bats: 1,
+    /** Tiles per second of the bat while it wanders. */
+    batSpeed: 1.8,
+    /** Tiles per second of the bat after an automaton it has seen: the fastest of the enemies on foot or wing, still slower than an automaton. */
+    batChaseSpeed: 2.8,
+    /** Invulnerability of an automaton the bat has just drained, with the vampire right on top of it (1.2 s). */
+    drainGuardTicks: SIM.shieldInvulnTicks,
   },
   robot: {
     /** Tiles per second: it wanders and never chases, it shoots. */
@@ -175,8 +197,9 @@ export const ENEMY = {
   /** Invulnerability of a zombie player cured by the touch of another zombie, so that a zombie does not bite it at once (1.2 s). */
   cureInvulnTicks: SIM.shieldInvulnTicks,
   /**
-   * Ticks a slime that has just split is not hurt by flames: as long as the flames
-   * of the blast that split it (SIM.flameTicks), so both halves get away from it.
+   * Ticks a slime that has just split, or a vampire that has just turned into a
+   * bat, is not hurt by flames: as long as the flames of the blast that did it
+   * (SIM.flameTicks), so that it gets away from it.
    */
   splitGuardTicks: 30,
   /** A player on a slime puddle walks at this share of its speed. */
@@ -216,11 +239,11 @@ export const MATCH_DEFAULTS = {
 // ───────────────────────────── adventure ─────────────────────────────
 
 /** The traps of the adventure, one kind per world (see ADVENTURE in sim/types.ts). */
-export const TRAP_KINDS = ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'laser'] as const;
+export const TRAP_KINDS = ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'lance', 'laser'] as const;
 export type TrapKind = (typeof TRAP_KINDS)[number];
 
 /** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
-export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'laser'];
+export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'lance', 'laser'];
 
 /**
  * The cycle of every trap, in ticks: quiet (`idle`), warning (`warn`, it shows
@@ -239,6 +262,8 @@ export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; activ
   sand: { idle: 150, warn: 75, active: 50 },
   /** Astronave: a tractor beam that pulls up. */
   beam: { idle: 200, warn: 70, active: 45 },
+  /** Castello: a suit of armour in a niche of the wall, its long lance thrust down the line. */
+  lance: { idle: 155, warn: 60, active: 40 },
   /** Laboratorio: a laser barrier shot from a wall. */
   laser: { idle: 120, warn: 50, active: 70 },
 };

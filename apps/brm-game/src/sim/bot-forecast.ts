@@ -347,7 +347,8 @@ export class BlastForecast {
    * zombies and zombie players leave it alone. Portals are kept off like spikes:
    * nobody wants to land who knows where. A see-through ghost walks through crates
    * and charges, one that can still turn so through charges; the soul of a dead one
-   * is a ghost to come, from when the nearest living ghost could touch it. An
+   * is a ghost to come, from when the nearest living ghost could touch it. The bat of
+   * a vampire counts as deadly too: it takes every pickup and is a vampire again. An
    * alien's laser is lethal down the line it aims along when it shoots, and down
    * the lines it looks along once it may take aim again, for a while: the time to
    * aim and shoot.
@@ -371,7 +372,7 @@ export class BlastForecast {
       // At its fastest, a kind that chases may break into a run at any moment, as far down the lane ahead as it sees.
       const tuning = ENEMY[e.kind];
       const chases = 'chaseSpeed' in tuning;
-      const fastest = chases ? tuning.chaseSpeed : tuning.speed;
+      const fastest = e.bat ? ENEMY.vampire.batChaseSpeed : chases ? tuning.chaseSpeed : tuning.speed;
       const sight = chases ? tuning.sight : 0;
       const through = e.fadeTicks > 0 ? THROUGH_CRATES : e.fades > 0 ? THROUGH_CHARGES : BLOCKED_BY_ALL;
       if (e.kind === 'alien') this.addLaser(state, e);

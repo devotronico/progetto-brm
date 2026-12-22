@@ -28,7 +28,7 @@
  */
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
-import { ADVENTURE, DT, ENEMY, SIM, TICK_RATE, type PickupKind } from '../src/config';
+import { ADVENTURE, DT, ENEMY, LINE_TRAPS, SIM, TICK_RATE, type PickupKind } from '../src/config';
 import type { CameraMode, GameRenderer, GraphicsQuality, RoundRenderInfo, ViewInsets } from '../src/contracts';
 import { createRenderer } from '../src/render';
 import { StageRenderer, type RenderStats, type StageProbe } from '../src/render/renderer';
@@ -119,6 +119,8 @@ interface StageTools {
   mine(cx: number, cy: number, fresh?: boolean): BombState;
   /** Puts a Pulcinella on (cx, cy); `patch` sets its heading, chase, crates and so on. */
   pulcinella(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** Puts a vampire on (cx, cy); `patch` sets its heading, chase, mist, bat and so on. */
+  vampire(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** Pulcinella's firecracker on (cx, cy) with `timer` ticks of fuse left (default: the full fuse). */
   firecracker(cx: number, cy: number, timer?: number): BombState;
   /** An acid puddle on (cx, cy) that spreads in `timer` ticks (default: just spilled; 0: it does not spread). */
@@ -574,6 +576,9 @@ function boot(): void {
         crates: 0,
         fadeTicks: 0,
         fades: 0,
+        mistTicks: 0,
+        bat: false,
+        bats: 0,
         ...patch,
       };
       target.enemies.push(enemy);
@@ -625,6 +630,9 @@ function boot(): void {
     pulcinella(cx, cy, patch = {}) {
       return this.slime(cx, cy, { kind: 'pulcinella', crates: ENEMY.pulcinella.crates, ...patch });
     },
+    vampire(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'vampire', bats: ENEMY.vampire.bats, ...patch });
+    },
     firecracker(cx, cy, timer = SIM.bombFuseTicks) {
       const firecracker: BombState = {
         id: target.nextId++,
@@ -655,7 +663,7 @@ function boot(): void {
       if (!trap) return;
       Object.assign(trap, patch);
       if (trap.stage !== 'idle' && trap.cells.length === 0) {
-        if (trap.kind === 'rocket' || trap.kind === 'fire' || trap.kind === 'laser') {
+        if (LINE_TRAPS.includes(trap.kind)) {
           for (let i = 1; i <= ADVENTURE.lineLength; i++) {
             const cx = trap.cx + DIR_DX[trap.dir]! * i;
             const cy = trap.cy + DIR_DY[trap.dir]! * i;

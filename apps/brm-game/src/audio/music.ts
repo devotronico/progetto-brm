@@ -21,6 +21,9 @@
  *                oud plucks and a sliding, breathy ney
  *   astronave    C Lydian with augmented chords: a pulsing bass, a warbling arpeggio,
  *                console bleeps and a gliding theremin
+ *   castello     a csárdás in the castle of a count, C minor with the raised fourth of
+ *                the gypsy scale: a pipe organ and a weeping violin, slow, then the
+ *                fast half with a cimbalom, a double bass and bats squeaking
  *   laboratorio  A minor electro at 127 bpm: four-on-the-floor kick, claps, hats,
  *                a 16th-note bass, a square arpeggiator and a chiptune lead
  */
@@ -64,6 +67,8 @@ const CHORDS: Readonly<Record<string, Chord>> = {
   D7: chord('D3', 'A3', 'C4', 'F#4'),
   Eb: chord('D#3', 'G3', 'A#3', 'D#4'),
   Cdim: chord('C#3', 'G3', 'A#3', 'E4'),
+  Fm: chord('F2', 'G#3', 'C4', 'F4'),
+  G7: chord('G2', 'G3', 'B3', 'F4'),
 };
 
 interface Bar {
@@ -77,7 +82,8 @@ const bar = (chordName: string, lead: string): Bar => ({
   lead: lead.split(' ').map((token) => (token === '.' ? null : midi(token))),
 });
 
-type Style = 'evening' | 'dance' | 'graveyard' | 'waltz' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'machine';
+type Style =
+  'evening' | 'dance' | 'graveyard' | 'waltz' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'csardas' | 'machine';
 
 export interface TrackDef {
   style: Style;
@@ -287,6 +293,46 @@ const SPACE_BARS: readonly Bar[] = [
   bar('C', 'C5 . . . . . . .'),
 ];
 
+/**
+ * Castello: a csárdás in C minor with the F# and the B natural of the gypsy scale,
+ * eight eighths to the bar. The slow half (lassú) weeps in long notes, the fast half
+ * (friss) runs in eighths, up to E flat major and back.
+ */
+const CSARDAS_BARS: readonly Bar[] = [
+  bar('Cm', 'C5 . . D5 D#5 . D5 C5'),
+  bar('Cm', 'G5 . . . F#5 . G5 .'),
+  bar('Fm', 'G#5 . . G5 F5 . D#5 F5'),
+  bar('Cm', 'D#5 . . . C5 . . .'),
+  bar('Ab', 'C6 . . A#5 G#5 . G5 G#5'),
+  bar('Eb', 'G5 . . . D#5 . G5 .'),
+  bar('D7', 'F#5 . A5 . C6 . A5 F#5'),
+  bar('G7', 'G5 . . . B4 . D5 .'),
+  bar('Cm', 'C5 . . D5 D#5 . F#5 G5'),
+  bar('Cm', 'C6 . . B5 C6 . G5 .'),
+  bar('Fm', 'G#5 . C6 . F5 . G#5 .'),
+  bar('Cm', 'G5 . . F#5 G5 . D#5 .'),
+  bar('Ab', 'D#5 . G#5 . C6 . D#6 .'),
+  bar('Fm', 'D6 . C6 . G#5 . F5 .'),
+  bar('G7', 'G5 G#5 G5 F5 D#5 D5 B4 D5'),
+  bar('Cm', 'C5 . . . . . . .'),
+  bar('Cm', 'C5 D5 D#5 C5 G5 . G5 .'),
+  bar('Cm', 'F#5 G5 G#5 G5 D#5 . C5 .'),
+  bar('G7', 'B4 C5 D5 B4 G5 . F5 .'),
+  bar('Cm', 'D#5 F5 D#5 D5 C5 . G4 .'),
+  bar('Fm', 'F5 G5 G#5 F5 C6 . G#5 .'),
+  bar('Cm', 'G5 F#5 G5 G#5 G5 . D#5 .'),
+  bar('D7', 'F#5 A5 C6 A5 F#5 D#5 D5 C5'),
+  bar('G7', 'B4 . D5 . G5 . . .'),
+  bar('Eb', 'G5 G#5 A#5 G5 D#6 . A#5 .'),
+  bar('Bb', 'A#5 C6 D6 A#5 F5 . D5 .'),
+  bar('Ab', 'C6 D6 D#6 C6 G#5 . D#5 .'),
+  bar('Eb', 'G5 . A#5 . G5 F5 D#5 .'),
+  bar('Fm', 'G#5 G5 F5 G#5 C6 . F5 .'),
+  bar('Cm', 'G5 F#5 G5 D#5 C5 . D#5 .'),
+  bar('G7', 'D5 D#5 F5 D5 B4 G4 B4 D5'),
+  bar('Cm', 'C5 . G4 . C5 . . .'),
+];
+
 /** Laboratorio: A minor, sixteen sixteenths to the bar. */
 const MACHINE_BARS: readonly Bar[] = [
   bar('Am', 'A4 . . . C5 . . . E5 . . . D5 . C5 .'),
@@ -317,6 +363,7 @@ export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
   deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
   astronave: { style: 'space', stepSeconds: 0.17, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: SPACE_BARS },
+  castello: { style: 'csardas', stepSeconds: 0.172, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: CSARDAS_BARS },
   laboratorio: { style: 'machine', stepSeconds: 0.118, stepsPerBar: 16, transpose: 0, drive: 0.9, bars: MACHINE_BARS },
 };
 
@@ -555,6 +602,49 @@ const ghostVoice = (band: Band, pitch: number, from: number, at: number, duratio
     lowpass: 760,
   });
 
+/** A pipe of the organ: a hollow reed and its octave, which speak, hold level as long as the key is down and stop. */
+function pipe(band: Band, pitch: number, at: number, duration: number, gain: number, octave = true): void {
+  const amp = band.ctx.createGain();
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(gain, at + 0.05);
+  amp.gain.setValueAtTime(gain, at + Math.max(0.06, duration - 0.07));
+  amp.gain.linearRampToValueAtTime(0, at + Math.max(0.1, duration));
+  const filter = band.ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1500;
+  filter.connect(amp).connect(band.out);
+  const ranks: readonly (readonly [OscillatorType, number])[] = octave
+    ? [
+        ['square', 0],
+        ['triangle', 12],
+      ]
+    : [['square', 0]];
+  for (const [type, above] of ranks) {
+    const osc = band.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = midiToHz(pitch + above);
+    osc.connect(filter);
+    osc.start(at);
+    osc.stop(at + Math.max(0.1, duration) + 0.03);
+  }
+}
+
+/** The violin of the csárdás: a bright bow that slides into its note and throbs on it. */
+const violin = (band: Band, pitch: number, from: number, at: number, duration: number, gain: number): void =>
+  glide(band, 'sawtooth', pitch, from, at, duration, gain, {
+    glide: 0.06,
+    vibratoHz: 6.2,
+    vibratoCents: 32,
+    attack: 0.035,
+    lowpass: 3000,
+  });
+
+/** A cimbalom: a string struck by a cotton-wrapped hammer, bright for an instant and ringing on. */
+function cimbalom(band: Band, pitch: number, at: number, gain: number, ring = 0.5): void {
+  note(band, 'triangle', pitch, at, ring, gain, 0.002);
+  note(band, 'sawtooth', pitch + 12, at, 0.09, gain * 0.35, 0.002, 5, 5000);
+}
+
 /** A mandolin pick: a bright saw that fades fast; `detune` tells the two strings of the course apart. */
 const mandolin = (band: Band, pitch: number, at: number, gain: number, detune: number): void =>
   note(band, 'sawtooth', pitch, at, 0.2, gain, 0.002, detune, 3400);
@@ -655,6 +745,9 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
       return;
     case 'space':
       scheduleSpace(band, def, place, at);
+      return;
+    case 'csardas':
+      scheduleCsardas(band, def, place, at);
       return;
     case 'machine':
       scheduleMachine(band, def, place, at);
@@ -995,6 +1088,66 @@ function scheduleSpace(band: Band, def: TrackDef, place: StepPlace, at: number):
     vibratoCents: 28,
     attack: 0.04,
   });
+}
+
+/**
+ * Castello, a csárdás. The slow half belongs to the organ, which holds the chord over
+ * its pedals while a violin weeps the tune, a cimbalom rolls through the chord and a
+ * bell tolls every four bars. In the fast half a double bass walks on the beats, the
+ * organ answers in short chords off them, the cimbalom hammers in between and the
+ * violin runs; bats squeak at the end of the phrases. On the second pass the organ
+ * takes the tune of the slow half with both hands, and in the fast one two violins
+ * play in thirds and sixths over a stamping drum.
+ */
+function scheduleCsardas(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const barSeconds = s * def.stepsPerBar;
+  const leadPitch = lead[step] ?? null;
+  const from = (previousPitch(def, barIndex, step) ?? leadPitch ?? 0) + t;
+
+  if (barIndex % 8 === 7 && step >= 5) {
+    // Bats under the vault: two chirps, a third one higher.
+    note(band, 'sine', 101 + (step % 2) * 3 + (step === 7 ? 4 : 0) + t, at, 0.06, 0.02, 0.012);
+  }
+
+  if (firstHalf) {
+    if (step === 0) {
+      for (const tone of c.tones) pipe(band, tone + t, at, barSeconds * 0.98, 0.012, false);
+      pipe(band, c.bass + t, at, barSeconds * 0.98, 0.024);
+      if (barIndex % 4 === 0) toll(band, c.bass + 24 + t, at, 0.05);
+      thump(band, at, 0.2, 76, 42, 0.24);
+    } else {
+      const roll = [0, 0, 1, 2, 0, 1, 2, 1];
+      cimbalom(band, c.tones[roll[step]!]! + (step >= 4 ? 12 : 0) + t, at, step % 2 === 0 ? 0.045 : 0.032);
+    }
+    if (leadPitch === null) return;
+    const duration = s * heldSteps(lead, step, 8) * 1.02;
+    if (secondPass) {
+      pipe(band, leadPitch + t, at, duration, 0.027, step !== 0);
+      if (step !== 0) pipe(band, harmonyBelow(c, leadPitch) + t, at, duration, 0.014, false);
+      return;
+    }
+    violin(band, leadPitch + t, from, at, duration, 0.07);
+    return;
+  }
+
+  if (step % 2 === 0) {
+    const fifth = step === 4 ? 7 : 0;
+    bassNote(band, c.bass + fifth + t, at, s * 1.5, step === 0 ? 0.26 : 0.19);
+    if (secondPass || step === 0) thump(band, at, step === 0 ? 0.24 : 0.14, 110, 52, 0.15);
+  } else {
+    for (const tone of [c.tones[1], c.tones[2]]) pipe(band, tone + t, at, s * 0.55, 0.02, false);
+    hiss(band, at, 'bandpass', 3000, 2, 0.05 + 0.03 * def.drive, 0.04);
+  }
+  const run = [0, 2, 1, 2, 0, 2, 1, 2];
+  cimbalom(band, c.tones[run[step]!]! + 12 + t, at + s / 2, 0.034, 0.22);
+  if (leadPitch === null) return;
+  const duration = s * heldSteps(lead, step, 4) * 0.92;
+  violin(band, leadPitch + t, from, at, duration, 0.066);
+  if (secondPass) violin(band, harmonyBelow(c, leadPitch) + t, from, at, duration, 0.036);
 }
 
 /**

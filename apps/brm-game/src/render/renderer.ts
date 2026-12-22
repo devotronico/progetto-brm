@@ -21,6 +21,7 @@ import { MummiesView, SpikeFloors } from './actors/mummies';
 import { AliensView, PortalFloors } from './actors/aliens';
 import { MinesView, MissilesView, RobotsView } from './actors/robots';
 import { PulcinellasView } from './actors/pulcinellas';
+import { VampiresView } from './actors/vampires';
 import { GeneratorView } from './actors/generator';
 import { TrapsView } from './actors/traps';
 import { FlameField } from './actors/flames';
@@ -128,6 +129,7 @@ export interface StageProbe {
   pulcinellas: ReturnType<PulcinellasView['probe']>;
   /** Hats knocked off Pulcinellas, still flying or lying on the floor. */
   hats: number;
+  vampires: ReturnType<VampiresView['probe']>;
   /** The enemy generator of a map of the adventure (null elsewhere). */
   generator: ReturnType<GeneratorView['probe']>;
   traps: ReturnType<TrapsView['probe']>;
@@ -170,6 +172,7 @@ export class StageRenderer implements GameRenderer {
   private readonly missiles: MissilesView;
   private readonly mines: MinesView;
   private readonly pulcinellas: PulcinellasView;
+  private readonly vampires: VampiresView;
   private readonly generator: GeneratorView;
   private readonly traps: TrapsView;
   private readonly flames: FlameField;
@@ -251,6 +254,7 @@ export class StageRenderer implements GameRenderer {
     this.missiles = new MissilesView(this.scene, this.effects);
     this.mines = new MinesView(this.scene, this.effects, this.rng);
     this.pulcinellas = new PulcinellasView(this.scene, this.effects, this.rng);
+    this.vampires = new VampiresView(this.scene, this.effects, this.rng);
     this.generator = new GeneratorView(this.scene, this.effects, this.rng);
     this.traps = new TrapsView(this.scene, this.effects, this.rng);
     this.flames = new FlameField(this.scene, this.effects, this.rng);
@@ -311,6 +315,7 @@ export class StageRenderer implements GameRenderer {
     this.mines.calm = this.calm;
     this.ghosts.calm = this.calm;
     this.pulcinellas.calm = this.calm;
+    this.vampires.calm = this.calm;
     if (this.arena) this.arena.calm = this.calm;
   }
 
@@ -331,6 +336,7 @@ export class StageRenderer implements GameRenderer {
     this.missiles.setShadows(profile.shadows);
     this.mines.setShadows(profile.shadows);
     this.pulcinellas.setShadows(profile.shadows);
+    this.vampires.setShadows(profile.shadows);
     this.generator.setShadows(profile.shadows);
     this.traps.setShadows(profile.shadows);
     const wantGlow = profile.bloom && GlowPipeline.supported(this.gl);
@@ -389,6 +395,7 @@ export class StageRenderer implements GameRenderer {
     this.missiles.startRound(state);
     this.mines.startRound(state);
     this.pulcinellas.startRound(state);
+    this.vampires.startRound(state);
     this.generator.startRound(state, arena);
     this.traps.startRound(state, arena);
     this.acid.sync(state);
@@ -404,7 +411,8 @@ export class StageRenderer implements GameRenderer {
   /**
    * Hands every shader the round can need to the driver now, while the round is
    * being set up: flames, sparks, smoke, debris, pickups, the shield bubble, the
-   * acid and goo puddles, a soul, the spikes, the portals, the generator (cracks and rubble
+   * acid and goo puddles, a soul, the spikes, the portals, the bat and the mist of the vampires on
+   * stage, the generator (cracks and rubble
    * too) and the traps of the adventure (strikes and hazard frames too), a spare
    * charge and a spare robot's mine (they join the scene only when laid). Compiled at first use
    * instead, they froze the frame of the first charge and of the first blast of
@@ -421,6 +429,7 @@ export class StageRenderer implements GameRenderer {
     const hideSoul = this.souls.prepare();
     const hideSpikes = this.spikes.prepare();
     const hidePortals = this.portals.prepare();
+    const hideVampires = this.vampires.prepare();
     const hideGenerator = this.generator.prepare();
     const hideTraps = this.traps.prepare();
     try {
@@ -434,6 +443,7 @@ export class StageRenderer implements GameRenderer {
       hideSoul();
       hideSpikes();
       hidePortals();
+      hideVampires();
       hideGenerator();
       hideTraps();
     }
@@ -456,6 +466,7 @@ export class StageRenderer implements GameRenderer {
     this.missiles.sync(state);
     this.mines.sync(state, arena);
     this.pulcinellas.sync(state, events, arena);
+    this.vampires.sync(state, events, arena);
     this.generator.sync(state, events, arena);
     this.traps.sync(state, events, arena);
     this.acid.sync(state);
@@ -534,6 +545,7 @@ export class StageRenderer implements GameRenderer {
       mines: this.mines.probe(),
       pulcinellas: this.pulcinellas.probe(),
       hats: this.pulcinellas.flyingHats(),
+      vampires: this.vampires.probe(),
       generator: this.generator.probe(),
       traps: this.traps.probe(),
       frame: this.rig.frameOf(),
@@ -638,6 +650,7 @@ export class StageRenderer implements GameRenderer {
       this.missiles.update(alpha, dt, time);
       this.mines.update(dt, time, arena);
       this.pulcinellas.update(alpha, dt, time, arena);
+      this.vampires.update(alpha, dt, time, arena);
       this.generator.update(dt);
       this.traps.update(dt, arena);
       this.flames.update(dt, this.colorOf);
@@ -736,6 +749,7 @@ export class StageRenderer implements GameRenderer {
     this.missiles.dispose();
     this.mines.dispose();
     this.pulcinellas.dispose();
+    this.vampires.dispose();
     this.generator.dispose();
     this.traps.dispose();
     this.acid.dispose();

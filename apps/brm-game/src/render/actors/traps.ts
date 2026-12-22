@@ -9,13 +9,15 @@
  *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
  *   sand   (deserto)      a patch of quicksand that whirls and opens a pit
  *   beam   (astronave)    a landing pad; a small saucer comes down and beams it
+ *   lance  (castello)     a suit of armour in a niche of a wall: it draws its lance
+ *                         back, its visor alight, and thrusts it down the whole line
  *   laser  (laboratorio)  a turret on a wall that shoots a laser barrier
  *
  * Every trap is drawn from the state: idle it sits there, calm; in its warning
  * the exact cells it is about to strike are marked with hazard stripes in the
  * trap's colour that grow brighter and blink faster; while it strikes the
  * lethal effect covers those cells, outlined by a glowing border. Line traps
- * (rocket, fire, laser) stand on the face of their wall cell.
+ * (rocket, fire, lance, laser) stand on the face of their wall cell.
  */
 import {
   AdditiveBlending,
@@ -69,6 +71,14 @@ const TURRET_TIP = 0.86;
 /** How far the mouths of the firework tubes stick out of the wall's face, and their upward tilt. */
 const LAUNCHER_TIP = 0.81;
 const TUBE_TILT = 0.12;
+/** The lance: where its shaft leaves the guard, how long its steel point is, how far the point sticks out at rest. */
+const LANCE_BASE = 0.62;
+const LANCE_POINT = 0.2;
+const LANCE_TIP = 0.94;
+/** How far it is drawn back before it strikes, and the seconds of the thrust and of the way back. */
+const LANCE_DRAW = 0.14;
+const LANCE_THRUST = 0.09;
+const LANCE_RETURN = 0.5;
 /** Seconds the rocket takes to streak down the whole line. */
 const ROCKET_FLIGHT = 0.16;
 /** The fuse of the firework tubes, from where it enters them to its loose end (it burns from the end). */
@@ -98,6 +108,7 @@ const HAZARD: Readonly<Record<TrapKind, Color>> = {
   fire: new Color(1.35, 0.45, 0.08),
   sand: new Color(1.15, 0.72, 0.22),
   beam: new Color(0.3, 1.0, 1.3),
+  lance: new Color(1.02, 1.02, 1.42),
   laser: new Color(1.4, 0.1, 0.16),
 };
 /** Height of the hazard frame over each kind's floor. */
@@ -108,6 +119,7 @@ const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
   fire: 0.012,
   sand: 0.018,
   beam: 0.018,
+  lance: 0.012,
   laser: 0.012,
 };
 
@@ -119,6 +131,8 @@ const CRYSTAL_GLOW = new Color(0.72, 0.84, 1);
 const BEAM_GLOW = new Color(0.45, 1, 1);
 const FIRE_GLOW = new Color(1, 0.55, 0.15);
 const LASER_GLOW = new Color(1, 0.1, 0.16);
+const VISOR_GLOW = new Color(1, 0.12, 0.14);
+const STEEL_SPARK = new Color(0.86, 0.88, 1);
 const ROCKET_GLOW = new Color(1, 0.74, 0.3);
 const ROCKET_MAGENTA = new Color(1, 0.3, 0.85);
 /** The stars that rain on the cells a rocket strikes. */
@@ -558,6 +572,11 @@ interface TrapModels {
   readonly dragonEyes: BufferGeometry;
   readonly jet: BufferGeometry;
   readonly jetCore: BufferGeometry;
+  // lance
+  readonly knight: BufferGeometry;
+  readonly visor: BufferGeometry;
+  readonly lanceShaft: BufferGeometry;
+  readonly lancePoint: BufferGeometry;
   // laser
   readonly turret: BufferGeometry;
   readonly turretLens: BufferGeometry;
@@ -637,6 +656,75 @@ function buildChandelier(): { solid: BufferGeometry; lights: BufferGeometry } {
     solid.push(part(torus(0.034, 0.011, 4, 8), CHAIN, xf(0, 0.62 + i * 0.1, 0, 0, turn, 0, 0.75, 1.7, 1)));
   }
   return { solid: mergeParts(solid), lights: mergeParts(lights) };
+}
+
+/**
+ * The bust of a suit of armour in a niche of black stone, a plume of crimson on
+ * its helmet, the guard of a lance in front of its breastplate; the lights
+ * behind its visor; the shaft of the lance, one unit long from z = 0 so that it
+ * can be stretched down the line, in a spiral of crimson and bone; its point.
+ */
+function buildKnight(): Pick<TrapModels, 'knight' | 'visor' | 'lanceShaft' | 'lancePoint'> {
+  const STEEL = 0xa9b0c8;
+  const STEEL_LIGHT = 0xd2d8ea;
+  const STEEL_DARK = 0x565c76;
+  const GOLD = 0xe0ac46;
+  const CRIMSON = 0xc01f3c;
+  const CRIMSON_DARK = 0x7c1430;
+  const BONE = 0xf0e4d6;
+  const NICHE = 0x2a2236;
+  const Y = MOUTH_Y;
+  const knight = [
+    part(rbox(0.66, 0.6, 0.04, 0.04), GOLD, xf(0, Y + 0.05, 0.475)),
+    part(rbox(0.6, 0.54, 0.05, 0.04), NICHE, xf(0, Y + 0.05, 0.485)),
+    // Breastplate with its ridge, gorget, shoulders.
+    part(ball(0.19, 14, 10), STEEL, xf(0, Y - 0.02, 0.5, 0, 0, 0, 0.98, 1.05, 0.62)),
+    part(rbox(0.026, 0.28, 0.03, 0.01), STEEL_LIGHT, xf(0, Y - 0.02, 0.612)),
+    part(torus(0.095, 0.026, 6, 16), STEEL_DARK, xf(0, Y + 0.155, 0.53, Math.PI / 2, 0, 0)),
+    part(ball(0.095, 10, 8), STEEL_LIGHT, xf(-0.215, Y + 0.09, 0.53, 0, 0, 0, 1, 0.9, 0.9)),
+    part(ball(0.095, 10, 8), STEEL_LIGHT, xf(0.215, Y + 0.09, 0.53, 0, 0, 0, 1, 0.9, 0.9)),
+    part(torus(0.082, 0.012, 5, 14), GOLD, xf(-0.215, Y + 0.075, 0.53, Math.PI / 2, 0, 0)),
+    part(torus(0.082, 0.012, 5, 14), GOLD, xf(0.215, Y + 0.075, 0.53, Math.PI / 2, 0, 0)),
+    // Its forearms, closed on the shaft.
+    part(cyl(0.048, 0.055, 0.22, 8), STEEL, xf(-0.14, Y - 0.03, 0.6, 1.1, 0, -0.85)),
+    part(cyl(0.048, 0.055, 0.22, 8), STEEL, xf(0.14, Y - 0.03, 0.6, 1.1, 0, 0.85)),
+    // The helmet: a skull, a visor that comes to a beak, a crest and a plume.
+    part(ball(0.125, 14, 10), STEEL, xf(0, Y + 0.275, 0.54, 0, 0, 0, 0.94, 1.12, 1)),
+    part(cyl(0.02, 0.098, 0.14, 8), STEEL_LIGHT, xf(0, Y + 0.245, 0.655, Math.PI / 2, 0, 0, 1, 1, 0.72)),
+    part(rbox(0.19, 0.036, 0.09, 0.012), 0x120c18, xf(0, Y + 0.31, 0.63)),
+    part(rbox(0.03, 0.05, 0.24, 0.012), GOLD, xf(0, Y + 0.41, 0.53)),
+    part(ball(0.06, 10, 8), CRIMSON, xf(0, Y + 0.475, 0.5, 0.3, 0, 0, 0.75, 1.15, 1.5)),
+    part(ball(0.05, 9, 7), CRIMSON_DARK, xf(0, Y + 0.42, 0.405 + 0.02, 0.8, 0, 0, 0.7, 1.4, 0.9)),
+    // The guard of the lance: a cone of steel rimmed in gold.
+    part(cyl(0.05, 0.14, 0.1, 16), STEEL, xf(0, Y, 0.66, -Math.PI / 2, 0, 0)),
+    part(torus(0.138, 0.014, 6, 20), GOLD, xf(0, Y, 0.705)),
+  ];
+  const visor = mergeParts([
+    part(ball(0.022, 8, 6), 0xffffff, xf(-0.048, Y + 0.31, 0.676, 0, 0, 0, 1.4, 0.7, 0.6)),
+    part(ball(0.022, 8, 6), 0xffffff, xf(0.048, Y + 0.31, 0.676, 0, 0, 0, 1.4, 0.7, 0.6)),
+  ]);
+  const shaft: BufferGeometry[] = [];
+  const bands = 10;
+  for (let i = 0; i < bands; i++) {
+    const color = i % 2 === 0 ? CRIMSON : BONE;
+    // A little thinner towards the point.
+    const r = 0.056 - 0.016 * (i / bands);
+    shaft.push(part(cyl(r - 0.0016, r, 1 / bands, 10, true), color, xf(0, 0, (i + 0.5) / bands, Math.PI / 2, 0, 0)));
+  }
+  const lancePoint = mergeParts([
+    part(cyl(0.05, 0.05, 0.035, 12), GOLD, xf(0, 0, 0.012, Math.PI / 2, 0, 0)),
+    part(
+      cyl(0, 0.064, LANCE_POINT - 0.03, 8),
+      STEEL_LIGHT,
+      xf(0, 0, 0.03 + (LANCE_POINT - 0.03) / 2, Math.PI / 2, 0, 0),
+    ),
+  ]);
+  return {
+    knight: shadeVertical(mergeParts(knight), Y - 0.24, Y + 0.3, 0.62),
+    visor,
+    lanceShaft: mergeParts(shaft),
+    lancePoint,
+  };
 }
 
 function buildModels(): TrapModels {
@@ -839,6 +927,7 @@ function buildModels(): TrapModels {
     dragonEyes,
     jet,
     jetCore,
+    ...buildKnight(),
     turret: shadeVertical(mergeParts(turret), MOUTH_Y - 0.17, MOUTH_Y + 0.17, 0.65),
     turretLens,
     ray: new BoxGeometry(1, 1, 1).translate(0, 0, 0.5),
@@ -869,10 +958,26 @@ interface TrapActor {
   rise: number;
   spin: number;
   emitIn: number;
-  /** Rocket: seconds since it fired (0 when it is not striking). */
+  /** Rocket and chandelier: seconds since it struck (0 when it is not striking); lance: how far the last thrust went. */
   clock: number;
   seed: number;
 }
+
+/** The parts of the traps that throw a shadow. */
+const SHADOW_CASTERS = [
+  'dragon',
+  'turret',
+  'launcher',
+  'rocket',
+  'saucer',
+  'chandelier',
+  'hands',
+  'slabL',
+  'slabR',
+  'knight',
+  'shaft',
+  'point',
+] as const;
 
 export interface TrapProbe {
   kind: TrapKind;
@@ -892,6 +997,7 @@ export class TrapsView {
   private readonly rng: Rng;
   private readonly models = buildModels();
   private readonly solid = new MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x2c2a34 });
+  private readonly steel = new MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x8a90a8 });
   private readonly hazardTexture = paintHazard(128);
   private readonly strikeTexture = paintStrikeFrame(128);
   private readonly sandTexture = paintQuicksand(256);
@@ -975,7 +1081,7 @@ export class TrapsView {
   }
 
   private applyShadows(actor: TrapActor): void {
-    for (const name of ['dragon', 'turret', 'launcher', 'rocket', 'saucer', 'chandelier', 'hands', 'slabL', 'slabR']) {
+    for (const name of SHADOW_CASTERS) {
       const mesh = actor.meshes[name];
       if (mesh) mesh.castShadow = this.shadows;
     }
@@ -1162,6 +1268,13 @@ export class TrapsView {
         inner.renderOrder = 6;
         break;
       }
+      case 'lance': {
+        add('knight', m.knight, this.steel);
+        add('visor', m.visor, glow);
+        add('shaft', m.lanceShaft, this.solid).position.set(0, MOUTH_Y, LANCE_BASE);
+        add('point', m.lancePoint, this.steel).position.set(0, MOUTH_Y, LANCE_TIP - LANCE_POINT);
+        break;
+      }
       case 'laser': {
         add('turret', m.turret, this.solid);
         add('lens', m.turretLens, glow);
@@ -1260,6 +1373,12 @@ export class TrapsView {
         this.effects.trapSparks(mx, MOUTH_Y, mz, FIRE_GLOW, 4, 0.8);
         break;
       }
+      case 'lance': {
+        // Iron grates on iron as it couches the lance.
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapSparks(mx, MOUTH_Y, mz, STEEL_SPARK, 4, 0.7);
+        break;
+      }
       case 'laser': {
         const [mx, mz] = this.mouth(actor, arena);
         this.effects.trapSparks(mx, MOUTH_Y, mz, LASER_GLOW, 3, 0.6);
@@ -1302,6 +1421,10 @@ export class TrapsView {
         if (!this.calm) this.effects.shake(0.06);
         break;
       }
+      case 'lance':
+        // The clash comes when the point reaches the end of the line (updateLance).
+        if (!this.calm) this.effects.shake(0.05);
+        break;
       case 'laser': {
         const [mx, mz] = this.mouth(actor, arena);
         this.effects.lights.flash(mx, MOUTH_Y + 0.3, mz, LASER_GLOW, 6, 0.25);
@@ -1338,6 +1461,10 @@ export class TrapsView {
       case 'fire':
         this.effects.trapSparks(x, 0.4, z, FIRE_GLOW, 14, 2);
         break;
+      case 'lance':
+        this.effects.trapSparks(x, MOUTH_Y, z, STEEL_SPARK, 10, 2.2);
+        this.effects.trapSparks(x, MOUTH_Y, z, VISOR_GLOW, 8, 1.8);
+        break;
       case 'laser':
         this.effects.laserHit(x, MOUTH_Y, z, true);
         break;
@@ -1346,7 +1473,14 @@ export class TrapsView {
 
   /** World position of a line trap's mouth. */
   private mouth(actor: TrapActor, arena: ArenaView): [number, number] {
-    const tip = actor.kind === 'fire' ? DRAGON_TIP : actor.kind === 'rocket' ? LAUNCHER_TIP : TURRET_TIP;
+    const tip =
+      actor.kind === 'fire'
+        ? DRAGON_TIP
+        : actor.kind === 'rocket'
+          ? LAUNCHER_TIP
+          : actor.kind === 'lance'
+            ? LANCE_TIP
+            : TURRET_TIP;
     return [arena.cellX(actor.cx) + DIR_DX[actor.dir]! * tip, arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * tip];
   }
 
@@ -1398,6 +1532,8 @@ export class TrapsView {
         return m.trail?.visible === true;
       case 'fire':
         return m.jet?.visible === true;
+      case 'lance':
+        return actor.rise > 0.9;
       case 'laser':
         return m.rayCore?.visible === true;
     }
@@ -1431,6 +1567,9 @@ export class TrapsView {
           break;
         case 'fire':
           this.updateFire(actor, dt, time, arena);
+          break;
+        case 'lance':
+          this.updateLance(actor, dt, time, arena);
           break;
         case 'laser':
           this.updateLaser(actor, dt, time, arena);
@@ -1761,6 +1900,50 @@ export class TrapsView {
     }
   }
 
+  /**
+   * At rest the point of the lance looks out of the niche; in the warning the
+   * armour draws it back, trembling, and its visor lights up; it strikes down
+   * the whole line in a blink, stays out for as long as it is deadly, and is
+   * pulled in again.
+   */
+  private updateLance(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { shaft, point } = actor.meshes;
+    if (!shaft || !point) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active' && actor.cells.length > 0;
+    const before = actor.rise;
+    actor.rise = active ? Math.min(1, before + dt / LANCE_THRUST) : Math.max(0, before - dt / LANCE_RETURN);
+    const far = actor.cells.length + 0.48;
+    if (active) actor.clock = far;
+    // On the way back the cells are gone: it returns from where it was.
+    const reach = active ? far : actor.clock;
+    const out = active ? actor.rise * actor.rise : actor.rise * actor.rise * (3 - 2 * actor.rise);
+    const drawn = warning ? LANCE_DRAW * easeOutCubic(actor.progress) : 0;
+    const tremble = warning && !this.calm ? Math.sin(time * 52 + actor.seed) * 0.012 * actor.progress : 0;
+    const tip = Math.max(LANCE_TIP, reach) * out + (LANCE_TIP - drawn + tremble) * (1 - out);
+    point.position.z = tip - LANCE_POINT;
+    shaft.scale.z = Math.max(0.02, tip - LANCE_POINT - LANCE_BASE);
+    // It quivers for a moment at the end of the thrust.
+    const quiver = active && !this.calm ? Math.sin(time * 70) * 0.006 * (1 - actor.progress) : 0;
+    shaft.position.y = MOUTH_Y + quiver;
+    point.position.y = MOUTH_Y + quiver;
+    const blink = this.calm ? 1 : 0.7 + 0.3 * Math.sin(time * (5 + 20 * actor.progress) + actor.seed);
+    const level = active ? 3 : warning ? (0.5 + 2.2 * actor.progress) * blink : 0.22;
+    actor.glow.color.copy(VISOR_GLOW).multiplyScalar(level);
+    if (active && before < 1 && actor.rise >= 1) {
+      const x = arena.cellX(actor.cx) + DIR_DX[actor.dir]! * far;
+      const z = arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * far;
+      this.effects.trapSparks(x, MOUTH_Y, z, STEEL_SPARK, 9, 1.8);
+      this.effects.lights.flash(x, MOUTH_Y + 0.3, z, STEEL_SPARK, this.calm ? 2.5 : 5, 0.2);
+    }
+    actor.emitIn -= dt;
+    if (warning && actor.emitIn <= 0) {
+      actor.emitIn = 0.26 - 0.16 * actor.progress;
+      const [mx, mz] = this.mouth(actor, arena);
+      this.effects.trapSparks(mx, MOUTH_Y, mz, STEEL_SPARK, 1, 0.8);
+    }
+  }
+
   private updateLaser(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
     const { ray, rayCore } = actor.meshes;
     const strike = actor.strike;
@@ -1811,6 +1994,7 @@ export class TrapsView {
     this.disposeHazard();
     for (const geometry of Object.values(this.models)) geometry.dispose();
     this.solid.dispose();
+    this.steel.dispose();
     this.sandMaterial.dispose();
     this.padMaterial.dispose();
     this.rosetteMaterial.dispose();

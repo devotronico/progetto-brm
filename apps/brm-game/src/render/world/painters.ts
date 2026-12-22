@@ -778,6 +778,95 @@ export function paintTrunkSide(size: number, leather: string, slat: string, bras
 }
 
 /**
+ * Castello: one flagstone of the ward, worn and cracked, carved with a gothic
+ * rose: a ring, four lobes and a cross of leaves, touched with old red paint.
+ */
+export function paintGothicTile(size: number, stone: string, groove: string, light: string, paint: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(617);
+  const c = size / 2;
+  ctx.fillStyle = groove;
+  ctx.fillRect(0, 0, size, size);
+  const gap = size * 0.018;
+  ctx.fillStyle = stone;
+  ctx.beginPath();
+  ctx.roundRect(gap, gap, size - gap * 2, size - gap * 2, size * 0.035);
+  ctx.fill();
+  // The stone is uneven: soft stains, darker towards the rim.
+  for (let i = 0; i < 18; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const r = size * (0.08 + rng.next() * 0.16);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, i % 2 ? 'rgba(255,255,255,0.09)' : 'rgba(30,14,44,0.13)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // The four lobes, filled with what is left of the paint.
+  const lobes = (grow: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + Math.PI / 4;
+      ctx.moveTo(c + Math.cos(a) * size * 0.13 + size * (0.105 + grow), c + Math.sin(a) * size * 0.13);
+      ctx.arc(c + Math.cos(a) * size * 0.13, c + Math.sin(a) * size * 0.13, size * (0.105 + grow), 0, TAU);
+    }
+  };
+  ctx.globalAlpha = 0.34;
+  ctx.fillStyle = paint;
+  lobes(0);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  /** A carved line: dark in the groove, a thin light on its lower edge. */
+  const carve = (path: () => void, width: number): void => {
+    ctx.save();
+    ctx.translate(size * 0.005, size * 0.006);
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = light;
+    ctx.lineWidth = width;
+    path();
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 0.72;
+    ctx.strokeStyle = groove;
+    ctx.lineWidth = width;
+    path();
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  const ring = (r: number) => (): void => {
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, TAU);
+  };
+  carve(ring(size * 0.33), size * 0.017);
+  carve(() => lobes(0), size * 0.013);
+  carve(ring(size * 0.05), size * 0.013);
+  // Four pointed leaves that reach the corners.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + Math.PI / 4;
+    const at = (r: number, side: number): [number, number] => [
+      c + Math.cos(a) * r - Math.sin(a) * side,
+      c + Math.sin(a) * r + Math.cos(a) * side,
+    ];
+    carve(() => {
+      ctx.beginPath();
+      ctx.moveTo(...at(size * 0.35, 0));
+      ctx.quadraticCurveTo(...at(size * 0.45, size * 0.06), ...at(size * 0.55, 0));
+      ctx.quadraticCurveTo(...at(size * 0.45, -size * 0.06), ...at(size * 0.35, 0));
+    }, size * 0.012);
+  }
+  ctx.strokeStyle = 'rgba(20,10,30,0.4)';
+  ctx.lineWidth = size * 0.007;
+  for (let i = 0; i < 3; i++) crack(ctx, rng, rng.next() * size, rng.next() * size, size * 0.2, rng.next() * TAU);
+  ctx.beginPath();
+  ctx.roundRect(gap, gap, size - gap * 2, size - gap * 2, size * 0.035);
+  bevelShade(ctx, gap, gap, size - gap * 2, size - gap * 2, 0.8);
+  speckle(ctx, size, rng, 170, 0.05, size * 0.006);
+  return p;
+}
+
+/**
  * Dressed stone blocks of uneven lengths in running courses, with chipped
  * corners and, optionally, moss or sand gathered along the bottom of each block.
  */
@@ -1635,6 +1724,34 @@ export function paintSoftDot(size: number, hardness: number): Painting {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
+  return p;
+}
+
+/** A puff of the vampires' mist: soft lumps of fog wound in a spiral, white on transparent (tinted by the material). */
+export function paintFogPuff(size: number): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  const rng = new Rng(733);
+  const puff = (x: number, y: number, r: number, alpha: number): void => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    g.addColorStop(0.5, `rgba(255,255,255,${alpha * 0.45})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  puff(c, c, c * 0.85, 0.55);
+  // Three arms winding out of the middle, thinner and fainter towards the rim.
+  for (let arm = 0; arm < 3; arm++) {
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12;
+      const a = (arm / 3) * TAU + t * TAU * 0.55 + rng.signed() * 0.12;
+      const d = c * (0.12 + 0.6 * t);
+      const r = c * (0.32 - 0.12 * t);
+      puff(c + Math.cos(a) * d, c + Math.sin(a) * d, r, 0.42 * (1 - 0.6 * t));
+    }
+  }
   return p;
 }
 

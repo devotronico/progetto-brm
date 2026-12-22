@@ -113,6 +113,12 @@
   animation: mc-bump 420ms ease-out;
 }
 
+/* The bat of a vampire has just taken every pickup: the kit shakes and blushes. */
+.mc-card__kit.is-losing {
+  border-radius: 0.5rem;
+  animation: mc-losing 700ms ease-out;
+}
+
 /* A card holding every badge may be squeezed: the badges then get smaller, never oval. */
 .mc-badge {
   display: grid;
@@ -782,6 +788,24 @@
 }
 
 /* ───────────────────────────── motion ───────────────────────────── */
+
+@keyframes mc-losing {
+  0% {
+    background: var(--danger);
+    box-shadow: 0 0 0 0.25rem var(--danger);
+  }
+  15%,
+  45% {
+    transform: translateX(-0.22rem);
+  }
+  30%,
+  60% {
+    transform: translateX(0.22rem);
+  }
+  75% {
+    transform: none;
+  }
+}
 
 @keyframes mc-urgent {
   50% {

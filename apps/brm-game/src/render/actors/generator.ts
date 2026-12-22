@@ -11,12 +11,15 @@
 import {
   AdditiveBlending,
   Color,
+  ExtrudeGeometry,
   Group,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhongMaterial,
   PlaneGeometry,
+  Shape,
+  Vector2,
   type BufferGeometry,
   type CanvasTexture,
   type Scene,
@@ -544,6 +547,107 @@ function buildHatchery(): GeneratorLook {
   };
 }
 
+/**
+ * Castello: the coffin of the Count, standing open in a gothic arch of black
+ * stone: mahogany edged in gold, a lining of crimson satin that glows, the lid
+ * leaning aside with its gold cross, a bat of gold spread over the arch, a tall
+ * candle on each side.
+ */
+function buildCoffin(): GeneratorLook {
+  const STONE = 0x6e6484;
+  const STONE_DARK = 0x443b58;
+  const WOOD = 0x8a3a2c;
+  const WOOD_DARK = 0x5a2320;
+  const GOLD = 0xe6b04a;
+  const WAX = 0xf4ead8;
+  /** The outline of a coffin: narrow at the head, wide at the shoulders, narrow at the feet. */
+  const casket = (width: number, height: number, depth: number, color: number, at: Matrix4): BufferGeometry => {
+    const w = width / 2;
+    const shape = new Shape([
+      new Vector2(-w * 0.62, height),
+      new Vector2(-w, height * 0.72),
+      new Vector2(-w * 0.6, 0),
+      new Vector2(w * 0.6, 0),
+      new Vector2(w, height * 0.72),
+      new Vector2(w * 0.62, height),
+    ]);
+    return part(new ExtrudeGeometry(shape, { depth, bevelEnabled: false }), color, at);
+  };
+  const parts: BufferGeometry[] = [
+    part(rbox(0.94, 0.12, 0.86, 0.03), STONE_DARK, xf(0, 0.06, 0)),
+    part(rbox(0.8, 0.08, 0.7, 0.025), STONE, xf(0, 0.15, 0)),
+    // The arch behind: two pillars and a pointed top.
+    part(rbox(0.13, 0.86, 0.2, 0.025), STONE, xf(-0.36, 0.6, -0.22)),
+    part(rbox(0.13, 0.86, 0.2, 0.025), STONE, xf(0.36, 0.6, -0.22)),
+    part(rbox(0.17, 0.07, 0.24, 0.02), STONE_DARK, xf(-0.36, 1.03, -0.22)),
+    part(rbox(0.17, 0.07, 0.24, 0.02), STONE_DARK, xf(0.36, 1.03, -0.22)),
+    part(rbox(0.13, 0.52, 0.18, 0.025), STONE, xf(-0.19, 1.22, -0.22, 0, 0, -0.82)),
+    part(rbox(0.13, 0.52, 0.18, 0.025), STONE, xf(0.19, 1.22, -0.22, 0, 0, 0.82)),
+    part(rbox(0.6, 1.0, 0.06, 0.02), STONE_DARK, xf(0, 0.66, -0.28)),
+    // The coffin: gold edge, mahogany, a dark inside.
+    casket(0.62, 0.98, 0.16, WOOD, xf(0, 0.19, -0.16, -0.06, 0, 0)),
+    casket(0.665, 1.02, 0.03, GOLD, xf(0, 0.18, -0.035, -0.06, 0, 0)),
+    casket(0.52, 0.88, 0.02, WOOD_DARK, xf(0, 0.235, 0.0, -0.06, 0, 0)),
+    // The lid, leaning on the right pillar.
+    casket(0.44, 0.76, 0.05, WOOD, xf(0.36, 0.19, 0.18, -0.24, 0.42, -0.1)),
+    casket(0.36, 0.66, 0.02, WOOD_DARK, xf(0.385, 0.225, 0.222, -0.24, 0.42, -0.1)),
+    part(rbox(0.035, 0.34, 0.02, 0.006), GOLD, xf(0.435, 0.6, 0.165, -0.24, 0.42, -0.1)),
+    part(rbox(0.17, 0.035, 0.02, 0.006), GOLD, xf(0.437, 0.67, 0.15, -0.24, 0.42, -0.1)),
+    // The crest: a bat of gold with its wings spread over the point of the arch.
+    part(ball(0.06, 10, 8), GOLD, xf(0, 1.44, -0.16, 0, 0, 0, 1, 1.25, 0.8)),
+    part(ball(0.048, 10, 8), GOLD, xf(0, 1.52, -0.13)),
+    part(cyl(0, 0.018, 0.06, 5), GOLD, xf(-0.027, 1.575, -0.13, 0, 0, 0.2)),
+    part(cyl(0, 0.018, 0.06, 5), GOLD, xf(0.027, 1.575, -0.13, 0, 0, -0.2)),
+  ];
+  for (const side of [-1, 1]) {
+    for (const [dx, dy, length, tilt] of [
+      [0.13, 0.06, 0.24, 0.5],
+      [0.14, 0.01, 0.22, 0.1],
+      [0.11, -0.03, 0.16, -0.35],
+    ] as const) {
+      parts.push(part(rbox(length, 0.035, 0.022, 0.01), GOLD, xf(side * dx, 1.45 + dy, -0.16, 0, 0, side * tilt)));
+    }
+    parts.push(part(cyl(0.05, 0.065, 0.05, 10), GOLD, xf(side * 0.37, 0.215, side < 0 ? 0.2 : -0.02)));
+  }
+  parts.push(part(cyl(0.032, 0.036, 0.36, 9), WAX, xf(-0.37, 0.41, 0.2)));
+  const core = mergeParts([
+    // The satin inside, quilted: rows of soft cushions.
+    ...[0, 1, 2, 3, 4].flatMap((row) =>
+      (row % 2 === 0 ? [-0.075, 0.075] : [-0.13, 0, 0.13]).map((x) =>
+        part(
+          ball(0.078, 10, 8),
+          0xffffff,
+          xf(x * (row > 2 ? 1.15 : 1), 0.36 + row * 0.15, 0.03 - row * 0.009, 0, 0, 0, 1, 1.05, 0.34),
+        ),
+      ),
+    ),
+    part(ball(0.026, 8, 6), 0xffffff, xf(-0.37, 0.635, 0.2, 0, 0, 0, 1, 1.9, 1)),
+    part(ball(0.014, 6, 4), 0xffffff, xf(-0.018, 1.53, -0.088)),
+    part(ball(0.014, 6, 4), 0xffffff, xf(0.018, 1.53, -0.088)),
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.2, 0.6),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: 0.66,
+    height: 1.6,
+    glow: new Color(2.3, 0.34, 0.5),
+    spark: new Color(1, 0.22, 0.32),
+    crack: new Color(2.4, 0.5, 0.6),
+    palette: [new Color(WOOD), new Color(STONE), new Color(GOLD), new Color(0xc81e3c)],
+    cracks: [
+      crackAt(-0.36, 0.75, -0.115, 0, 0.4),
+      crackAt(-0.27, 0.95, 0.0, 0, -0.5, 0.9),
+      crackAt(0.36, 0.42, 0.275, 0.42, 1.0, 0.9),
+      crackAt(0.24, 1.2, -0.125, 0, -0.7),
+      crackAt(-0.22, 1.24, -0.125, 0, 2.2),
+      crackAt(-0.2, 0.06, 0.435, 0, 1.6, 0.8),
+    ],
+    rubble: buildRubble([WOOD, STONE, GOLD, STONE_DARK]),
+  };
+}
+
 /** Laboratorio: the core of an AI, a steel cabinet with a big red lens, vents and hazard stripes. */
 function buildAiCore(): GeneratorLook {
   const STEEL = 0x8f96a4;
@@ -610,6 +714,7 @@ const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
   slime: buildCauldron,
   mummy: buildObelisk,
   alien: buildHatchery,
+  vampire: buildCoffin,
   robot: buildAiCore,
 };
 

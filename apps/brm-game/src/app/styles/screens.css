@@ -1090,13 +1090,13 @@
 }
 
 /* The tools, as the cells they paint: two rows of swatches under the Strumento row. */
-/* Two rows of thirteen: terrain, spawn points and, at the end, the eraser; then pickups and enemies. */
+/* Two rows of fourteen: terrain, spawn points and, at the end, the eraser; then pickups and enemies. */
 .mc-editor__palette {
-  --cell: 1.76rem;
+  --cell: 1.63rem;
   display: grid;
-  grid-template-columns: repeat(13, var(--cell));
+  grid-template-columns: repeat(14, var(--cell));
   justify-content: center;
-  gap: 0.26rem;
+  gap: 0.24rem;
   margin: 0.55rem 0 0.2rem;
 }
 
@@ -1119,7 +1119,7 @@
 
 .mc-editor__tool--erase {
   grid-row: 1;
-  grid-column: 13;
+  grid-column: 14;
 }
 
 /* The pickups start the second row, leaving a gap before the eraser. */
@@ -1198,7 +1198,7 @@
 
 .mc-howto__sheet {
   width: min(94%, 75rem);
-  padding: 1.5rem 2.4rem 1.4rem;
+  padding: 1.2rem 2.4rem 1.1rem;
 }
 
 .mc-howto__columns {
@@ -1206,7 +1206,7 @@
   /* The controls get the widest column: a row has to hold "Muovi Levetta / Croce Mortaretto Pulsanti 1–4". */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 2.2rem;
-  margin-top: 1.3rem;
+  margin-top: 0.9rem;
 }
 
 .mc-rules {
@@ -1339,11 +1339,11 @@
   margin-top: 0.02em;
 }
 
-/* Six pickups and seven enemies: tight rows, so that the sheet stays within a 16:9 window. */
+/* Six pickups and eight enemies: tight rows, so that the sheet stays within a 16:9 window. */
 .mc-legend {
   display: flex;
   flex-direction: column;
-  gap: 0.08rem;
+  gap: 0.05rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1358,12 +1358,12 @@
 .mc-legend__text {
   display: flex;
   flex-direction: column;
-  font-size: 0.92rem;
-  line-height: 1.1;
+  font-size: 0.88rem;
+  line-height: 1.05;
 }
 
 .mc-legend__text strong {
-  font-size: 1.02rem;
+  font-size: 0.96rem;
   font-weight: 700;
 }
 
@@ -1372,8 +1372,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 1.8rem;
+  height: 1.8rem;
   color: var(--token);
   background: #fff;
   border: 0.18rem solid var(--ink);
@@ -1394,12 +1394,12 @@
 }
 
 .mc-token .mc-icon {
-  width: 1.42rem;
-  height: 1.42rem;
+  width: 1.22rem;
+  height: 1.22rem;
 }
 
 .mc-howto__sheet .mc-sheet__foot {
-  margin-top: 1.1rem;
+  margin-top: 0.8rem;
 }
 
 /* The adventure, beside the back button: one row, no taller than the button and two lines of text. */

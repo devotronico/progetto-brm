@@ -73,7 +73,15 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemySpotted', enemyId: 7, kind: 'mummy', player: 1, x: 6, y: 2 },
     { type: 'enemySpotted', enemyId: 11, kind: 'pulcinella', player: 2, x: 4, y: 6 },
     { type: 'enemySpotted', enemyId: 13, kind: 'ghost', player: 0, x: 8, y: 6 },
+    { type: 'enemySpotted', enemyId: 15, kind: 'vampire', player: 1, x: 3, y: 6 },
   ],
+  vampireMisted: [{ type: 'vampireMisted', enemyId: 15, x: 3, y: 6 }],
+  vampireReformed: [{ type: 'vampireReformed', enemyId: 15, x: 4, y: 6 }],
+  batRisen: [
+    { type: 'batRisen', enemyId: 15, by: 1, x: 5, y: 6 },
+    { type: 'batRisen', enemyId: 16, by: null, x: 7, y: 6 },
+  ],
+  playerDrained: [{ type: 'playerDrained', player: 2, enemyId: 15, x: 6, y: 6 }],
   ghostFaded: [{ type: 'ghostFaded', enemyId: 13, x: 8, y: 6 }],
   ghostSolid: [{ type: 'ghostSolid', enemyId: 13, x: 5.2, y: 6 }],
   ghostRevived: [{ type: 'ghostRevived', enemyId: 15, soul: 14, by: 13, cx: 3, cy: 6 }],
@@ -108,6 +116,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
       puddle: 'firecracker',
     },
     { type: 'enemyDied', enemyId: 13, kind: 'ghost', cause: 'blast', killedBy: 0, x: 5, y: 6, puddle: 'soul' },
+    { type: 'enemyDied', enemyId: 15, kind: 'vampire', cause: 'blast', killedBy: 2, x: 7, y: 6, puddle: null },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
@@ -535,7 +544,7 @@ describe('sound effects', () => {
   });
 
   it('gives the enemies that chase their own voice when they spot somebody', () => {
-    const recipes = (['zombie', 'ghost', 'pulcinella', 'mummy'] as const).map((kind) =>
+    const recipes = (['zombie', 'ghost', 'pulcinella', 'mummy', 'vampire'] as const).map((kind) =>
       recipeOf((v) => sfx.enemySpotted(v, 0, kind)),
     );
     expect(new Set(recipes).size).toBe(recipes.length);
@@ -554,5 +563,11 @@ describe('sound effects', () => {
       recipeOf((v) => sfx.enemyDied(v, 0, puddle)),
     );
     expect(new Set([bare, ...recipes]).size).toBe(recipes.length + 1);
+  });
+
+  it('lets a vampire crumble to ash, which leaves nothing behind but is not a wet splat', () => {
+    const bare = recipeOf((v) => sfx.enemyDied(v, 0, null));
+    expect(recipeOf((v) => sfx.enemyDied(v, 0, null, 'vampire'))).not.toBe(bare);
+    expect(recipeOf((v) => sfx.enemyDied(v, 0, null, 'zombie'))).toBe(bare);
   });
 });

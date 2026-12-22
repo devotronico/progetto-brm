@@ -170,6 +170,19 @@ const SHEET_FOLD = new Color(0.66, 0.71, 0.9);
 const GHOST_MIST = new Color(0.62, 0.7, 0.98);
 const GHOST_LIGHT = new Color(0.5, 0.68, 1);
 const FESTIVE_RED = new Color(1, 0.18, 0.16);
+const VAMPIRE_CLOAK = new Color(0.15, 0.11, 0.2);
+const VAMPIRE_LINING = new Color(0.85, 0.12, 0.25);
+const VAMPIRE_ASH = new Color(0.34, 0.29, 0.38);
+const BLOOD_LIGHT = new Color(1, 0.13, 0.17);
+const FOG = new Color(0.72, 0.64, 0.82);
+/** The powers a bat takes away: one colour per pickup, more or less. */
+const POWER_COLORS: readonly Color[] = [
+  new Color(1, 0.72, 0.24),
+  new Color(1, 0.36, 0.26),
+  new Color(0.4, 0.82, 1),
+  new Color(0.5, 1, 0.5),
+  new Color(1, 0.5, 0.85),
+];
 /** The colours of New Year's confetti. */
 const CONFETTI_COLORS: readonly Color[] = [
   new Color(1, 0.2, 0.22),
@@ -1311,6 +1324,202 @@ export class Effects {
       );
     }
     this.lights.flash(x, 0.9, z, GHOST_LIGHT, 8 * this.flashScale, 0.5);
+  }
+
+  /** A vampire turning into mist (`rising`), its cloak blown out in rings of fog, or drawn back together. */
+  vampireMist(x: number, z: number, rising: boolean): void {
+    const r = this.rng;
+    const puffs = this.n(rising ? 12 : 7);
+    for (let i = 0; i < puffs; i++) {
+      const a = (i / puffs) * TAU + r.next() * 0.4;
+      const from = rising ? 0.12 : 0.62;
+      const speed = rising ? 1.1 + r.next() * 0.9 : -1.1;
+      this.smoke.emit(
+        SMOKE,
+        x + Math.cos(a) * from,
+        0.12 + r.next() * 0.75,
+        z + Math.sin(a) * from,
+        Math.cos(a) * speed - Math.sin(a) * 0.9,
+        rising ? 0.15 + r.next() * 0.3 : 0.3,
+        Math.sin(a) * speed + Math.cos(a) * 0.9,
+        i % 4 === 0 ? VAMPIRE_LINING : FOG,
+        0.95,
+      );
+    }
+    for (let i = this.n(rising ? 9 : 12); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(
+        rising ? EMBER : GLINT,
+        x + Math.cos(a) * 0.35,
+        0.2 + r.next() * 0.8,
+        z + Math.sin(a) * 0.35,
+        Math.cos(a) * (rising ? 0.8 : -0.9),
+        0.4 + r.next() * 0.8,
+        Math.sin(a) * (rising ? 0.8 : -0.9),
+        BLOOD_LIGHT,
+        0.9,
+      );
+    }
+    this.lights.flash(x, 0.8, z, rising ? FOG : BLOOD_LIGHT, 3.5 * this.flashScale, 0.3);
+  }
+
+  /** A shred of fog left behind by a vampire's mist, low on the floor. */
+  mistWisp(x: number, z: number): void {
+    const r = this.rng;
+    this.smoke.emit(
+      DUST,
+      x + r.signed() * 0.32,
+      0.1 + r.next() * 0.35,
+      z + r.signed() * 0.32,
+      r.signed() * 0.25,
+      0.1 + r.next() * 0.2,
+      r.signed() * 0.25,
+      FOG,
+      1,
+    );
+  }
+
+  /** A vampire hit for the first time: the cloak falls apart in rags and black smoke, and a bat flies out of it. */
+  batRise(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 9; i++) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.14,
+        0.3 + r.next() * 0.5,
+        z + Math.sin(a) * 0.14,
+        Math.cos(a) * speed,
+        2.4 + r.next() * 2.6,
+        Math.sin(a) * speed,
+        i % 3 === 0 ? VAMPIRE_LINING : VAMPIRE_CLOAK,
+        1 + r.next() * 0.6,
+        1.1 + r.next() * 0.7,
+      );
+    }
+    for (let i = this.n(11); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.smoke.emit(
+        SMOKE,
+        x + Math.cos(a) * 0.2,
+        0.15 + r.next() * 0.6,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * 1.2,
+        0.9 + r.next() * 1.1,
+        Math.sin(a) * 1.2,
+        i % 3 === 0 ? VAMPIRE_ASH : VAMPIRE_CLOAK,
+        1.1,
+      );
+    }
+    for (let i = this.n(12); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(EMBER, x, 0.5, z, Math.cos(a) * 1.8, 0.8 + r.next() * 1.8, Math.sin(a) * 1.8, BLOOD_LIGHT, 1.1);
+    }
+    this.lights.flash(x, 0.8, z, BLOOD_LIGHT, 6 * this.flashScale, 0.35);
+  }
+
+  /**
+   * A bat drinks the powers of an automaton: they spill out of it in stars of
+   * all their colours, and a red stream runs from it to the bat at (bx, bz).
+   */
+  drain(x: number, z: number, bx: number, bz: number): void {
+    const r = this.rng;
+    for (let i = this.n(20); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.3 + r.next() * 1.8;
+      this.sparks.emit(
+        STAR,
+        x,
+        0.55 + r.next() * 0.3,
+        z,
+        Math.cos(a) * speed,
+        2 + r.next() * 2.4,
+        Math.sin(a) * speed,
+        POWER_COLORS[i % POWER_COLORS.length]!,
+        1,
+      );
+    }
+    for (let i = this.n(14); i > 0; i--) {
+      const u = r.next();
+      this.sparks.emit(
+        EMBER,
+        lerp(x, bx, u) + r.signed() * 0.12,
+        0.35 + r.next() * 0.6,
+        lerp(z, bz, u) + r.signed() * 0.12,
+        (bx - x) * 2,
+        0.6 + r.next() * 0.9,
+        (bz - z) * 2,
+        BLOOD_LIGHT,
+        1.2,
+      );
+    }
+    for (let i = this.n(5); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        bx + r.signed() * 0.2,
+        0.2 + r.next() * 0.6,
+        bz + r.signed() * 0.2,
+        r.signed() * 0.6,
+        0.6 + r.next() * 0.6,
+        r.signed() * 0.6,
+        VAMPIRE_CLOAK,
+        0.9,
+      );
+    }
+    this.sparks.emit(FLASH, x, 0.6, z, 0, 0, 0, BLOOD_LIGHT, 0.45 * this.flashScale);
+    this.lights.flash(x, 0.9, z, BLOOD_LIGHT, 8 * this.flashScale, 0.4);
+  }
+
+  /** A vampire (or its bat) gone for good: it crumbles into ash that burns red as it falls, its cape in rags. */
+  vampireBurst(x: number, z: number, bat: boolean): void {
+    const r = this.rng;
+    const height = bat ? 0.62 : 0.55;
+    for (let i = bat ? 7 : 13; i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.8 + r.next() * 2.2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.12,
+        height + r.signed() * 0.3,
+        z + Math.sin(a) * 0.12,
+        Math.cos(a) * speed,
+        2.2 + r.next() * 2.8,
+        Math.sin(a) * speed,
+        i % 3 === 0 ? VAMPIRE_LINING : i % 3 === 1 ? VAMPIRE_CLOAK : VAMPIRE_ASH,
+        (bat ? 0.7 : 1) + r.next() * 0.6,
+        1.2 + r.next() * 0.7,
+      );
+    }
+    for (let i = this.n(bat ? 8 : 13); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.24,
+        0.15 + r.next() * height * 1.6,
+        z + r.signed() * 0.24,
+        r.signed() * 0.7,
+        0.5 + r.next() * 1.2,
+        r.signed() * 0.7,
+        r.next() < 0.5 ? VAMPIRE_ASH : ASH,
+        1.15,
+      );
+    }
+    for (let i = this.n(bat ? 14 : 24); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.3 + r.next() * 1.6;
+      this.sparks.emit(
+        i % 5 === 0 ? STAR : EMBER,
+        x + Math.cos(a) * 0.2,
+        0.1 + r.next() * height * 1.7,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        0.9 + r.next() * 1.8,
+        Math.sin(a) * speed,
+        r.next() < 0.7 ? BLOOD_LIGHT : ORANGE,
+        1,
+      );
+    }
+    this.lights.flash(x, 0.8, z, BLOOD_LIGHT, (bat ? 5 : 8) * this.flashScale, 0.45);
   }
 
   /** A bubble popping on an acid puddle. */

@@ -46,6 +46,7 @@ export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   slime: '#f25fd0',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
+  vampire: '#f0415c',
   robot: '#ff9a3c',
 };
 
@@ -110,6 +111,17 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="8.6" cy="11.7" r=".7" fill="${CREAM}"/>
     <circle cx="15.4" cy="11.7" r=".7" fill="${CREAM}"/>
     <path d="M11 18.1h2" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round"/>`,
+
+  // A pale face with a widow's peak in the high collar of a cloak, red eyes and two fangs.
+  vampire: `
+    <path d="M2.4 21.8c.2-7.2 1-13 3-17.6L9.4 9h5.2l4-4.8c2 4.6 2.8 10.4 3 17.6z" fill="currentColor"/>
+    <path d="M6.8 9.4c0-3.5 2.3-6 5.2-6s5.2 2.5 5.2 6v3.3c0 3.4-2.3 6.3-5.2 6.3s-5.2-2.9-5.2-6.3z" fill="${CREAM}"/>
+    <path d="M6.4 10.8c-.7-5 1.8-8.6 5.6-8.6s6.3 3.6 5.6 8.6c-.8-1.8-1.9-3-3.4-3.4L12 10 9.8 7.4c-1.5.4-2.6 1.6-3.4 3.4z" fill="${INK}"/>
+    <circle cx="9.6" cy="11.9" r="1.1" fill="#ff3b30"/>
+    <circle cx="14.4" cy="11.9" r="1.1" fill="#ff3b30"/>
+    <path d="M9 14.6h6c-.3 1.8-1.5 2.7-3 2.7s-2.7-.9-3-2.7z" fill="${INK}"/>
+    <path d="M9.9 14.6l.6 1.7.7-1.7zM12.8 14.6l.7 1.7.6-1.7z" fill="${CREAM}"/>
+    <path d="M9.2 20l2.8 1.6 2.8-1.6" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   // A boxy steel head with a bolt antenna, a visor and one red eye.
   robot: `

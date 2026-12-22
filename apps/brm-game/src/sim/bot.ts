@@ -15,7 +15,7 @@
  * A charge is only laid after a forecast that includes it still leaves a way out.
  * Between two plans the bot just walks the route it chose.
  */
-import { SIM, TICK_RATE, type PickupKind } from '../config';
+import { ENEMY, SIM, TICK_RATE, type PickupKind } from '../config';
 import type { BotController, BotDifficulty } from '../contracts';
 import { BlastForecast, NEVER, type ForecastView, type PlannedCharge } from './bot-forecast';
 import { MinHeap, RouteSearch } from './bot-search';
@@ -1188,9 +1188,16 @@ class Brain {
  * be under its pyramid by then, nor an alien that will have teleported away, nor
  * a Pulcinella with crates left that is not right next to the charge, nor a ghost
  * that will be see-through: it already is, or it can still turn so and would see the
- * charge, which is not behind it.
+ * charge, which is not behind it, nor a vampire that will be mist: it already is, for
+ * long enough, or the charge is close enough to make it so.
  */
 function blastable(e: EnemyState, cx: number, cy: number): boolean {
+  if (e.kind === 'vampire') {
+    if (e.bat) return true;
+    if (e.mistTicks > 0) return e.mistTicks <= SIM.bombFuseTicks;
+    const close = Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= ENEMY.vampire.mistSense;
+    return !close || e.powerTicks > SIM.bombFuseTicks;
+  }
   if (e.kind === 'ghost') {
     if (e.fadeTicks > SIM.bombFuseTicks) return false;
     return e.fades === 0 || (cx - e.x) * DIR_DX[e.dir]! + (cy - e.y) * DIR_DY[e.dir]! < 0;

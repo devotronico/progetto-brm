@@ -25,18 +25,19 @@
  *      the player is a zombie).
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
  *      under its pyramid or comes out of it, an alien teleports away, a
- *      Pulcinella raises a crate; then each one, in id order, looks around and
+ *      Pulcinella raises a crate, a vampire turns into mist; then each one, in id order, looks around and
  *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
  *      alien counts down and shoots, or a robot kicks a charge or fires a
  *      missile (see ENEMIES); then every living enemy that touches a player
- *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS);
+ *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS; a
+ *      bat drains it, see Vampire's bat);
  *      then every soul a ghost touches comes back to life (see Souls).
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
- *   5. Flames, burning crates, the flame guard of split slimes, the power of
- *      mummies and aliens, the reload of aliens and robots and the time a ghost
- *      stays see-through: timers tick down,
+ *   5. Flames, burning crates, the flame guard of split slimes and new bats, the
+ *      power of mummies, aliens and vampires, the reload of aliens and robots, the
+ *      time a ghost stays see-through and a vampire mist: timers tick down,
  *      expired ones are removed (a crate that finishes burning becomes Empty and
  *      reveals its loot). Acid puddles count down to their spread, slime
  *      puddles to the slime that rises out of them (see Puddles).
@@ -53,7 +54,8 @@
  *      that reached it.)
  *   7. Blast damage: every living, non-invulnerable player standing on a flame
  *      cell loses the shield (if any) or dies; every enemy standing on a flame
- *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits).
+ *      cell is hit (see ENEMIES: it dies and leaves a puddle, or a slime splits,
+ *      or a vampire turns into a bat).
  *      Then acid: every living, non-invulnerable player who is not a zombie and
  *      stands on an acid cell loses the shield or becomes a zombie (see ZOMBIE
  *      PLAYERS). Then zombie players that touch each other are cured, and the
@@ -278,6 +280,32 @@
  *    the centre, stops aiming, does not move again on that tick and
  *    powerTicks = ENEMY.alien.powerTicks (event alienTeleported). With no such
  *    cell it stays.
+ *  - Vampire: wanders at ENEMY.vampire.speed and chases at
+ *    ENEMY.vampire.chaseSpeed, looking around like a zombie (ENEMY.vampire.sight,
+ *    zombie players included).
+ *      · Mist. Before moving, a vampire (not a bat) with powerTicks === 0 whose
+ *        rounded cell is at most ENEMY.vampire.mistSense steps (|dx| + |dy|, walls
+ *        or not) from the rounded cell of a charge, of any sort, turns into mist:
+ *        `mistTicks` = ENEMY.vampire.mistTicks, powerTicks = ENEMY.vampire.powerTicks
+ *        (event vampireMisted), and moves on that same tick.
+ *      · While `mistTicks` > 0 flames do not hurt it and it always moves at
+ *        chaseSpeed. It chases whom it sees; with nobody in view it follows the
+ *        nearest living player all the same, along a shortest walk, as Pulcinella
+ *        does. It still bites, and what stops a vampire stops the mist.
+ *      · `mistTicks` ticks down in step 5; at 0 it is a vampire again (event
+ *        vampireReformed), flames or not on its cell.
+ *  - Vampire's bat. A vampire with `bats` > 0 that is hit turns into a bat instead
+ *    of dying: `bat` = true, `bats` goes down by one, guardTicks =
+ *    ENEMY.splitGuardTicks, chasing = false; it keeps its id, position, heading and
+ *    powerTicks (event batRisen). A newborn vampire has ENEMY.vampire.bats.
+ *      · A bat moves like a vampire, at ENEMY.vampire.batSpeed and
+ *        ENEMY.vampire.batChaseSpeed. It never turns into mist, and a hit kills it.
+ *      · Its touch does not hurt: the first living, non-invulnerable player it
+ *        touches (as for the bite, in index order) loses every pickup - maxBombs,
+ *        range and speedLevel back to the start of the round, kick, pierce and
+ *        shield gone; its charges on the field stay as they are - and gets
+ *        invulnTicks = ENEMY.vampire.drainGuardTicks; the bat is a vampire again
+ *        on the spot, `bats` as it was (event playerDrained).
  *  - Between two centres it keeps going; if the cell ahead stops being enterable
  *    (a charge was laid, the floor collapsed) it turns back.
  *  - Bite: a living enemy and a living, non-invulnerable player closer than
@@ -291,10 +319,12 @@
  *        (next id, appended to the list) starts from the same spot heading the
  *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
  *        enemySplit).
- *      · Any other enemy (a sheltered mummy and a see-through ghost are not hit)
- *        dies (killedBy = owner of the flame; it does not count as a kill) and
- *        leaves a puddle on its cell (a robot its mine, a Pulcinella its
- *        firecracker, a ghost its soul).
+ *      · A vampire with `bats` > 0 turns into a bat (see Vampire's bat).
+ *      · Any other enemy (a sheltered mummy, a see-through ghost and a vampire
+ *        turned into mist are not hit) dies (killedBy = owner of the flame; it
+ *        does not count as a kill) and leaves a puddle on its cell (a robot its
+ *        mine, a Pulcinella its firecracker, a ghost its soul; a vampire, bat or
+ *        not, leaves nothing).
  *  - Puddles: a zombie leaves acid, one per cell, with `timer` =
  *    ENEMY.acidSpreadTicks; a newer puddle on the same cell restarts the timer.
  *    In step 5 every puddle with `timer` > 0 ticks down; at 0 it spreads, once:
@@ -395,7 +425,7 @@
  *    the generator (event enemySpawned) and `cooldown` = ADVENTURE.spawnTicks.
  *    Without room, or at the limit, it waits with `cooldown` 0.
  *  - Traps (TRAP in config.ts): a cell trap (hands, chandelier, sand, beam)
- *    strikes its own floor cell; a line trap (rocket, fire, laser) sits in a wall
+ *    strikes its own floor cell; a line trap (rocket, fire, lance, laser) sits in a wall
  *    and strikes the cells in its direction, up to ADVENTURE.lineLength, stopping
  *    before the first cell that is Wall or Crate (the generator is Wall). In step 7, after the
  *    portals, every trap's `timer` ticks down; at 0 it goes idle → warning
@@ -463,7 +493,7 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 /**
  * Visual theme of an arena (the renderer owns the actual look): the four of the
- * village, then the seven worlds of the adventure (adventure.ts), in their order.
+ * village, then the eight worlds of the adventure (adventure.ts), in their order.
  */
 export type ThemeId =
   | 'piazza'
@@ -476,6 +506,7 @@ export type ThemeId =
   | 'fiaba'
   | 'deserto'
   | 'astronave'
+  | 'castello'
   | 'laboratorio';
 export const THEME_IDS: readonly ThemeId[] = [
   'piazza',
@@ -488,6 +519,7 @@ export const THEME_IDS: readonly ThemeId[] = [
   'fiaba',
   'deserto',
   'astronave',
+  'castello',
   'laboratorio',
 ];
 
@@ -731,11 +763,11 @@ export interface EnemyState {
   targetY: number;
   /** Slime: has it split already? The next flame kills it. */
   split: boolean;
-  /** Ticks left during which flames do not hurt it (a slime that has just split). */
+  /** Ticks left during which flames do not hurt it (a slime that has just split, a vampire just turned into a bat). */
   guardTicks: number;
   /** Mummy: is it under its pyramid? Flames do not hurt it, it neither moves nor bites, and its cell is solid. */
   sheltered: boolean;
-  /** Mummy and alien: ticks before it can raise its pyramid or teleport again; 0 = ready (its eyes glow). */
+  /** Mummy, alien and vampire: ticks before it can raise its pyramid, teleport or turn into mist again; 0 = ready (its eyes glow). */
   powerTicks: number;
   /** Alien: ticks left aiming before the shot, standing still; 0 = not aiming. */
   aimTicks: number;
@@ -750,6 +782,12 @@ export interface EnemyState {
   fadeTicks: number;
   /** Ghost: times it may still turn see-through (0 for the other kinds). */
   fades: number;
+  /** Vampire: ticks left as mist, which flames do not hurt; 0 = not mist. */
+  mistTicks: number;
+  /** Vampire: is it a bat now? Its touch takes the pickups of a player instead of its life. */
+  bat: boolean;
+  /** Vampire: times a blast may still turn it into a bat instead of killing it (0 for the other kinds). */
+  bats: number;
 }
 
 /** An acid puddle: it stays until a blast wipes it or its cell collapses. */
@@ -957,6 +995,14 @@ export type GameEvent =
   | { type: 'ghostSolid'; enemyId: number; x: number; y: number }
   /** The ghost `by` touched the soul `soul` on (cx, cy), which is gone: `enemyId` is that ghost, back to life. */
   | { type: 'ghostRevived'; enemyId: number; soul: number; by: number; cx: number; cy: number }
+  /** A vampire with a charge close by turned into mist. */
+  | { type: 'vampireMisted'; enemyId: number; x: number; y: number }
+  /** The time of a vampire's mist is up: it is flesh again and burns. */
+  | { type: 'vampireReformed'; enemyId: number; x: number; y: number }
+  /** A blast of `by` (null: nobody's) hit a vampire, which turned into a bat instead of dying. */
+  | { type: 'batRisen'; enemyId: number; by: number | null; x: number; y: number }
+  /** A vampire's bat touched `player`, who lost every pickup; the bat is a vampire again, at (x, y). */
+  | { type: 'playerDrained'; player: number; enemyId: number; x: number; y: number }
   /** A robot kicked the charge on (cx, cy) away along `dir`. */
   | { type: 'robotKicked'; enemyId: number; bombId: number; dir: Dir; cx: number; cy: number }
   /** A player stepped into a portal and came out at the centre of (cx, cy). */

@@ -1,6 +1,7 @@
 import type { ThemeId } from '../../../sim/types';
 import type { KitEnv, ThemeKit } from '../themeKit';
 import { createAstronaveKit } from './astronave';
+import { createCastelloKit } from './castello';
 import { createCimiteroKit } from './cimitero';
 import { createDesertoKit } from './deserto';
 import { createFiabaKit } from './fiaba';
@@ -17,13 +18,14 @@ const FACTORIES: Readonly<Record<ThemeId, (env: KitEnv) => ThemeKit>> = {
   giardino: createGiardinoKit,
   molo: createMoloKit,
   tetti: createTettiKit,
-  // The seven worlds of the adventure.
+  // The eight worlds of the adventure.
   cimitero: createCimiteroKit,
   villa: createVillaKit,
   napoli: createNapoliKit,
   fiaba: createFiabaKit,
   deserto: createDesertoKit,
   astronave: createAstronaveKit,
+  castello: createCastelloKit,
   laboratorio: createLaboratorioKit,
 };
 

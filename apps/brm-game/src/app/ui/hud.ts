@@ -52,6 +52,7 @@ interface Card {
   readonly face: HTMLElement;
   readonly tag: HTMLElement;
   readonly score: HTMLElement;
+  readonly kitRow: HTMLElement;
   readonly bombs: HTMLElement;
   readonly range: HTMLElement;
   readonly speed: HTMLElement;
@@ -84,20 +85,35 @@ function createCard(): Card {
   ) as Record<Badge, HTMLElement>;
   const voice = voiceBadge('mc-card__voice', T.voice.speaking);
   voice.hidden = true;
+  const kitRow = h(
+    'div',
+    { class: 'mc-card__kit' },
+    bombs.el,
+    range.el,
+    speed.el,
+    ...BADGES.map((kind) => badges[kind]),
+  );
   const el = h(
     'div',
     { class: 'mc-card', hidden: true },
     face,
-    h(
-      'div',
-      { class: 'mc-card__body' },
-      h('div', { class: 'mc-card__top' }, tag, score),
-      h('div', { class: 'mc-card__kit' }, bombs.el, range.el, speed.el, ...BADGES.map((kind) => badges[kind])),
-    ),
+    h('div', { class: 'mc-card__body' }, h('div', { class: 'mc-card__top' }, tag, score), kitRow),
     h('span', { class: 'mc-card__ko', 'aria-hidden': 'true' }, T.hud.knockedOut),
     voice,
   );
-  return { el, face, tag, score, bombs: bombs.value, range: range.value, speed: speed.value, badges, voice, kit: null };
+  return {
+    el,
+    face,
+    tag,
+    score,
+    kitRow,
+    bombs: bombs.value,
+    range: range.value,
+    speed: speed.value,
+    badges,
+    voice,
+    kit: null,
+  };
 }
 
 function kitOf(player: PlayerState): Kit {
@@ -112,6 +128,14 @@ function kitOf(player: PlayerState): Kit {
     alive: player.alive,
   };
 }
+
+/** Did a player lose pickups it had, a shield that saved it apart? Only the bat of a vampire takes them (and a new round). */
+const lostPickups = (kit: Kit, previous: Kit): boolean =>
+  kit.bombs < previous.bombs ||
+  kit.range < previous.range ||
+  kit.speed < previous.speed ||
+  (previous.kick && !kit.kick) ||
+  (previous.pierce && !kit.pierce);
 
 /** Writes a kit number; a number that grew gets a little bump. */
 function showNumber(element: HTMLElement, value: number, previous: number | undefined): void {
@@ -272,6 +296,10 @@ export function createHud(): Hud {
           if (kit[badge] === previous?.[badge]) continue;
           setVisible(card.badges[badge], kit[badge]);
           if (kit[badge] && previous !== null) replayAnimation(card.badges[badge], 'is-bumping');
+        }
+        // A new round starts at tick 0 with a fresh kit: nothing was taken from anybody.
+        if (previous !== null && kit.alive && state.tick > 1 && lostPickups(kit, previous)) {
+          replayAnimation(card.kitRow, 'is-losing');
         }
         if (kit.alive !== previous?.alive) card.el.classList.toggle('is-out', !kit.alive);
         card.kit = kit;

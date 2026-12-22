@@ -121,7 +121,7 @@ class WebAudioManager implements AudioManager {
           sfx.enemySpotted(voice, panOf(event.x), event.kind);
           break;
         case 'enemyDied':
-          sfx.enemyDied(voice, panOf(event.x), event.puddle);
+          sfx.enemyDied(voice, panOf(event.x), event.puddle, event.kind);
           break;
         case 'enemySplit':
           sfx.enemySplit(voice, panOf(event.x));
@@ -140,6 +140,18 @@ class WebAudioManager implements AudioManager {
           break;
         case 'ghostRevived':
           sfx.ghostRevived(voice, panOf(event.cx));
+          break;
+        case 'vampireMisted':
+          sfx.vampireMisted(voice, panOf(event.x));
+          break;
+        case 'vampireReformed':
+          sfx.vampireReformed(voice, panOf(event.x));
+          break;
+        case 'batRisen':
+          sfx.batRisen(voice, panOf(event.x));
+          break;
+        case 'playerDrained':
+          sfx.playerDrained(voice, panOf(event.x));
           break;
         case 'crateRaised':
           sfx.crateRaised(voice, panOf(event.cx));

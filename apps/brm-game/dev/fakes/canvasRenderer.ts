@@ -65,6 +65,7 @@ const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
   fire: '255, 122, 32',
   sand: '224, 180, 106',
   beam: '95, 227, 240',
+  lance: '196, 202, 226',
   laser: '255, 50, 70',
 };
 
@@ -75,6 +76,7 @@ const GENERATOR_STYLE: Readonly<Record<string, string>> = {
   slime: '#f25fd0',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
+  vampire: '#f0415c',
   robot: '#ff9a3c',
 };
 
@@ -312,12 +314,23 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
                 ? '#ff9a3c'
                 : enemy.kind === 'pulcinella'
                   ? '#f4efe2'
-                  : '#86d94a';
+                  : enemy.kind === 'vampire'
+                    ? '#f0415c'
+                    : '#86d94a';
       ctx.lineWidth = Math.max(2, cell * 0.09);
+      // A vampire turned into mist shows through, its bat is smaller.
+      ctx.globalAlpha = enemy.mistTicks > 0 ? 0.4 : 1;
       ctx.beginPath();
-      ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * (enemy.split ? 0.22 : 0.3), 0, Math.PI * 2);
+      ctx.arc(
+        px(enemy.x) + cell / 2,
+        py(enemy.y) + cell / 2,
+        cell * (enemy.split || enemy.bat ? 0.22 : 0.3),
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     for (const flame of current.flames) {

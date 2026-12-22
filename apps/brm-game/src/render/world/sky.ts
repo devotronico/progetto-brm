@@ -389,6 +389,76 @@ void main() {
 }
 `;
 
+/** The valley around the castle: fir forests in the fog, a few lit windows, a river that shines red under the moon. */
+const FOREST_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+// One layer of firs seen from above: x = how much of a tree covers the point, y = how high up the tree it is.
+vec2 firs(vec2 p, float size, float density) {
+  vec2 g = p / size;
+  vec2 id = floor(g);
+  vec2 best = vec2(0.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 c = id + vec2(float(i), float(j));
+      float rnd = hash21(c + size);
+      if (rnd > density) continue;
+      vec2 o = c + 0.5 + (vec2(hash21(c + 2.3), hash21(c + 8.1)) - 0.5) * 0.7;
+      vec2 q = g - o;
+      float a = atan(q.y, q.x) + rnd * 6.0;
+      // Tiers of branches: a star of many ragged points, one inside the other.
+      float r = (0.46 + 0.26 * rnd) * (0.84 + 0.1 * cos(a * 11.0) + 0.06 * cos(a * 7.0 + rnd * 9.0));
+      float h = 1.0 - length(q) / r;
+      if (h > best.y) best = vec2(1.0, h);
+    }
+  }
+  return best;
+}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  // The river winds through the valley; the moon turns it red.
+  float bend = p.y + sin(p.x * 0.11) * 6.0 + sin(p.x * 0.041 + 1.7) * 9.0 - 9.0;
+  float bank = abs(bend) / (0.9 + 0.6 * vnoise(p * 0.12));
+  float river = smoothstep(1.0, 0.82, bank);
+  float hills = vnoise(p * 0.045 + 3.0) * 0.6 + vnoise(p * 0.13) * 0.4;
+  vec3 col = mix(uNadir * 1.1, uHaze * 0.72, hills * 0.8);
+
+  float wood = smoothstep(1.0, 1.35, bank) * smoothstep(0.2, 0.45, hills + 0.12);
+  vec2 small = firs(p, 0.72, 0.85 * wood);
+  vec2 tall = firs(p + 31.0, 1.15, 0.6 * wood);
+  // Dark at the foot, tier over tier up to a tip that catches the blood-red moonlight.
+  vec3 bark = vec3(0.008, 0.016, 0.024);
+  vec3 needles = vec3(0.02, 0.055, 0.058);
+  float tierS = 0.75 + 0.25 * step(0.5, fract(small.y * 3.0));
+  float tierT = 0.75 + 0.25 * step(0.5, fract(tall.y * 4.0));
+  col = mix(col, mix(bark, needles, small.y) * tierS + vec3(0.1, 0.02, 0.03) * pow(small.y, 3.0), small.x);
+  col = mix(col, mix(bark, needles * 1.3, tall.y) * tierT + vec3(0.2, 0.05, 0.06) * pow(tall.y, 3.0), tall.x);
+
+  float ripple = 0.6 + 0.4 * sin(p.x * 3.1 + bend * 5.0 - uTime * 1.6 + vnoise(p * 1.3) * 5.0);
+  vec3 water = uNadir * 1.6 + uGlow * vec3(0.3, 0.1, 0.12) * (0.2 + 0.75 * ripple * smoothstep(0.8, 0.0, bank));
+  col = mix(col, water, river);
+
+  // A few lit windows of the hamlets in the clearings.
+  vec2 g = p / 3.6;
+  vec2 id = floor(g);
+  float rnd = hash21(id + 5.5);
+  vec2 off = (vec2(hash21(id + 1.1), hash21(id + 7.9)) - 0.5) * 0.6;
+  float d = length(fract(g) - 0.5 - off);
+  float on = step(0.86, rnd) * (1.0 - river);
+  float flick = 0.8 + 0.2 * sin(uTime * (1.2 + rnd * 2.0) + rnd * 50.0);
+  float halo = smoothstep(0.34, 0.0, d);
+  col += vec3(1.0, 0.55, 0.2) * on * flick * (smoothstep(0.045, 0.015, d) * 1.5 + halo * halo * 0.25);
+
+  float fog = vnoise(p * 0.05 + vec2(uTime * 0.035, 0.0)) * 0.6 + vnoise(p * 0.15 - vec2(uTime * 0.025, uTime * 0.04)) * 0.4;
+  fog = smoothstep(0.42, 0.9, fog);
+  col = mix(col, uHaze * 1.25 + vec3(0.03, 0.02, 0.05), fog * 0.6);
+  col = mix(col, uHaze, smoothstep(50.0, 220.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 /** A huge circuit board: chips, traces and pads, with pulses of light running along the traces. */
 const CIRCUIT_FRAGMENT = /* glsl */ `
 ${GROUND_COMMON}
@@ -687,6 +757,7 @@ const GROUND_DEPTH: Readonly<Record<Exclude<GroundKind, 'water'>, number>> = {
   clouds: 8,
   dunes: 4.5,
   crater: 11,
+  forest: 10,
   circuit: 9,
 };
 
@@ -698,6 +769,7 @@ const GROUND_FRAGMENTS: Readonly<Record<GroundKind, string>> = {
   clouds: CLOUDS_FRAGMENT,
   dunes: DUNES_FRAGMENT,
   crater: CRATER_FRAGMENT,
+  forest: FOREST_FRAGMENT,
   circuit: CIRCUIT_FRAGMENT,
 };
 
