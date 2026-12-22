@@ -12,7 +12,7 @@ le partite online passano da un piccolo server Node incluso nell'app.
 ## Avvio
 
 Il gioco è l'app `brm-game` del monorepo `progetto-brm`. Servono Node.js 24 o superiore e pnpm: la versione
-del monorepo (12.29.0, campo `packageManager`) la scarica pnpm da solo. I comandi si lanciano dalla root del
+del monorepo (12.30.1, campo `packageManager`) la scarica pnpm da solo. I comandi si lanciano dalla root del
 monorepo:
 
 ```bash

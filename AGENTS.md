@@ -126,7 +126,7 @@ Nell'hook il segmento `/ai` è **opzionale**, ma per i branch creati da un agent
 ## Tech Stack
 
 - **Runtime**: Node.js >=24.x
-- **Package Manager**: pnpm 12.29.0
+- **Package Manager**: pnpm 12.30.1
 - **Build e dev server**: Vite 8.4 (Rolldown)
 - **Grafica 3D**: three.js 0.187
 - **Audio**: Web Audio API, suoni sintetizzati nel codice

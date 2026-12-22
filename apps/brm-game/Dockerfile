@@ -14,7 +14,7 @@ FROM node:24-alpine AS deps
 WORKDIR /repo
 # The version of "packageManager" in the root package.json. npm warns that it skips the
 # install scripts of pnpm: pnpm works without them, from its native binary package.
-RUN npm install --global pnpm@12.29.0
+RUN npm install --global pnpm@12.30.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/brm-game/package.json apps/brm-game/
 # Only the game's runtime dependencies (ws among them), as the lockfile pins them; no
