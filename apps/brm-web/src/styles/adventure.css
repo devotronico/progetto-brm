@@ -18,6 +18,10 @@
   --enemy: #f25fd0;
 }
 
+[data-enemy='snowman'] {
+  --enemy: #cfeaff;
+}
+
 [data-enemy='mummy'] {
   --enemy: #e6c98a;
 }
@@ -34,12 +38,12 @@
   --enemy: #ff9a3c;
 }
 
-/* ───────────── the route: the eight worlds in order, strung on a fuse ───────────── */
+/* ───────────── the route: the nine worlds in order, strung on a fuse ───────────── */
 
 .route {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0.6rem;
   margin: 0;
   padding: 0;
@@ -51,8 +55,8 @@
   content: '';
   position: absolute;
   top: 1.45rem;
-  left: 7%;
-  right: 7%;
+  left: 6%;
+  right: 6%;
   border-top: 0.2rem dashed var(--spark-deep);
 }
 
@@ -101,7 +105,7 @@
 }
 
 /* Narrow: one stop under the other, the fuse down the left. */
-@media (max-width: 52rem) {
+@media (max-width: 58rem) {
   .route {
     grid-template-columns: none;
     gap: 0.7rem;
@@ -226,7 +230,7 @@
   margin: clamp(2.8rem, 2rem + 3vw, 4rem) auto 0;
 }
 
-@media (max-width: 52rem) {
+@media (max-width: 58rem) {
   .page-head__route {
     width: fit-content;
   }
@@ -314,7 +318,7 @@
   color: var(--spark);
 }
 
-/* ───────────── the eight worlds ───────────── */
+/* ───────────── the nine worlds ───────────── */
 
 .worlds {
   display: grid;

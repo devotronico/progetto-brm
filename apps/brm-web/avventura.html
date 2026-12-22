@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di otto mondi</title>
+    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di nove mondi</title>
     <meta
       name="description"
-      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso otto mondi da tre mappe, tra generatori di nemici e trappole."
+      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso nove mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <meta name="theme-color" content="#141b3a" />
     <meta name="color-scheme" content="dark" />
@@ -16,7 +16,7 @@
     <meta property="og:title" content="Miccia Corta — Avventura" />
     <meta
       property="og:description"
-      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso otto mondi da tre mappe, tra generatori di nemici e trappole."
+      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso nove mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <link
       rel="icon"
@@ -48,18 +48,18 @@
       <div class="page-head__body">
         <p class="page-head__back"><a class="link" href="./">Miccia Corta</a> · modalità</p>
         <h1 class="page-head__title">Avventura</h1>
-        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di otto mondi.</p>
+        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di nove mondi.</p>
         <p class="hero__text">
-          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: otto mondi da tre mappe, ognuno
+          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: nove mondi da tre mappe, ognuno
           con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
         </p>
         <div class="hero__actions">
           <a class="button button--primary" href="%GAME_URL%" data-hero-cta>Gioca nel browser</a>
-          <a class="link" href="#mondi">Gli otto mondi</a>
+          <a class="link" href="#mondi">I nove mondi</a>
         </div>
       </div>
 
-      <ol class="route page-head__route" aria-label="Gli otto mondi, in ordine">
+      <ol class="route page-head__route" aria-label="I nove mondi, in ordine">
         <li class="route__stop" data-enemy="zombie">
           <a href="#mondo-1"><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a>
         </li>
@@ -76,21 +76,26 @@
             ><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
           >
         </li>
-        <li class="route__stop" data-enemy="mummy">
+        <li class="route__stop" data-enemy="snowman">
           <a href="#mondo-5"
-            ><span class="route__number">5</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+            ><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="mummy">
+          <a href="#mondo-6"
+            ><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
           >
         </li>
         <li class="route__stop" data-enemy="alien">
-          <a href="#mondo-6"><span class="route__number">6</span> <span class="route__name">Il Pianeta Alieno</span></a>
+          <a href="#mondo-7"><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a>
         </li>
         <li class="route__stop" data-enemy="vampire">
-          <a href="#mondo-7"
-            ><span class="route__number">7</span> <span class="route__name">Il Castello del Vampiro</span></a
+          <a href="#mondo-8"
+            ><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
           >
         </li>
         <li class="route__stop" data-enemy="robot">
-          <a href="#mondo-8"><span class="route__number">8</span> <span class="route__name">Il Laboratorio</span></a>
+          <a href="#mondo-9"><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a>
         </li>
       </ol>
     </header>
@@ -128,7 +133,7 @@
                 </p>
               </li>
               <li>
-                <h3 class="quest__title">Liberate gli otto mondi</h3>
+                <h3 class="quest__title">Liberate i nove mondi</h3>
                 <p>
                   Superata l'ultima mappa di un mondo si sblocca il successivo, e il browser se lo ricorda: la prossima
                   volta potete partire da lì.
@@ -162,7 +167,7 @@
 
       <section class="section" id="mondi" aria-labelledby="mondi-titolo">
         <div class="wrap">
-          <h2 class="title" id="mondi-titolo">Gli otto mondi</h2>
+          <h2 class="title" id="mondi-titolo">I nove mondi</h2>
           <p class="lead">
             Tre mappe per mondo, tutte di 21 × 17 caselle, la misura più grande. Il generatore sta in alto, al centro;
             voi partite affiancati in basso.
@@ -417,10 +422,73 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-5" data-enemy="mummy">
+            <li class="world" id="mondo-5" data-enemy="snowman">
               <div class="world__shot">
                 <img
                   src="./src/assets/screens/world-5.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il rifugio, la prima mappa della Montagna Innevata, dall'alto: baite di tronchi con le finestre accese e casse cariche di legna, tutte coperte di neve, l'igloo del generatore in alto con i pupazzi di neve attorno, una lastra di ghiaccio, una valanga che corre lungo una colonna, altre due file segnate dall'avviso e una croce di fuoco giallo sulla sinistra."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 5</p>
+                <h3 class="world__name">La Montagna Innevata</h3>
+                <p class="world__blurb">Baite, abeti e pupazzi di neve che gelano: occhio alle valanghe.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-snowman">Pupazzo di neve</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Valanga</strong>: la neve ammucchiata su un muro si gonfia, poi travolge la fila davanti,
+                      fino a 6 caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe della Montagna Innevata
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-1</span> Il rifugio</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-2</span> Il lago ghiacciato</th>
+                      <td>4</td>
+                      <td>4</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-3</span> La vetta</th>
+                      <td>5</td>
+                      <td>5</td>
+                      <td>6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-6" data-enemy="mummy">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-6.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -429,7 +497,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 5</p>
+                <p class="world__number">Mondo 6</p>
                 <h3 class="world__name">Il Deserto dei Faraoni</h3>
                 <p class="world__blurb">Piramidi, catacombe e mummie: attenti alle sabbie mobili.</p>
                 <dl class="world__facts">
@@ -456,19 +524,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-1</span> Le dune</th>
+                      <th scope="row"><span class="world__stage">6-1</span> Le dune</th>
                       <td>4</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-2</span> Il tempio</th>
+                      <th scope="row"><span class="world__stage">6-2</span> Il tempio</th>
                       <td>5</td>
                       <td>4</td>
                       <td>5</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">5-3</span> Le catacombe</th>
+                      <th scope="row"><span class="world__stage">6-3</span> Le catacombe</th>
                       <td>5</td>
                       <td>5</td>
                       <td>5</td>
@@ -477,10 +545,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-6" data-enemy="alien">
+            <li class="world" id="mondo-7" data-enemy="alien">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-6.webp"
+                  src="./src/assets/screens/world-7.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -489,7 +557,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 6</p>
+                <p class="world__number">Mondo 7</p>
                 <h3 class="world__name">Il Pianeta Alieno</h3>
                 <p class="world__blurb">Crateri, astronavi e alieni: occhio ai raggi traenti.</p>
                 <dl class="world__facts">
@@ -516,19 +584,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">6-1</span> Il cratere</th>
+                      <th scope="row"><span class="world__stage">7-1</span> Il cratere</th>
                       <td>5</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">6-2</span> La stiva</th>
+                      <th scope="row"><span class="world__stage">7-2</span> La stiva</th>
                       <td>5</td>
                       <td>4</td>
                       <td>5</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">6-3</span> Il ponte di comando</th>
+                      <th scope="row"><span class="world__stage">7-3</span> Il ponte di comando</th>
                       <td>6</td>
                       <td>4</td>
                       <td>7</td>
@@ -537,10 +605,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-7" data-enemy="vampire">
+            <li class="world" id="mondo-8" data-enemy="vampire">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-7.webp"
+                  src="./src/assets/screens/world-8.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -549,7 +617,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 7</p>
+                <p class="world__number">Mondo 8</p>
                 <h3 class="world__name">Il Castello del Vampiro</h3>
                 <p class="world__blurb">Luna rossa, vetrate e vampiri: occhio alle lance delle armature.</p>
                 <dl class="world__facts">
@@ -579,19 +647,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-1</span> Il cortile del castello</th>
+                      <th scope="row"><span class="world__stage">8-1</span> Il cortile del castello</th>
                       <td>5</td>
                       <td>3</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-2</span> La sala delle armature</th>
+                      <th scope="row"><span class="world__stage">8-2</span> La sala delle armature</th>
                       <td>6</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-3</span> Il sepolcro del Conte</th>
+                      <th scope="row"><span class="world__stage">8-3</span> Il sepolcro del Conte</th>
                       <td>6</td>
                       <td>5</td>
                       <td>6</td>
@@ -600,10 +668,10 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-8" data-enemy="robot">
+            <li class="world" id="mondo-9" data-enemy="robot">
               <div class="world__shot">
                 <img
-                  src="./src/assets/screens/world-8.webp"
+                  src="./src/assets/screens/world-9.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -612,7 +680,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 8</p>
+                <p class="world__number">Mondo 9</p>
                 <h3 class="world__name">Il Laboratorio</h3>
                 <p class="world__blurb">Fabbriche, server e robot: le barriere laser non perdonano.</p>
                 <dl class="world__facts">
@@ -642,19 +710,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">8-1</span> La catena di montaggio</th>
+                      <th scope="row"><span class="world__stage">9-1</span> La catena di montaggio</th>
                       <td>5</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">8-2</span> Il deposito</th>
+                      <th scope="row"><span class="world__stage">9-2</span> Il deposito</th>
                       <td>6</td>
                       <td>4</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">8-3</span> Il nucleo dell’IA</th>
+                      <th scope="row"><span class="world__stage">9-3</span> Il nucleo dell’IA</th>
                       <td>7</td>
                       <td>5</td>
                       <td>4</td>
@@ -773,10 +841,34 @@
                 uno slime intero, se uno scoppio non la cancella prima; finché resta melma la mappa non è superata.
               </p>
             </li>
+            <li class="enemy" id="nemico-snowman" data-enemy="snowman">
+              <h3 class="enemy__name">Pupazzo di neve</h3>
+              <p class="enemy__motto">Lancia palle di neve, lascia ghiaccio.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-5">Mondo 5 · La Montagna Innevata</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-snowman.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Un pupazzo di neve in primo piano tra i pilastri di Piazza Grande: berretto e sciarpa rossi, naso di carota, occhi azzurri accesi e una palla di neve pronta nella mano alzata; a destra Rosso chiuso in un blocco di ghiaccio, a sinistra una lastra di ghiaccio."
+                />
+              </div>
+              <p class="enemy__text">
+                Non insegue nessuno, ma se ti vede fino a sei caselle si ferma, alza il braccio e ti tira una palla di
+                neve: chi la prende resta chiuso nel ghiaccio per un secondo e mezzo, senza muoversi né piazzare. Poi
+                aspetta 3 secondi; quando può tirare ha gli occhi accesi.
+              </p>
+              <p class="enemy__leaves">
+                Lascia una lastra di ghiaccio finché uno scoppio non la scioglie: chi ci mette piede scivola dritto fino
+                al primo ostacolo.
+              </p>
+            </li>
             <li class="enemy" id="nemico-mummy" data-enemy="mummy">
               <h3 class="enemy__name">Mummia</h3>
               <p class="enemy__motto">Ti insegue, si ripara, lascia spine.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-5">Mondo 5 · Il Deserto dei Faraoni</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-6">Mondo 6 · Il Deserto dei Faraoni</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-mummy.webp"
@@ -796,7 +888,7 @@
             <li class="enemy" id="nemico-alien" data-enemy="alien">
               <h3 class="enemy__name">Alieno</h3>
               <p class="enemy__motto">Spara laser, sparisce, lascia un portale.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-6">Mondo 6 · Il Pianeta Alieno</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-7">Mondo 7 · Il Pianeta Alieno</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-alien.webp"
@@ -819,7 +911,7 @@
             <li class="enemy" id="nemico-vampire" data-enemy="vampire">
               <h3 class="enemy__name">Vampiro</h3>
               <p class="enemy__motto">Ti insegue, si fa nebbia e pipistrello.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-7">Mondo 7 · Il Castello del Vampiro</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-8">Mondo 8 · Il Castello del Vampiro</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-vampire.webp"
@@ -844,7 +936,7 @@
             <li class="enemy" id="nemico-robot" data-enemy="robot">
               <h3 class="enemy__name">Robot</h3>
               <p class="enemy__motto">Spara missili, calcia, lascia una mina.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-8">Mondo 8 · Il Laboratorio</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-9">Mondo 9 · Il Laboratorio</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-robot.webp"

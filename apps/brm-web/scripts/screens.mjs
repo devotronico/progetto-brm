@@ -11,7 +11,7 @@
  *   enemy-<kind>.webp   800x600    every enemy of the custom maps (kinds of ENEMY_KINDS in
  *                                  apps/brm-game/src/config.ts) in close-up, with what it
  *                                  leaves behind on the floor next to it
- *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-8, worlds of
+ *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-9, worlds of
  *                                  apps/brm-game/src/sim/adventure.ts) from the game camera,
  *                                  with its enemy generator, its enemies and its traps
  *
@@ -26,7 +26,7 @@
  * shows them warning (on the cells they will strike) and striking.
  *
  * The enemies are staged instead: Piazza Grande with the crates around the scene
- * cleared, the enemy (and its puddle, soul, portal, mine or firecracker) put down by hand,
+ * cleared, the enemy (and its puddle, soul, ice, portal, mine or firecracker) put down by hand,
  * the four automata in the corners out of the picture, and the camera of the winner's close-up
  * (CameraRig.celebrate) brought onto the scene and zoomed in. Nothing is simulated:
  * only the visuals run, so the enemy idles or walks on the spot.
@@ -75,7 +75,7 @@ const arenaShot = (arena, seed, tick) => ({
 });
 
 /**
- * A map of the adventure from the game camera: `world` 1-8 and `map` 1-3 of that world,
+ * A map of the adventure from the game camera: `world` 1-9 and `map` 1-3 of that world,
  * at the tick `tick` of the round played with `seed`. `warn` and `strike` list the traps
  * (indices in the map) shown warning and striking in the picture.
  */
@@ -111,7 +111,7 @@ const enemyShot = (kind, cast, focus, zoom = 2.3) => ({
  * tick: the moment; camera: 'game' or 'attract', the latter with the orbit angle
  * (radians, 0 = from the south side) and a zoom; quality: of the WebP; enemy: a
  * staged close-up instead of a moment of the round (enemyShot); adventure: a stage of
- * the adventure (0-23) played instead of the arena, with `traps` (worldShot).
+ * the adventure (0-26) played instead of the arena, with `traps` (worldShot).
  */
 const SHOTS = [
   {
@@ -146,10 +146,11 @@ const SHOTS = [
   worldShot(2, 1, 172, 1100, [0, 3], [1]),
   worldShot(3, 1, 7, 900, [0, 3], [1]),
   worldShot(4, 1, 7, 900, [0, 3], [1]),
-  worldShot(5, 1, 7, 900, [0, 3], [1]),
+  worldShot(5, 1, 4415, 1261, [0, 3], [1]),
   worldShot(6, 1, 7, 900, [0, 3], [1]),
-  worldShot(7, 1, 59, 1277, [0, 3], [1]),
-  worldShot(8, 1, 7, 900, [0, 3], [1]),
+  worldShot(7, 1, 7, 900, [0, 3], [1]),
+  worldShot(8, 1, 59, 1277, [0, 3], [1]),
+  worldShot(9, 1, 7, 900, [0, 3], [1]),
   // Headings: 0 up, 1 right, 2 down (towards the camera), 3 left.
   enemyShot(
     'zombie',
@@ -204,6 +205,17 @@ const SHOTS = [
       ['portal', 8, 4],
     ],
     [7.5, 3.5],
+  ),
+  // Its arm drawn back with a snowball in it, an automaton shut in ice, and the slab another one left.
+  enemyShot(
+    'snowman',
+    [
+      ['snowman', 7, 3, { dir: 2, aimTicks: 6 }],
+      ['ice', 6, 3],
+      ['player', 0, { x: 8, y: 3, facing: 2, frozenTicks: 80 }],
+    ],
+    [7, 3.2],
+    2.1,
   ),
   // Flesh, its eyes lit by the power of the mist; mist; and the bat a blast turns it into.
   enemyShot(
@@ -309,6 +321,8 @@ function composeEnemy(s, shot) {
     ];
     state.players.forEach((p, i) => t.player(i, { x: corners[i][0], y: corners[i][1] }));
     for (const [tool, ...args] of cast) t[tool](...args);
+    // An automaton in the picture: past the seconds in which the name tags hang over the heads.
+    if (cast.some(([tool]) => tool === 'player')) state.tick = 600;
   });
   const st = s.state;
   const rig = s.renderer.rig;
@@ -323,6 +337,7 @@ function composeEnemy(s, shot) {
     acid: st.acid.length,
     goo: st.goo.length,
     souls: st.souls.length,
+    ice: st.ice.length,
     spikes: st.spikes.length,
     portals: st.portals.length,
     mines: probe ? probe.mines.length : null,
