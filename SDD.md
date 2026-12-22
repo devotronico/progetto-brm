@@ -463,15 +463,15 @@ apps/brm-web/
 ├── tests/              Test Vitest della simulazione del campo di prova, in ambiente Node
 └── src/
     ├── main.ts         Ingresso della pagina principale: font, CSS, montaggio dei moduli (§5.2)
-    ├── players.ts      Ingresso della pagina dei giocatori: font, CSS, barra, posti, icone, tastiera
-    ├── adventure.ts    Ingresso della pagina dell'Avventura: font, CSS, barra
+    ├── players.ts      Ingresso della pagina dei giocatori: font, CSS, posti, icone, tastiera
+    ├── adventure.ts    Ingresso della pagina dell'Avventura: font e CSS
     ├── content/        game.ts: dati copiati dal gioco (§5.5)
     ├── board/          Campo di prova: simulazione (sim.ts), avversari (bot.ts), pianta (practice.ts), vista nel DOM (view.ts)
     ├── hero/           Apertura: miccia che brucia e fuochi d'artificio
     ├── fx/             Particelle su Canvas 2D
     ├── arenas/         Schede delle arene e mini mappe
     ├── players/        Tastiera disegnata con i quattro schemi
-    ├── ui/             Barra, disegni SVG copiati dal gioco, decorazioni, preferenza di movimento
+    ├── ui/             Disegni SVG copiati dal gioco, decorazioni, preferenza di movimento
     ├── styles/         Token del design system e stili delle sezioni
     └── assets/screens/ Screenshot WebP del gioco
 ```
@@ -480,18 +480,16 @@ Il contenuto non nasce dagli script: testi, titoli, collegamenti e immagini sono
 
 ### 5.2 Avvio e composizione dei moduli
 
-Uno script in linea nel `<head>` di ogni pagina aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), `mountBar` (barra in alto), il campo di prova, `decoratePickups`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
+Uno script in linea nel `<head>` di ogni pagina aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), il campo di prova, `decoratePickups`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
 
 ```mermaid
 flowchart TB
   html["index.html<br/>contenuto completo"] --> main["main.ts"]
   main --> hero["hero/hero.ts: apertura"]
-  main --> bar["ui/bar.ts: barra"]
   main --> field["board/view.ts: campo di prova"]
   main --> deco["ui/decorate.ts: posti, potenziamenti e icone"]
   main --> tabs["arenas/tabs.ts: schede delle arene"]
   html2["giocatori.html<br/>contenuto completo"] --> players["players.ts"]
-  players --> bar
   players --> deco
   players --> keys["players/keyboard.ts: tastiera"]
   field --> sim["board/sim.ts: regole"]
@@ -504,7 +502,7 @@ flowchart TB
   tabs --> data
 ```
 
-Le altre due pagine hanno un ingresso ciascuna e la stessa intestazione (`page-head.css`), al cui pulsante è ancorata la barra (`ui/bar.ts`). `players.ts`, della pagina dei giocatori, importa i fogli comuni e i suoi (`players.css`, `online.css`) e monta barra, posti e icone (`decorateSeats`, `decorateIcons`) e tastiera (`mountKeyboard`). `adventure.ts`, della pagina dell'Avventura, importa i fogli comuni e i suoi (`adventure.css`, `enemies.css`) e monta solo la barra: tutto il resto è HTML e CSS. Le tre pagine condividono token, stili di base, barra e invito finale; ciò che serve a più pagine Vite lo raccoglie in file comuni.
+Le altre due pagine hanno un ingresso ciascuna e la stessa intestazione (`page-head.css`). `players.ts`, della pagina dei giocatori, importa i fogli comuni e i suoi (`players.css`, `online.css`) e monta posti e icone (`decorateSeats`, `decorateIcons`) e tastiera (`mountKeyboard`). `adventure.ts`, della pagina dell'Avventura, importa i fogli comuni e i suoi (`adventure.css`, `enemies.css`) e non monta nulla: la pagina è tutta HTML e CSS. Le tre pagine condividono token, stili di base, barra e invito finale; ciò che serve a più pagine Vite lo raccoglie in file comuni. La barra è il primo elemento di ogni pagina e resta in alto con `position: sticky` (`hero.css`): nessuno script la mostra o la nasconde.
 
 Il campo di prova parla con il resto della pagina attraverso tre funzioni passate da `main.ts`: `say` scrive la riga di stato, `rule` illumina per un momento la regola che il campo ha appena messo in scena, `started` mostra il pulsante «Ricomincia» dopo la prima mossa. Così la vista del campo non conosce la struttura del resto della pagina.
 
@@ -529,7 +527,7 @@ Il movimento della pagina segue una sola regola di design (DD-55): un solo momen
 - **Apertura** (`src/hero/hero.ts`). Parte solo se l'apertura è sullo schermo al caricamento e il movimento ridotto è spento, e solo una volta. Aspetta il font del logo, sostituisce la miccia corta del logo con una lunga che attraversa il cielo, la fa bruciare fino al logo e lancia i fuochi d'artificio nei colori dei posti; alla fine il logo è identico a quello del gioco. Le posizioni lungo la miccia si misurano con un elemento SVG invisibile e `getBoundingClientRect`, così la rotazione CSS del logo conta in ogni browser: `getScreenCTM` la ignora in alcune versioni di Safari e di Firefox meno recenti (`src/hero/hero.ts:68-71`).
 - **Particelle** (`src/fx/particles.ts`). Un sistema su Canvas 2D condiviso da apertura e campo di prova. Il suo ciclo su `requestAnimationFrame` si ferma quando non resta nessuna particella; la tela segue le dimensioni del contenitore e la densità di pixel dello schermo.
 - **Effetti del campo.** Scoppi in CSS, braci e schegge sulla tela delle particelle, scossone della cornice con le Web Animations; tutto parte dagli eventi della simulazione (§5.3).
-- **Piccole risposte.** La barra in alto compare quando il pulsante dell'apertura esce dallo schermo (`IntersectionObserver`, `src/ui/bar.ts`); la regola appena messa in scena si illumina; puntando uno schema di tasti gli altri si attenuano; lo screenshot dell'arena scelta entra in dissolvenza.
+- **Piccole risposte.** La regola appena messa in scena si illumina; puntando uno schema di tasti gli altri si attenuano; lo screenshot dell'arena scelta entra in dissolvenza.
 - **Movimento ridotto.** `reducedMotion()` (`src/ui/motion.ts`) legge `prefers-reduced-motion`; apertura, effetti del campo e dissolvenza delle arene lo controllano prima di partire. In CSS una regola globale porta le animazioni alla fine e rende istantanee le transizioni; le fiamme del campo restano visibili, ferme, finché bruciano.
 
 Tempi e momenti: [PRD di `brm-web`](./apps/brm-web/PRD.md) §3.4; parametri: [TSD](./TSD.md) §13.6 e §13.4.
@@ -560,15 +558,15 @@ sequenceDiagram
 
 La pagina è progettata a strati: il contenuto sta tutto nell'HTML, gli stili lo dispongono, gli script lo arricchiscono.
 
-| Condizione                              | Comportamento                                                                                                                                                   | Dove                                           |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| JavaScript assente                      | Senza la classe `js` su `<html>` tutti i testi restano leggibili, i posti tengono i colori, il campo dice che serve JavaScript, le arene sono una sotto l'altra | `index.html`, `src/styles/`                    |
-| Movimento ridotto                       | Niente apertura animata, particelle né scossoni; animazioni CSS alla fine, transizioni istantanee                                                               | `src/ui/motion.ts`, `src/styles/base.css`      |
-| Colori forzati (contrasto elevato)      | Il campo tiene la propria palette, così muri, fiamme e focus restano visibili; la scheda dell'arena scelta prende i colori di sistema                           | `src/styles/play.css`, `src/styles/arenas.css` |
-| Stampa                                  | Niente barra, livelli degli effetti, schede e riga di stato; le arene si stampano una sotto l'altra                                                             | `@media print` negli stili                     |
-| Schermo touch                           | Il campo di prova si usa con il dito; una nota avverte che il gioco vuole tastiera o controller                                                                 | `index.html`, `src/styles/hero.css`            |
-| Lettore di schermo o sola tastiera      | Campo come griglia ARIA (`role="grid"`) con una casella raggiungibile con Tab e un nome per casella, riga di stato `role="status"`; arene come schede ARIA      | `src/board/view.ts`, `src/arenas/tabs.ts`      |
-| Collegamento a un'arena (`#arena-<id>`) | Apre la scheda di quell'arena e ci scorre, al caricamento e a ogni cambio dell'indirizzo                                                                        | `src/arenas/tabs.ts`                           |
+| Condizione                              | Comportamento                                                                                                                                                                           | Dove                                           |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| JavaScript assente                      | Senza la classe `js` su `<html>` tutti i testi restano leggibili, la barra resta in alto, i posti tengono i colori, il campo dice che serve JavaScript, le arene sono una sotto l'altra | `index.html`, `src/styles/`                    |
+| Movimento ridotto                       | Niente apertura animata, particelle né scossoni; animazioni CSS alla fine, transizioni istantanee                                                                                       | `src/ui/motion.ts`, `src/styles/base.css`      |
+| Colori forzati (contrasto elevato)      | Il campo tiene la propria palette, così muri, fiamme e focus restano visibili; la scheda dell'arena scelta prende i colori di sistema                                                   | `src/styles/play.css`, `src/styles/arenas.css` |
+| Stampa                                  | Niente barra, livelli degli effetti, schede e riga di stato; le arene si stampano una sotto l'altra                                                                                     | `@media print` negli stili                     |
+| Schermo touch                           | Il campo di prova si usa con il dito; una nota avverte che il gioco vuole tastiera o controller                                                                                         | `index.html`, `src/styles/hero.css`            |
+| Lettore di schermo o sola tastiera      | Campo come griglia ARIA (`role="grid"`) con una casella raggiungibile con Tab e un nome per casella, riga di stato `role="status"`; arene come schede ARIA                              | `src/board/view.ts`, `src/arenas/tabs.ts`      |
+| Collegamento a un'arena (`#arena-<id>`) | Apre la scheda di quell'arena e ci scorre, al caricamento e a ogni cambio dell'indirizzo                                                                                                | `src/arenas/tabs.ts`                           |
 
 Le schede delle arene nascono dalle sei sezioni già presenti nell'HTML: senza script restano sezioni normali, con lo script diventano un `tablist` con i pannelli `tabpanel`. Il dettaglio (struttura dei titoli, focus, nomi delle caselle, contrasti) è nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §8; i requisiti nel [PRD](./PRD.md) RNF-11 e RNF-12.
 

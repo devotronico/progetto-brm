@@ -16,12 +16,7 @@ import './styles/online.css';
 import './styles/closing.css';
 
 import { mountKeyboard } from './players/keyboard';
-import { mountBar } from './ui/bar';
 import { decorateIcons, decorateSeats } from './ui/decorate';
-
-const bar = document.querySelector<HTMLElement>('[data-bar]');
-const cta = document.querySelector<HTMLElement>('[data-hero-cta]');
-if (bar && cta) mountBar(bar, cta);
 
 decorateSeats(document);
 decorateIcons(document);

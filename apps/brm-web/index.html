@@ -30,8 +30,8 @@
   <body>
     <a class="skip" href="#contenuto">Vai al contenuto</a>
 
-    <!-- Slim bar with the call to action: it shows up once the hero's one has scrolled away (src/ui/bar.ts). -->
-    <div class="bar" data-bar>
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <div class="bar">
       <a class="bar__brand" href="#inizio">Miccia Corta</a>
       <nav class="bar__nav" aria-label="Sezioni">
         <a href="#come-si-gioca">Come si gioca</a>
@@ -72,7 +72,7 @@
           controller: niente da installare, nessun account.
         </p>
         <div class="hero__actions">
-          <a class="button button--primary" href="%GAME_URL%" data-hero-cta>Gioca nel browser</a>
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
           <a class="link" href="#come-si-gioca">Come si gioca</a>
         </div>
         <p class="hero__touch">

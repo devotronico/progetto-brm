@@ -14,7 +14,6 @@ import './styles/closing.css';
 import { mountArenas } from './arenas/tabs';
 import { mountField, type RuleId } from './board/view';
 import { mountHero } from './hero/hero';
-import { mountBar } from './ui/bar';
 import { decoratePickups } from './ui/decorate';
 
 /** How long a rule of the list stays lit after the field has shown it, in ms. */
@@ -56,10 +55,6 @@ function mountPractice(): void {
 function boot(): void {
   const hero = document.querySelector<HTMLElement>('[data-hero]');
   if (hero) mountHero(hero);
-
-  const bar = document.querySelector<HTMLElement>('[data-bar]');
-  const cta = document.querySelector<HTMLElement>('[data-hero-cta]');
-  if (bar && cta) mountBar(bar, cta);
 
   mountPractice();
   decoratePickups(document);
