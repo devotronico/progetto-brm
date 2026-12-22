@@ -31,19 +31,21 @@ Installate in `.agents/skills/` (formato agent-agnostic) e mirrorate in `.claude
 
 ## Build & Dev Commands
 
-- `pnpm dev` — start all apps in dev mode (`brm-game` sulla 3040 e `brm-web` sulla 3041)
+- `pnpm dev` — start all apps in dev mode (`brm-game` sulla 3040, `brm-web` sulla 3041 e `brm-design` sulla 3042)
 - `pnpm dev:brm-game` — dev server di Vite su http://localhost:3040, con il relay del gioco online sulla stessa porta. La porta è fissa (`--strictPort`): se è occupata il comando fallisce invece di sceglierne un'altra. Per giocare online da altri computer della rete locale: `pnpm --filter brm-game dev --host`
 - `pnpm dev:brm-web` — dev server della landing page su http://localhost:3041, anche questa fissa (`--strictPort`). I pulsanti «Gioca nel browser» puntano a `VITE_GAME_URL`: in dev http://localhost:3040/, nella build https://brm-game.vercel.app/ (`apps/brm-web/.env.production`)
-- `pnpm build` / `pnpm build:brm-game` / `pnpm build:brm-web` — type check e build di produzione via Turbo; l'output va in `apps/<app>/dist/`
-- `pnpm preview:brm-game` / `pnpm preview:brm-web` — esegue la build (o la riprende dalla cache di Turbo) e serve `dist/` sulla porta dell'app (3040 o 3041)
+- `pnpm dev:brm-design` — anteprime delle direzioni di design della landing page su http://localhost:3042 (porta fissa)
+- `pnpm build` / `pnpm build:brm-game` / `pnpm build:brm-web` / `pnpm build:brm-design` — type check e build di produzione via Turbo; l'output va in `apps/<app>/dist/`
+- `pnpm preview:brm-game` / `pnpm preview:brm-web` / `pnpm preview:brm-design` — esegue la build (o la riprende dalla cache di Turbo) e serve `dist/` sulla porta dell'app (3040, 3041 o 3042)
 - `pnpm serve:brm-game` — esegue la build e avvia il server Node del gioco (`apps/brm-game/server/`), che serve `dist/` e il relay delle partite online su http://localhost:3040; `PORT`, `HOST` e `RELAY_ONLY` in `TSD.md` §11
-- `pnpm test` — test di tutti i workspace via Turbo (Vitest in `brm-game` e `brm-web`). In watch: `pnpm --filter <app> test:watch`
+- `pnpm test` — test di tutti i workspace via Turbo (Vitest in ogni app). In watch: `pnpm --filter <app> test:watch`
 - `pnpm lint` — lint all packages via Turbo
 - `pnpm check-types` — TypeScript type checking (no emit)
 - `pnpm format` — Prettier su tutto il repo (esclusioni in `.prettierignore`); `pnpm format:check` controlla senza scrivere
 - `pnpm graph` — grafo dei task di build
 - `pnpm --filter brm-game shot …` — screenshot e controlli automatici nel browser (`apps/brm-game/scripts/shot.mjs`, opzioni nell'intestazione del file); le immagini finiscono in `apps/brm-game/.shots/`, esclusa da git
 - `pnpm --filter brm-web screens` — rigenera con il renderer del gioco gli screenshot usati dalla landing page (`apps/brm-web/src/assets/screens/`, script `apps/brm-web/scripts/screens.mjs`)
+- `pnpm --filter brm-web cutouts` — rigenera dai modelli 3D del gioco sagome e pezzi del campo della landing page, usati anche dalle anteprime, e le miniature dei mondi (`apps/brm-web/src/assets/cutouts/` e `tiles/`, script `apps/brm-web/scripts/cutouts.mjs`)
 - `pnpm clean` — riporta il monorepo allo stato pre-`pnpm install` (`scripts/clean.mjs`): rimuove tutti i `node_modules`, `.husky/_`, `.turbo`, `dist`, `*.tsbuildinfo`, **`pnpm-lock.yaml`** ed esegue **`pnpm store prune`** (svuota la cache pnpm globale, condivisa con gli altri progetti). Non tocca mai `.shots/`
 - `pnpm clean:dry` — elenca cosa verrebbe rimosso, senza cancellare
 - `pnpm clean:soft` — come `clean` ma conserva `pnpm-lock.yaml` e lo store globale
@@ -59,10 +61,11 @@ Dopo un `clean` completo serve `pnpm install`.
 
 Ogni app ha il proprio `PRD.md`.
 
-| App          | Porta | Descrizione                                                                                                                                                                                                    |
-| ------------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **brm-game** | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Vite + TypeScript + three.js + Web Audio; per l'online un relay WebSocket in Node, che porta anche le voci dei giocatori |
-| **brm-web**  | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client                                                                                 |
+| App            | Porta | Descrizione                                                                                                                                                                                                                                        |
+| -------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **brm-game**   | 3040  | «Miccia Corta», gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Vite + TypeScript + three.js + Web Audio; per l'online un relay WebSocket in Node, che porta anche le voci dei giocatori                                     |
+| **brm-web**    | 3041  | Landing page di «Miccia Corta» con un campo di prova giocabile. Vite + TypeScript senza framework, pagina statica, solo client                                                                                                                     |
+| **brm-design** | 3042  | Anteprima delle direzioni di design della landing page: quella di prima del redesign e tre nuove, tra cui «Arena», scelta e applicata a `brm-web`, su ogni pagina di `brm-web`. Solo in locale, non si pubblica. Vite + TypeScript senza framework |
 
 Struttura di `brm-game`:
 
@@ -81,12 +84,23 @@ Struttura di `brm-web`:
 
 - `index.html`, `giocatori.html`, `avventura.html` — tutto il contenuto della pagina principale, di quella dei giocatori («Chi gioca?» e «Gioca online») e di quella dell'Avventura, leggibile anche senza JavaScript; ingressi `src/main.ts`, `src/players.ts` e `src/adventure.ts`
 - `src/board` — campo di prova: simulazione pura che segue le regole del gioco (`sim.ts`) e la sua vista nel DOM
-- `src/hero`, `src/fx` — apertura con la miccia che brucia e i fuochi d'artificio, particelle su Canvas 2D
+- `src/common.ts` — ciò che le tre pagine condividono: font, stili comuni, nome con le casse, casse sui titoli
+- `src/hero`, `src/fx` — nome della pagina scritto con le casse su un campo che risponde ai clic e casse sui titoli, su Canvas 2D; particelle del campo di prova
+- `src/adventure` — percorso dei nove mondi con la pedina
 - `src/arenas`, `src/players`, `src/ui` — schede delle arene, tastiera dei comandi, disegni e piccoli comportamenti
 - `src/content/game.ts` — dati copiati dal gioco (regole, potenziamenti, posti, arene): le due app non condividono codice
-- `src/styles` — token del design system del gioco e stili delle sezioni
-- `src/assets/screens` — screenshot WebP del gioco, generati da `scripts/screens.mjs`
-- `tests/` — test Vitest della simulazione del campo, in ambiente Node
+- `src/styles` — token del design system della pagina e stili delle sezioni
+- `src/assets` — immagini WebP dal gioco: screenshot (`screens/`, da `scripts/screens.mjs`), sagome e pezzi del campo (`cutouts/`) e miniature (`tiles/`, da `scripts/cutouts.mjs`)
+- `tests/` — test Vitest della simulazione del campo e delle lettere dei nomi, in ambiente Node
+
+Struttura di `brm-design`:
+
+- `index.html`, `src/shell` — la pagina delle anteprime: scelta di pagina, direzione e vista
+- `src/pages` — testi delle tre pagine di `brm-web`, congelati prima del redesign, con le parti sostituibili tra commenti
+- `src/directions/<direzione>` — stile, script e parti proprie di ogni direzione (`attuale`, `manifesto`, `luminarie`, `arena`)
+- `src/shared` — ciò che le tre direzioni nuove hanno in comune
+- `pages/` — composizione delle pagine e plugin di Vite che le serve
+- Importa da `brm-web` campo di prova, schede delle arene, tastiera, disegni, particelle e immagini
 
 ### Shared Packages (`packages/`)
 
@@ -99,19 +113,19 @@ Nessuno: il codice dell'app usa import relativi. I pacchetti interni si importan
 
 ### Dipendenze esterne condivise (catalog pnpm)
 
-Ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione scritta **una sola volta**, nel `catalog:` di `pnpm-workspace.yaml` (oggi i font `@fontsource/fredoka` e `@fontsource/titan-one`, `@typescript/native`, `eslint`, `typescript`, `vite` e `vitest`: l'elenco è lì). I `package.json` la dichiarano con `"<pacchetto>": "catalog:"`, mai con una versione, e pnpm la risolve a una sola versione per tutto il monorepo.
+Ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione scritta **una sola volta**, nel `catalog:` di `pnpm-workspace.yaml` (oggi i font `@fontsource/fredoka`, `@fontsource/titan-one` e `@fontsource-variable/rubik`, `@typescript/native`, `eslint`, `typescript`, `vite` e `vitest`: l'elenco è lì). I `package.json` la dichiarano con `"<pacchetto>": "catalog:"`, mai con una versione, e pnpm la risolve a una sola versione per tutto il monorepo.
 
 - **Dipendenza che diventa condivisa** (o nuovo workspace): `"catalog:"` ovunque. Se un altro workspace la dichiarava già con una versione, sposta quella versione nel catalog e converti anche quella dichiarazione.
 - **`catalogMode: strict`**: `pnpm add <pacchetto>@<versione>` fuori dal range del catalog fallisce con `ERR_PNPM_CATALOG_VERSION_MISMATCH`; una dipendenza nuova aggiunta con `pnpm add` entra nel catalog, anche se la usa un solo workspace.
 - **Aggiornare**: cambia la riga del catalog e lancia `pnpm install`, oppure `pnpm up -r --latest <pacchetto>` passando solo pacchetti del catalog, che aggiorna il catalog e non tocca i `package.json`.
 - **Dipendenze di un solo workspace** (fuori dal catalog, es. `turbo`, `three`, `@types/three`, `playwright-core`): versione a mano nel loro `package.json`, poi `pnpm install`. Con `catalogMode: strict`, `pnpm up -r --latest <pacchetto>` le sposta nel catalog e scrive `"catalog:"` nel `package.json`: se succede, rimetti la versione nel `package.json` e togli la riga dal catalog. Per lo stesso motivo non lanciare `pnpm up -r --latest` senza elencare i pacchetti.
-- **`@typescript/native` solo nelle app**: la dichiarano `brm-game` e `brm-web`, mai la root. Nella root, che non esegue `tsc`, pnpm la collegherebbe alla peer facoltativa `@typescript/native` di typescript-eslint, che qui lavora con l'API di TypeScript 6. Quella peer chiede TypeScript 7.1 o successivo: con la 7.0 risultava anche non soddisfatta.
+- **`@typescript/native` solo nelle app**: la dichiarano le app, mai la root. Nella root, che non esegue `tsc`, pnpm la collegherebbe alla peer facoltativa `@typescript/native` di typescript-eslint, che qui lavora con l'API di TypeScript 6. Quella peer chiede TypeScript 7.1 o successivo: con la 7.0 risultava anche non soddisfatta.
 - **`@types/three` segue `three`**: stessa minor, da aggiornare insieme.
 - **Verifica**: `pnpm why -r <pacchetto>` deve mostrare una sola versione.
 
 ## Code Quality & Git Hooks
 
-**Pre-commit** (lint-staged): ogni file in stage segue la configurazione lint-staged più vicina, senza fusione con le altre. In `apps/brm-game` e in `apps/brm-web` (configurazioni identiche) un commit che tocca file TypeScript esegue il type check dell'app e, sui file toccati nelle sottocartelle, Prettier ed ESLint (solo Prettier per `.json`, `.css`, `.md`, `.yaml`, `.html`). Per tutti gli altri file vale la configurazione di root, che formatta con Prettier i `.js`, `.mjs`, `.cjs`, `.ts` e `.json`. ESLint non viene mai invocato da root (non è installato lì): fuori dal commit gira per workspace con `pnpm lint` o `pnpm --filter <workspace> lint`. Dettaglio file per file e limiti noti in `TSD.md` §10.2.
+**Pre-commit** (lint-staged): ogni file in stage segue la configurazione lint-staged più vicina, senza fusione con le altre. In `apps/brm-game`, `apps/brm-web` e `apps/brm-design` (configurazioni identiche) un commit che tocca file TypeScript esegue il type check dell'app e, sui file toccati nelle sottocartelle, Prettier ed ESLint (solo Prettier per `.json`, `.css`, `.md`, `.yaml`, `.html`). Per tutti gli altri file vale la configurazione di root, che formatta con Prettier i `.js`, `.mjs`, `.cjs`, `.ts` e `.json`. ESLint non viene mai invocato da root (non è installato lì): fuori dal commit gira per workspace con `pnpm lint` o `pnpm --filter <workspace> lint`. Dettaglio file per file e limiti noti in `TSD.md` §10.2.
 
 **Commit messages**: Conventional Commits enforced by commitlint. Max header length: 145 chars. Scope uses app/package name, e.g. `feat(brm-game): add a new arena`; `root` for the monorepo files.
 
@@ -133,14 +147,14 @@ Nell'hook il segmento `/ai` è **opzionale**, ma per i branch creati da un agent
 - **Gioco online**: relay WebSocket in Node con `ws` 8.23; Node esegue il TypeScript del server togliendo i tipi, senza build. Le voci viaggiano sullo stesso WebSocket: microfono con `getUserMedia` e AudioWorklet, codifica μ-law scritta nel codice, nessuna dipendenza
 - **Hosting**: gioco e landing page su Vercel, collegati al repository GitHub; relay del gioco online su Render, immagine Docker `node:24-alpine` (`apps/brm-game/Dockerfile`, `render.yaml`)
 - **Test**: Vitest 5.1; screenshot e controlli nel browser con playwright-core 1.66 e il Chrome (o Edge) installato
-- **Font**: Fredoka e Titan One, da `@fontsource`
-- **Landing page** (`brm-web`): le stesse Vite, TypeScript e font, senza framework; particelle su Canvas 2D, screenshot WebP generati dal renderer del gioco
+- **Font**: Fredoka e Titan One nel gioco, Rubik (variabile) nella landing page, da `@fontsource`
+- **Landing page** (`brm-web`): le stesse Vite e TypeScript, senza framework; nome e titoli su Canvas 2D, immagini WebP generate dal renderer e dai modelli del gioco
 - **Language**: TypeScript strict (compilatore `tsc` 7, API JavaScript 6 per ESLint e VS Code), bundler resolution, target ES2022
 
 ## Rules
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision.
-- Ferma i dev server e le preview che avvii, a fine task: su Windows un processo Vite rimasto acceso blocca i file dell'app (spostamenti, `git mv` e `pnpm clean` falliscono) e tiene occupata la sua porta (3040 o 3041).
+- Ferma i dev server e le preview che avvii, a fine task: su Windows un processo Vite rimasto acceso blocca i file dell'app (spostamenti, `git mv` e `pnpm clean` falliscono) e tiene occupata la sua porta (3040, 3041 o 3042).
 
 ## Rules - Branch Management
 
@@ -204,7 +218,7 @@ Chiedi: "Nuovo branch o branch corrente?"
 
 ## Rules - TypeScript Type Checking e test
 
-Dopo ogni modifica al codice esegui `pnpm check-types`, senza chiedere conferma. Se la modifica tocca `src/` o `tests/` di un'app (`apps/brm-game`, `apps/brm-web`), esegui anche `pnpm test`.
+Dopo ogni modifica al codice esegui `pnpm check-types`, senza chiedere conferma. Se la modifica tocca `src/` o `tests/` di un'app, esegui anche `pnpm test`.
 
 - Se type check e test passano: il task può considerarsi completato.
 - Se il type check fallisce: correggi tutti gli errori di tipizzazione e riesegui `pnpm check-types` fino a quando non passa senza errori.

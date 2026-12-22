@@ -1,0 +1,244 @@
+/* ───────────────────────────── the nine arches under the façade ───────────────────────────── */
+
+.page-head__route {
+  max-width: 82rem;
+  margin: 0 auto;
+  padding: 4rem var(--gutter) 0;
+}
+
+/* ───────────────────────────── come funziona ───────────────────────────── */
+
+.quest {
+  margin-top: clamp(2.6rem, 5vw, 4rem);
+}
+
+.quest__steps {
+  counter-reset: step;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: 2.8rem clamp(2rem, 5vw, 5rem);
+}
+
+.quest__steps li::before {
+  content: counter(step);
+  counter-increment: step;
+  display: grid;
+  place-items: center;
+  width: 3.8rem;
+  height: 3.8rem;
+  margin: 0 auto 0.8rem;
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  line-height: 1;
+  color: var(--cielo);
+  background: var(--bianco);
+  border-radius: 50%;
+}
+
+.quest__title,
+.quest__note-title {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--bianco);
+}
+
+.quest p {
+  margin-top: 0.5rem;
+}
+
+.quest__notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem clamp(1.6rem, 4vw, 3.5rem);
+  margin-top: 4rem;
+  padding: 2.4rem clamp(1.2rem, 3vw, 2.6rem);
+  color: var(--cielo);
+  background: var(--calce);
+  border-radius: 1.6rem;
+}
+
+.quest__note-title {
+  color: #6a1bb8;
+}
+
+/* ───────────────────────────── i nove mondi: three façades of three arches ───────────────────────────── */
+
+.worlds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 5rem clamp(1.8rem, 3.4vw, 3.2rem);
+  margin-top: clamp(2.6rem, 5vw, 4rem);
+}
+
+.world {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  gap: 1.6rem;
+  scroll-margin-top: calc(var(--bar-height) + 1.4rem);
+}
+
+.world__shot {
+  position: relative;
+  align-self: end;
+  height: 20rem;
+}
+
+.world__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50vw 50vw 0 0;
+}
+
+@media (min-width: 68rem) {
+  .worlds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .world:nth-child(3n + 2) .world__shot {
+    height: 25rem;
+  }
+}
+
+.world__number {
+  font-weight: 700;
+  color: var(--enemy);
+}
+
+.world__name {
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  font-weight: 400;
+  line-height: 1.05;
+  color: var(--bianco);
+}
+
+.world__blurb {
+  margin-top: 0.5rem;
+  text-wrap: balance;
+}
+
+.world__facts {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.world__facts dt,
+.world__facts dd {
+  display: inline;
+}
+
+.world__facts dt {
+  margin-right: 0.35em;
+  font-weight: 800;
+  color: var(--enemy);
+}
+
+.world__maps {
+  width: 100%;
+  margin-top: 1.2rem;
+  font-size: var(--text-s);
+  border-collapse: collapse;
+}
+
+.world__maps th,
+.world__maps td {
+  padding: 0.45rem 0.3rem;
+  border-top: 0.1rem solid rgb(243 236 255 / 0.28);
+}
+
+.world__maps thead th {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.15;
+  vertical-align: bottom;
+  border-top: 0;
+}
+
+.world__maps th:first-child {
+  text-align: left;
+}
+
+.world__maps tbody th {
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.world__maps td {
+  font-size: var(--text-m);
+  font-weight: 800;
+}
+
+.world__stage {
+  font-weight: 800;
+  color: var(--enemy);
+}
+
+/* ───────────────────────────── i nemici ───────────────────────────── */
+
+.enemies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 4.4rem clamp(1.8rem, 3.4vw, 3.2rem);
+  margin-top: clamp(2.6rem, 5vw, 4rem);
+}
+
+.enemy {
+  display: flex;
+  flex-direction: column;
+  scroll-margin-top: calc(var(--bar-height) + 1.4rem);
+}
+
+.enemy__shot {
+  position: relative;
+  order: -1;
+  aspect-ratio: 1 / 0.92;
+}
+
+.enemy__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+}
+
+.enemy__name {
+  margin-top: 1.4rem;
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 400;
+  line-height: 1.05;
+  color: var(--enemy);
+}
+
+.enemy__motto {
+  margin-top: 0.3rem;
+  font-size: var(--text-l);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.enemy__world {
+  margin-top: 0.4rem;
+}
+
+.enemy__text {
+  margin-top: 0.7rem;
+}
+
+.enemy__leaves {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 0.1rem solid rgb(243 236 255 / 0.28);
+}
+
+.enemies__note {
+  max-width: 40em;
+  margin: 3.4rem auto 0;
+  font-size: var(--text-l);
+}

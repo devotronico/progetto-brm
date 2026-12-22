@@ -1,0 +1,528 @@
+/*
+ * Direzione «Arena»: the page is the playing field seen from above, by day. Each section is a
+ * ground of the village (stone, lawn, sea, roof tiles, night), laid in cells and closed by a
+ * wall; what must be read stands on thick slabs or straight on the ground.
+ */
+
+:root {
+  --pietra: #cfc6ee;
+  --prato: #b7dd86;
+  --mare: #9cd2ec;
+  --coppi: #f3b48c;
+  --notte: #2a1f52;
+  --cassa: #ff8a2a;
+  --cassa-fronte: #b9500c;
+  --lastra: #fbf9ff;
+  --lastra-fronte: #a99cd0;
+  --inchiostro: #241a4a;
+
+  --font: 'Rubik Variable', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  --font-display: var(--font);
+  --font-body: var(--font);
+
+  --text-s: 1rem;
+  --text-m: 1.125rem;
+  --text-l: 1.3125rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.125rem;
+
+  --gutter: clamp(1rem, 0.2rem + 3.6vw, 4rem);
+  --bar-height: 3.75rem;
+  /* A cell of the ground, wide and deep as the camera of the game sees it. */
+  --cella: 5rem;
+  --cella-fondo: calc(var(--cella) * 0.866);
+  --spinta: cubic-bezier(0.25, 1.4, 0.5, 1);
+}
+
+body {
+  font-family: var(--font);
+  font-size: var(--text-m);
+  font-weight: 420;
+  line-height: 1.5;
+  color: var(--inchiostro);
+  background: var(--notte);
+}
+
+:focus-visible {
+  outline: 0.22rem solid var(--inchiostro);
+  outline-offset: 0.2rem;
+}
+
+::selection {
+  color: #fff;
+  background: var(--inchiostro);
+}
+
+.skip {
+  color: var(--inchiostro);
+  background: var(--cassa);
+}
+
+/* ───────────────────────────── bar: the wall at the top of the board ───────────────────────────── */
+
+.bar {
+  background: linear-gradient(180deg, #a79cc8 0 calc(100% - 0.55rem), #5f5480 calc(100% - 0.55rem));
+  padding-bottom: 1rem;
+  min-height: calc(var(--bar-height) + 0.55rem);
+}
+
+.bar__brand {
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--inchiostro);
+}
+
+.bar__nav a {
+  font-weight: 600;
+  color: var(--inchiostro);
+}
+
+.bar__nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.16em;
+  text-underline-offset: 0.3em;
+}
+
+/* ───────────────────────────── buttons: blocks one can press ───────────────────────────── */
+
+.button {
+  --alto: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.2rem;
+  margin-bottom: var(--alto);
+  padding: 0.5rem 1.4rem;
+  font: inherit;
+  font-size: var(--text-l);
+  font-weight: 750;
+  line-height: 1;
+  color: var(--inchiostro);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--lastra);
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: 0 var(--alto) 0 var(--lastra-fronte);
+  transition:
+    transform 110ms var(--spinta),
+    box-shadow 110ms var(--spinta);
+}
+
+.button--primary {
+  background: var(--cassa);
+  box-shadow: 0 var(--alto) 0 var(--cassa-fronte);
+}
+
+.button:hover {
+  transform: translateY(-0.12rem);
+  box-shadow: 0 calc(var(--alto) + 0.12rem) 0 var(--lastra-fronte);
+}
+
+.button--primary:hover {
+  box-shadow: 0 calc(var(--alto) + 0.12rem) 0 var(--cassa-fronte);
+}
+
+.button:active {
+  transform: translateY(var(--alto));
+  box-shadow: 0 0 0 var(--lastra-fronte);
+}
+
+.button--small {
+  --alto: 0.28rem;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.9rem;
+  font-size: var(--text-s);
+}
+
+.link {
+  font-weight: 650;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--cassa);
+  text-decoration-thickness: 0.16em;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  background: rgb(255 138 42 / 0.35);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  margin-bottom: 0.18em;
+  padding: 0 0.42em;
+  font: inherit;
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+  background: var(--lastra);
+  border-radius: 0.28em;
+  box-shadow:
+    0 0.18em 0 var(--lastra-fronte),
+    0 0 0 0.06em var(--lastra-fronte);
+}
+
+/* ───────────────────────────── the head: the board with the name in crates ───────────────────────────── */
+
+.testa {
+  position: relative;
+  min-height: 34rem;
+  padding: calc(var(--sotto-nome, 3rem) + 1.2rem) var(--gutter) 5rem;
+  overflow: clip;
+  background: var(--pietra);
+}
+
+.campo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hero__body {
+  position: relative;
+  max-width: 45rem;
+  padding: 1.5rem 1.8rem 1.4rem;
+  background: var(--lastra);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 var(--lastra-fronte),
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.2);
+}
+
+.logo {
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* The name is written in crates: here only for those who do not see them. */
+.js .logo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hero__motto {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.hero__text {
+  max-width: 36em;
+  margin-top: 0.6rem;
+  text-wrap: pretty;
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.6rem;
+  margin-top: 1.1rem;
+}
+
+.hero__touch,
+.page-head__back {
+  margin-top: 0.9rem;
+  font-size: var(--text-s);
+}
+
+/* ───────────────────────────── sections: grounds in cells, a wall between them ───────────────────────────── */
+
+.section {
+  overflow-x: clip;
+  --terra: var(--prato);
+  --terra-due: #aed57c;
+  --muro: calc(var(--cella) * 1.17);
+  position: relative;
+  padding: calc(var(--muro) + clamp(2.6rem, 5vw, 4.5rem)) var(--gutter) clamp(4rem, 8vw, 7rem);
+  background:
+    conic-gradient(var(--terra-due) 25%, transparent 0 50%, var(--terra-due) 0 75%, transparent 0) 0 0 /
+      calc(var(--cella) * 2) calc(var(--cella-fondo) * 2),
+    var(--terra);
+}
+
+/* A row of the border blocks of the game's arenas. */
+.section::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--muro);
+  background: url('../../../../brm-web/src/assets/cutouts/wall.webp') 0 0 / var(--cella) auto repeat-x;
+}
+
+.wrap {
+  max-width: 84rem;
+  margin: 0 auto;
+}
+
+.title {
+  position: relative;
+  width: fit-content;
+  font-size: clamp(3rem, 1.2rem + 7.4vw, 8rem);
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+}
+
+.casse {
+  position: absolute;
+  z-index: 3;
+  max-width: none;
+  pointer-events: none;
+}
+
+.lead {
+  max-width: 36em;
+  margin-top: 1.1rem;
+  font-size: var(--text-l);
+  font-weight: 480;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.heading-3,
+.subheading {
+  font-size: var(--text-2xl);
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+/* A slab of stone: its thickness is the front of the block. */
+.sheet,
+.lastra {
+  background: var(--lastra);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 var(--lastra-fronte),
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.2);
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--inchiostro);
+  background: var(--seat, var(--cassa));
+  border-radius: 0.3rem;
+}
+
+.note {
+  max-width: 46em;
+}
+
+/* ───────────── the nine worlds: a winding path of tiles ───────────── */
+
+.route {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.9rem 1.5rem;
+}
+
+.route__stop {
+  position: relative;
+}
+
+/* Boustrophedon: the second row runs back. */
+.route__stop:nth-child(4) {
+  grid-area: 2 / 3;
+}
+
+.route__stop:nth-child(5) {
+  grid-area: 2 / 2;
+}
+
+.route__stop:nth-child(6) {
+  grid-area: 2 / 1;
+}
+
+.route__stop:nth-child(7) {
+  grid-area: 3 / 1;
+}
+
+.route__stop:nth-child(8) {
+  grid-area: 3 / 2;
+}
+
+.route__stop:nth-child(9) {
+  grid-area: 3 / 3;
+}
+
+/* The path between one tile and the next. */
+.route__stop:not(:nth-child(9))::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.45rem);
+  left: 50%;
+  width: calc(100% + 1.5rem);
+  height: 0.9rem;
+  background: var(--sentiero, #fbf9ff);
+}
+
+.route__stop:nth-child(4)::before,
+.route__stop:nth-child(5)::before {
+  right: 50%;
+  left: auto;
+}
+
+.route__stop:nth-child(3)::before,
+.route__stop:nth-child(6)::before {
+  top: 50%;
+  left: calc(50% - 0.45rem);
+  width: 0.9rem;
+  height: calc(100% + 1.9rem);
+}
+
+.route__stop a {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  color: var(--inchiostro);
+  text-decoration: none;
+  background: var(--enemy);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.6rem 0 color-mix(in oklab, var(--enemy), #1a1038 45%);
+  transition: transform 160ms var(--spinta);
+}
+
+.route__stop a:hover {
+  transform: translateY(-0.25rem);
+}
+
+.route__foto {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.route__number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 2.4rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  background: var(--enemy);
+  border-bottom-right-radius: 0.5rem;
+}
+
+.route__name {
+  display: block;
+  padding: 0.5rem 0.7rem 0.55rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pedina {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 5rem;
+  aspect-ratio: 160 / 208;
+  pointer-events: none;
+  background: url('../../../../brm-web/src/assets/cutouts/board-atlas.webp') 0 50% / 700% 300%;
+  transition: transform 170ms linear;
+}
+
+.pedina.is-walking::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: inherit;
+}
+
+@media (max-width: 40rem) {
+  .route {
+    gap: 1.3rem 0.8rem;
+  }
+
+  .route__name {
+    padding: 0.4rem 0.45rem 0.5rem;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+  }
+
+  .route__stop:not(:nth-child(9))::before {
+    width: calc(100% + 0.8rem);
+  }
+
+  .route__stop:nth-child(3)::before,
+  .route__stop:nth-child(6)::before {
+    width: 0.9rem;
+  }
+
+  .pedina {
+    width: 3.2rem;
+  }
+}
+
+/* ───────────────────────────── closing ───────────────────────────── */
+
+.closing {
+  --terra: var(--pietra);
+  --terra-due: #c6bce9;
+}
+
+.closing__lead {
+  max-width: 26em;
+  font-size: var(--text-xl);
+  line-height: 1.3;
+}
+
+.closing .button {
+  --alto: 0.7rem;
+  min-height: 4.6rem;
+  margin-top: 1.8rem;
+  padding-inline: 2.2rem;
+  font-size: clamp(1.5rem, 1rem + 1.6vw, 2.2rem);
+  font-weight: 850;
+  border-radius: 0.7rem;
+}
+
+.closing__needs {
+  display: grid;
+  gap: 0.8rem 2.6rem;
+  margin-top: 3rem;
+  font-size: var(--text-s);
+}
+
+@media (min-width: 58rem) {
+  .closing__needs {
+    grid-template-columns: 1fr 2.2fr 1fr;
+  }
+}
+
+.footer {
+  padding: 2rem var(--gutter) 2.6rem;
+  font-size: var(--text-s);
+  color: #ddd4f8;
+  background: var(--notte);
+}
+
+.footer p {
+  max-width: 84rem;
+  margin: 0 auto;
+}

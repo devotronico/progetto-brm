@@ -62,6 +62,16 @@
         "commands": [
           "pnpm run dev:brm-web"
         ]
+      },
+      {
+        "name": "Brm-design run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiMagenta",
+        "message": "http://localhost:3042",
+        "commands": [
+          "pnpm run dev:brm-design"
+        ]
       }
     ],
     "root": [
@@ -383,12 +393,89 @@
         ]
       },
       {
+        "name": "Brm-web cutouts",
+        "autoExecuteCommands": false,
+        "icon": "device-camera",
+        "color": "terminal.ansiCyan",
+        "message": "rigenera sagome e miniature dei mondi in apps/brm-web/src/assets (cutouts e tiles) con i modelli di brm-game",
+        "commands": [
+          "pnpm --filter brm-web cutouts"
+        ]
+      },
+      {
         "name": "Brm-web go path",
         "autoExecuteCommands": false,
         "icon": "arrow-right",
         "color": "terminal.ansiCyan",
         "commands": [
           "cd apps/brm-web"
+        ]
+      }
+    ],
+    "BRM-DESIGN": [
+      {
+        "name": "Brm-design run",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiMagenta",
+        "message": "http://localhost:3042",
+        "commands": [
+          "pnpm run dev:brm-design"
+        ]
+      },
+      {
+        "name": "Brm-design build",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiMagenta",
+        "commands": [
+          "pnpm run build:brm-design"
+        ]
+      },
+      {
+        "name": "Brm-design preview",
+        "autoExecuteCommands": false,
+        "icon": "run",
+        "color": "terminal.ansiMagenta",
+        "message": "esegue la build e serve dist/ su http://localhost:3042",
+        "commands": [
+          "pnpm run preview:brm-design"
+        ]
+      },
+      {
+        "name": "Brm-design test",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiMagenta",
+        "commands": [
+          "pnpm --filter brm-design test"
+        ]
+      },
+      {
+        "name": "Brm-design check-types",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiMagenta",
+        "commands": [
+          "pnpm --filter brm-design check-types"
+        ]
+      },
+      {
+        "name": "Brm-design lint",
+        "autoExecuteCommands": false,
+        "icon": "check",
+        "color": "terminal.ansiMagenta",
+        "commands": [
+          "pnpm --filter brm-design lint"
+        ]
+      },
+      {
+        "name": "Brm-design go path",
+        "autoExecuteCommands": false,
+        "icon": "arrow-right",
+        "color": "terminal.ansiMagenta",
+        "commands": [
+          "cd apps/brm-design"
         ]
       }
     ]

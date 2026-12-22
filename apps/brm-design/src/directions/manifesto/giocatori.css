@@ -1,0 +1,358 @@
+@import '../../shared/keyboard.css';
+
+.page-head__title {
+  color: var(--blu);
+}
+
+/* ───────────────────────────── chi gioca? ───────────────────────────── */
+
+#chi-gioca {
+  --carta: var(--bianco);
+}
+
+/* Four playbills side by side, one per seat. */
+.seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.2rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 21rem;
+  padding: 1rem 1.1rem 0;
+  overflow: clip;
+  color: #0e0b45;
+  background: var(--seat);
+}
+
+.seat__portrait {
+  order: 3;
+  flex: 1;
+  margin: 0.4rem -0.6rem 0;
+  background: var(--figura) center top / auto 17.5rem no-repeat;
+}
+
+/* The cut-out takes the place of the drawn portrait. */
+.seat__portrait svg {
+  display: none;
+}
+
+.seat[data-seat='0'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-rosso.webp');
+}
+
+.seat[data-seat='1'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-blu.webp');
+}
+
+.seat[data-seat='2'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-giallo.webp');
+}
+
+.seat[data-seat='3'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-verde.webp');
+}
+
+.seat__who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 2.5rem;
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.seat .tag {
+  font-size: 1.05rem;
+  font-stretch: 90%;
+  color: var(--bianco);
+  background: var(--blu);
+}
+
+.seat__device {
+  margin-top: 0.3rem;
+  font-weight: 650;
+}
+
+.seat--free {
+  justify-content: center;
+  padding-bottom: 1rem;
+  text-align: center;
+  color: var(--blu);
+  background: none;
+  border: 0.3rem dashed var(--blu);
+}
+
+.seat--free .seat__portrait {
+  display: none;
+}
+
+.seat--free .seat__who {
+  justify-content: center;
+}
+
+/* ───────────── one keyboard, four seats ───────────── */
+
+.keys {
+  --key-case: var(--blu);
+  --key-line: rgb(255 255 255 / 0.22);
+  --key-plain: rgb(255 255 255 / 0.1);
+  --key-move: var(--bianco);
+  --key-action: var(--giallo);
+  --key-ink: #0e0b45;
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.keys .heading-3,
+.more .heading-3 {
+  font-size: clamp(2.2rem, 1.4rem + 2.6vw, 3.6rem);
+}
+
+.keys__board {
+  margin-top: 1.4rem;
+}
+
+.kbd__case {
+  rx: 0;
+}
+
+.kbd rect {
+  rx: 2;
+}
+
+.keys__schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1.4rem 2rem;
+  margin-top: 1.8rem;
+}
+
+.keys__schemes li {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  padding-top: 0.8rem;
+  border-top: 0.3rem solid var(--blu);
+  transition: opacity 200ms;
+}
+
+.keys__name {
+  font-size: 2.1rem;
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.keys .note {
+  margin-top: 1.8rem;
+  padding: 1rem 1.2rem;
+  background: var(--giallo);
+}
+
+@media (max-width: 48rem) {
+  .keys__board {
+    display: none;
+  }
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem clamp(1.5rem, 3vw, 3rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.more .heading-3 {
+  font-size: 2.1rem;
+}
+
+.more p {
+  margin-top: 0.7rem;
+}
+
+/* ───────────────────────────── gioca online ───────────────────────────── */
+
+#online {
+  --carta: var(--rosa);
+}
+
+.online {
+  display: grid;
+  gap: clamp(2rem, 4vw, 3.5rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+@media (min-width: 62rem) {
+  .online {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+
+  .online__how {
+    grid-row: span 2;
+  }
+}
+
+.room {
+  container: room / inline-size;
+  padding: clamp(1rem, 2.4vw, 1.8rem);
+  background: var(--bianco);
+}
+
+.room__badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.room__title {
+  font-size: 3rem;
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.room__code {
+  padding: 0.05em 0.1em 0.05em 0.34em;
+  font-size: 3rem;
+  font-weight: 900;
+  font-stretch: 110%;
+  line-height: 1.1;
+  letter-spacing: 0.24em;
+  color: var(--giallo);
+  background: var(--rosso);
+}
+
+.room__share {
+  margin-top: 0.8rem;
+  font-weight: 650;
+}
+
+.room__link {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.room__icon,
+.seat__icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.room__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.2rem;
+}
+
+.room__seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1.2rem;
+}
+
+@container room (max-width: 27rem) {
+  .room__seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room .seat {
+  min-height: 7rem;
+  padding: 0.8rem 5.6rem 0.8rem 0.8rem;
+}
+
+.room .seat__portrait {
+  position: absolute;
+  top: 0.35rem;
+  right: -0.2rem;
+  width: 6.4rem;
+  height: 100%;
+  margin: 0;
+  background-size: auto 8.4rem;
+}
+
+.room .seat__who {
+  flex-wrap: wrap;
+  gap: 0.2rem 0.5rem;
+  font-size: 1.9rem;
+}
+
+.room .seat__device {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: var(--text-s);
+}
+
+.steps {
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding: 1rem 0 1.4rem 4.6rem;
+  counter-increment: step;
+  border-top: 0.3rem solid var(--blu);
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1.1rem;
+  left: 0;
+  font-size: 5.6rem;
+  font-weight: 900;
+  font-stretch: 78%;
+  line-height: 0.72;
+  color: var(--blu);
+}
+
+.steps__title {
+  font-size: 2.1rem;
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.steps p,
+.voice p {
+  margin-top: 0.5rem;
+}
+
+.online__note {
+  padding: 1rem 1.2rem;
+  color: var(--giallo);
+  background: var(--blu);
+}
+
+.voice {
+  display: flex;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+
+.voice__badge {
+  flex: none;
+  width: 4.6rem;
+  height: 4.6rem;
+  padding: 0.9rem;
+  color: var(--giallo);
+  background: var(--blu);
+}

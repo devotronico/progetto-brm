@@ -1,0 +1,173 @@
+/*
+ * The nine worlds of the adventure, on the home page and at the top of their own: a winding
+ * path of tiles, with Rosso as the pawn (src/adventure/path.ts).
+ */
+
+.route {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.9rem 1.5rem;
+}
+
+.route__stop {
+  position: relative;
+}
+
+/* Boustrophedon: the second row runs back. */
+.route__stop:nth-child(4) {
+  grid-area: 2 / 3;
+}
+
+.route__stop:nth-child(5) {
+  grid-area: 2 / 2;
+}
+
+.route__stop:nth-child(6) {
+  grid-area: 2 / 1;
+}
+
+.route__stop:nth-child(7) {
+  grid-area: 3 / 1;
+}
+
+.route__stop:nth-child(8) {
+  grid-area: 3 / 2;
+}
+
+.route__stop:nth-child(9) {
+  grid-area: 3 / 3;
+}
+
+/* The path between one tile and the next. */
+.route__stop:not(:nth-child(9))::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.45rem);
+  left: 50%;
+  width: calc(100% + 1.5rem);
+  height: 0.9rem;
+  background: var(--slab);
+}
+
+.route__stop:nth-child(4)::before,
+.route__stop:nth-child(5)::before {
+  right: 50%;
+  left: auto;
+}
+
+.route__stop:nth-child(3)::before,
+.route__stop:nth-child(6)::before {
+  top: 50%;
+  left: calc(50% - 0.45rem);
+  width: 0.9rem;
+  height: calc(100% + 1.9rem);
+}
+
+.route__stop a {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--enemy);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.6rem 0 color-mix(in oklab, var(--enemy), #1a1038 45%);
+  transition: transform 160ms var(--push);
+}
+
+.route__stop a:hover {
+  transform: translateY(-0.25rem);
+}
+
+.route__shot {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.route__number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 2.4rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  background: var(--enemy);
+  border-bottom-right-radius: 0.5rem;
+}
+
+.route__name {
+  display: block;
+  padding: 0.5rem 0.7rem 0.55rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pawn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 5rem;
+  aspect-ratio: 160 / 208;
+  pointer-events: none;
+  background: url('../assets/cutouts/board-atlas.webp') 0 50% / 700% 300%;
+  transition: transform 170ms linear;
+}
+
+/* A hop for every tile. */
+.pawn.is-walking {
+  animation: pawn-hop 170ms ease-in-out infinite;
+}
+
+@keyframes pawn-hop {
+  50% {
+    translate: 0 -0.55rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .route {
+    gap: 1.3rem 0.8rem;
+  }
+
+  .route__name {
+    padding: 0.4rem 0.45rem 0.5rem;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+
+  .route__stop:not(:nth-child(9))::before {
+    width: calc(100% + 0.8rem);
+  }
+
+  .route__stop:nth-child(3)::before,
+  .route__stop:nth-child(6)::before {
+    width: 0.9rem;
+  }
+
+  .pawn {
+    width: 3.2rem;
+  }
+}
+
+/* The narrowest phones: the longest words still on one line. */
+@media (max-width: 23rem) {
+  .route__name {
+    padding-inline: 0.3rem;
+    font-size: 0.8rem;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* On the page of the adventure, under the name. */
+.page-head__route {
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 3.4rem var(--gutter) 4.4rem;
+}

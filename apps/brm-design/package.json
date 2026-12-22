@@ -1,0 +1,37 @@
+{
+  "name": "brm-design",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Miccia Corta — anteprima delle direzioni di design della landing page",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3042 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 3042 --strictPort",
+    "lint": "eslint",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/rubik": "catalog:",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/berkshire-swash": "^5.3.1",
+    "@fontsource/fredoka": "catalog:",
+    "@fontsource/molle": "^5.3.1",
+    "@fontsource/titan-one": "catalog:",
+    "brm-web": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@typescript/native": "catalog:",
+    "eslint": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.x"
+  }
+}

@@ -1,0 +1,335 @@
+@import '../../shared/keyboard.css';
+
+/* ───────────────────────────── chi gioca? ───────────────────────────── */
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 2rem 1.5rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+/* Each automaton on the block of its colour. */
+.seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.2rem 1.1rem;
+  background: var(--seat);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 color-mix(in oklab, var(--seat), #1a1038 40%),
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.18);
+}
+
+.seat__portrait {
+  height: 14rem;
+  background: var(--figura) center / contain no-repeat;
+}
+
+.seat__portrait svg {
+  display: none;
+}
+
+.seat[data-seat='0'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-rosso.webp');
+}
+
+.seat[data-seat='1'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-blu.webp');
+  --seat: #5b9dff;
+}
+
+.seat[data-seat='2'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-giallo.webp');
+}
+
+.seat[data-seat='3'] {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-verde.webp');
+}
+
+.seat__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.seat .tag {
+  letter-spacing: 0;
+  background: var(--lastra);
+}
+
+.seat__device {
+  margin-top: 0.2rem;
+  font-weight: 600;
+}
+
+.seat--free {
+  justify-content: flex-end;
+  background: none;
+  border: 0.25rem dashed var(--inchiostro);
+  box-shadow: none;
+}
+
+.seat--free .seat__portrait {
+  background: none;
+}
+
+/* ───────────── one keyboard, four seats ───────────── */
+
+.keys {
+  --key-case: #a79cc8;
+  --key-line: rgb(36 26 74 / 0.28);
+  --key-plain: rgb(255 255 255 / 0.28);
+  --key-move: #fbf9ff;
+  --key-action: #ff8a2a;
+  --key-ink: #241a4a;
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.keys__board {
+  margin-top: 1.3rem;
+}
+
+.keys__schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1.6rem 2rem;
+  margin-top: 1.8rem;
+}
+
+.keys__schemes li {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  transition: opacity 200ms;
+}
+
+.keys__name {
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.keys .note {
+  margin-top: 1.8rem;
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem clamp(1.6rem, 3vw, 3rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.more .heading-3 {
+  font-size: var(--text-xl);
+}
+
+.more p {
+  margin-top: 0.6rem;
+}
+
+/* ───────────────────────────── gioca online ───────────────────────────── */
+
+#online {
+  --terra: var(--mare);
+  --terra-due: #90cae7;
+}
+
+.online {
+  display: grid;
+  gap: clamp(2.4rem, 4vw, 3.5rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+@media (min-width: 64rem) {
+  .online {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+
+  .online__how {
+    grid-row: span 2;
+  }
+}
+
+.room {
+  container: room / inline-size;
+  padding: clamp(1rem, 2.4vw, 1.8rem);
+  background: var(--lastra);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 #5b93b3,
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.16);
+}
+
+.room__badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.room__title {
+  font-size: var(--text-2xl);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.room__code {
+  padding: 0.08em 0.06em 0.08em 0.34em;
+  font-size: 2.3rem;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.26em;
+  background: var(--cassa);
+  border-radius: 0.2em;
+}
+
+.room__share {
+  margin-top: 0.9rem;
+  font-weight: 550;
+}
+
+.room__link {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.room__icon,
+.seat__icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.room__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4rem;
+}
+
+.room__seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.3rem 1rem;
+  margin: 1.3rem 0 0.6rem;
+}
+
+@container room (max-width: 27rem) {
+  .room__seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room .seat {
+  min-height: 6.4rem;
+  padding: 0.7rem 6rem 0.8rem 0.9rem;
+  box-shadow: 0 0.55rem 0 color-mix(in oklab, var(--seat), #1a1038 40%);
+}
+
+.room .seat__portrait {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.2rem;
+  width: 5.4rem;
+  height: 6.4rem;
+}
+
+.room .seat__who {
+  margin-top: 0;
+  font-size: var(--text-l);
+}
+
+.room .seat__device {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: var(--text-s);
+}
+
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 1.8rem;
+}
+
+.steps li {
+  --drum: #f0503c;
+  position: relative;
+  padding-left: 5.4rem;
+  counter-increment: step;
+}
+
+.steps li:nth-child(2) {
+  --drum: #ffc531;
+}
+
+.steps li:nth-child(3) {
+  --drum: #3ecf7a;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 3.9rem;
+  font-size: 2.2rem;
+  font-weight: 900;
+  line-height: 1;
+  background: var(--drum);
+  border-radius: 50%;
+  box-shadow:
+    0 0.28rem 0 #fff4dc,
+    0 0.7rem 0 color-mix(in oklab, var(--drum), #1a1038 35%);
+}
+
+.steps__title {
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.steps p,
+.voice p {
+  margin-top: 0.4rem;
+}
+
+.online__note {
+  margin-top: 1.8rem;
+  font-weight: 600;
+}
+
+.voice {
+  display: flex;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+
+.voice__badge {
+  flex: none;
+  width: 4.2rem;
+  height: 4.2rem;
+  padding: 0.8rem;
+  background: var(--lastra);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.6rem 0 #5b93b3;
+}

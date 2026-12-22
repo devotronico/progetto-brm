@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@fontsource-variable/rubik':
+      specifier: ^5.3.1
+      version: 5.3.1
     '@fontsource/fredoka':
       specifier: ^5.3.1
       version: 5.3.1
@@ -234,6 +237,52 @@ importers:
         specifier: ^1.3.2
         version: 1.3.2(@typescript/typescript6@6.0.2)
 
+  apps/brm-design:
+    dependencies:
+      '@fontsource-variable/archivo':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/rubik':
+        specifier: 'catalog:'
+        version: 5.3.1
+      '@fontsource/alegreya-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/berkshire-swash':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/fredoka':
+        specifier: 'catalog:'
+        version: 5.3.1
+      '@fontsource/molle':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/titan-one':
+        specifier: 'catalog:'
+        version: 5.3.1
+      brm-web:
+        specifier: workspace:*
+        version: link:../brm-web
+    devDependencies:
+      '@repo/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.1.2
+      eslint:
+        specifier: 'catalog:'
+        version: 10.17.0(jiti@2.7.0)
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.5(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.5(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
+
   apps/brm-game:
     dependencies:
       '@fontsource/fredoka':
@@ -282,10 +331,7 @@ importers:
 
   apps/brm-web:
     dependencies:
-      '@fontsource/fredoka':
-        specifier: 'catalog:'
-        version: 5.3.1
-      '@fontsource/titan-one':
+      '@fontsource-variable/rubik':
         specifier: 'catalog:'
         version: 5.3.1
     devDependencies:
@@ -480,8 +526,23 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@fontsource-variable/archivo@5.3.1':
+    resolution: {integrity: sha512-kslyKExv7f1/M2puYDcNKh7cqWIBkkjKguP4cX2luuXuAW4Ogzz9DFvm6g8p92sozdTBUaxum0KNyrLvZt+DYg==}
+
+  '@fontsource-variable/rubik@5.3.1':
+    resolution: {integrity: sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA==}
+
+  '@fontsource/alegreya-sans@5.3.1':
+    resolution: {integrity: sha512-EH/iPckWBdlqaMAmm3nnr8JSa/7uFQ+3SzEpSM9ATPz7tHI06Ik4NPkYS/U3c7SpS3GAU3LBR6i4qADLPnChKg==}
+
+  '@fontsource/berkshire-swash@5.3.1':
+    resolution: {integrity: sha512-3eQplt7TIrc4UKjYGoVjSb8awpvGUva1aYCBmrWa9bJSycS+ZZ3Zkgar7+bySG6UWwKy/EQr3eRSJ7WipyTjrw==}
+
   '@fontsource/fredoka@5.3.1':
     resolution: {integrity: sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==}
+
+  '@fontsource/molle@5.3.1':
+    resolution: {integrity: sha512-AkQnCFb6JIsx3/1jsB/wu6SEFqTc8k9TB2QgJ+/Xf55Ph+roLLLtsNNgIB48NaM3ZkrL+DHKWS4sXLvKMwt6HQ==}
 
   '@fontsource/titan-one@5.3.1':
     resolution: {integrity: sha512-kpR1UHXw6n0I+r8XNTVvbw7SUWHAhJkbeQSGn2fAkysQzJQ6kgg6cf0FTflCNdqdTFhlfjx9Qj18Ambe9Akd5Q==}
@@ -1874,7 +1935,17 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@fontsource-variable/archivo@5.3.1': {}
+
+  '@fontsource-variable/rubik@5.3.1': {}
+
+  '@fontsource/alegreya-sans@5.3.1': {}
+
+  '@fontsource/berkshire-swash@5.3.1': {}
+
   '@fontsource/fredoka@5.3.1': {}
+
+  '@fontsource/molle@5.3.1': {}
 
   '@fontsource/titan-one@5.3.1': {}
 

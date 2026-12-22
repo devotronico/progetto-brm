@@ -8,8 +8,8 @@
       name="description"
       content="Alla sagra dei botti, automi di latta si sfidano a colpi di mortaretti. Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online, nel browser."
     />
-    <meta name="theme-color" content="#141b3a" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#a79cc8" />
+    <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="it_IT" />
     <meta property="og:site_name" content="Miccia Corta" />
@@ -30,7 +30,7 @@
   <body>
     <a class="skip" href="#contenuto">Vai al contenuto</a>
 
-    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/base.css). -->
     <div class="bar">
       <a class="bar__brand" href="#inizio">Miccia Corta</a>
       <nav class="bar__nav" aria-label="Sezioni">
@@ -43,62 +43,36 @@
       <a class="button button--primary button--small" href="%GAME_URL%">Gioca nel browser</a>
     </div>
 
-    <header class="hero" id="inizio" data-hero>
-      <div class="garland hero__garland" aria-hidden="true"></div>
-      <canvas class="hero__fx" aria-hidden="true" data-hero-fx></canvas>
-
-      <div class="hero__body">
-        <h1 class="logo" data-logo>
-          <span class="visually-hidden">Miccia Corta</span>
-          <span class="logo__word logo__word--top" aria-hidden="true">MICCIA</span>
-          <span class="logo__word logo__word--bottom" aria-hidden="true"
-            >CORTA<svg class="logo__fuse" viewBox="0 0 120 80" data-fuse>
-              <g data-rope>
-                <path class="logo__rope-edge" d="M6 66C30 72 40 34 60 40s24 18 44-12" />
-                <path class="logo__rope" d="M6 66C30 72 40 34 60 40s24 18 44-12" />
-              </g>
-              <g transform="translate(104 27)" data-spark>
-                <circle r="15" class="logo__glow" />
-                <g class="logo__spark">
-                  <path d="M0-17l4 10 10-4-4 10 10 4-10 4 4 10-10-4-4 10-4-10-10 4 4-10-10-4 10-4-4-10 10 4z" />
-                  <circle r="4.5" class="logo__core" />
-                </g>
-              </g></svg
-          ></span>
-        </h1>
-        <p class="hero__motto">La sagra dei botti: l'ultimo automa in piedi vince!</p>
-        <p class="hero__text">
-          Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Si gioca nel browser, con tastiera o
-          controller: niente da installare, nessun account.
-        </p>
-        <div class="hero__actions">
-          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
-          <a class="link" href="#come-si-gioca">Come si gioca</a>
+    <header class="hero" id="inizio">
+      <div class="head" data-board="MICCIA CORTA">
+        <canvas class="board" aria-hidden="true"></canvas>
+        <div class="hero__body" data-slab>
+          <h1 class="logo">Miccia Corta</h1>
+          <p class="hero__motto">La sagra dei botti: l'ultimo automa in piedi vince!</p>
+          <p class="hero__text">
+            Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Si gioca nel browser, con tastiera o
+            controller: niente da installare, nessun account.
+          </p>
+          <div class="hero__actions">
+            <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+            <a class="link" href="#come-si-gioca">Come si gioca</a>
+          </div>
+          <p class="hero__touch">
+            Il gioco si comanda con tastiera o controller: aprilo da un computer. Il campo di prova qui sotto, invece,
+            funziona anche col dito.
+          </p>
         </div>
-        <p class="hero__touch">
-          Il gioco si comanda con tastiera o controller: aprilo da un computer. Il campo di prova qui sotto, invece,
-          funziona anche col dito.
-        </p>
       </div>
 
-      <div class="hero__scene">
-        <picture class="hero__stage">
-          <source
-            media="(max-width: 40rem)"
-            srcset="./src/assets/screens/stage-square.webp"
-            width="1200"
-            height="1200"
-          />
-          <img
-            src="./src/assets/screens/stage-wide.webp"
-            width="2400"
-            height="1000"
-            alt="Un round a Piazza Grande, di sera: una fiammata corre lungo la prima fila e fa saltare le casse di fuochi d'artificio, mentre i quattro automi di latta si tengono alla larga, tra pali con fili di lampadine e gagliardetti."
-            fetchpriority="high"
-          />
-        </picture>
-        <div class="hero__flash" aria-hidden="true" data-hero-flash></div>
-      </div>
+      <picture class="hero__stage">
+        <source media="(max-width: 40rem)" srcset="./src/assets/screens/stage-square.webp" width="1200" height="1200" />
+        <img
+          src="./src/assets/screens/stage-wide.webp"
+          width="2400"
+          height="1000"
+          alt="Un round a Piazza Grande, di sera: una fiammata corre lungo la prima fila e fa saltare le casse di fuochi d'artificio, mentre i quattro automi di latta si tengono alla larga, tra pali con fili di lampadine e gagliardetti."
+        />
+      </picture>
     </header>
 
     <main id="contenuto" tabindex="-1">
@@ -344,47 +318,119 @@
           <ol class="route teaser__route" aria-label="I nove mondi dell'Avventura, in ordine">
             <li class="route__stop" data-enemy="zombie">
               <a href="./avventura.html#mondo-1"
-                ><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-1.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a
               >
             </li>
             <li class="route__stop" data-enemy="ghost">
               <a href="./avventura.html#mondo-2"
-                ><span class="route__number">2</span> <span class="route__name">La Villa Stregata</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-2.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">2</span> <span class="route__name">La Villa Stregata</span></a
               >
             </li>
             <li class="route__stop" data-enemy="pulcinella">
               <a href="./avventura.html#mondo-3"
-                ><span class="route__number">3</span> <span class="route__name">Napoli a Capodanno</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-3.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">3</span> <span class="route__name">Napoli a Capodanno</span></a
               >
             </li>
             <li class="route__stop" data-enemy="slime">
               <a href="./avventura.html#mondo-4"
-                ><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-4.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
               >
             </li>
             <li class="route__stop" data-enemy="snowman">
               <a href="./avventura.html#mondo-5"
-                ><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-5.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
               >
             </li>
             <li class="route__stop" data-enemy="mummy">
               <a href="./avventura.html#mondo-6"
-                ><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-6.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
               >
             </li>
             <li class="route__stop" data-enemy="alien">
               <a href="./avventura.html#mondo-7"
-                ><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-7.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a
               >
             </li>
             <li class="route__stop" data-enemy="vampire">
               <a href="./avventura.html#mondo-8"
-                ><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-8.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
               >
             </li>
             <li class="route__stop" data-enemy="robot">
               <a href="./avventura.html#mondo-9"
-                ><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a
+                ><img
+                  class="route__shot"
+                  src="./src/assets/tiles/world-9.webp"
+                  width="560"
+                  height="315"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+                /><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a
               >
             </li>
           </ol>
@@ -392,7 +438,6 @@
       </section>
 
       <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
-        <div class="garland closing__garland" aria-hidden="true"></div>
         <div class="wrap closing__body">
           <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
           <p class="lead closing__lead">

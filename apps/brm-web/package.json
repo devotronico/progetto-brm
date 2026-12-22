@@ -12,11 +12,11 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "screens": "pnpm --filter brm-game shot --url \"dev/render-sandbox.html?paused=1\" --script ../brm-web/scripts/screens.mjs"
+    "screens": "pnpm --filter brm-game shot --url \"dev/render-sandbox.html?paused=1\" --script ../brm-web/scripts/screens.mjs",
+    "cutouts": "pnpm --filter brm-game shot --url \"dev/render-sandbox.html?paused=1\" --script ../brm-web/scripts/cutouts.mjs"
   },
   "dependencies": {
-    "@fontsource/fredoka": "catalog:",
-    "@fontsource/titan-one": "catalog:"
+    "@fontsource-variable/rubik": "catalog:"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

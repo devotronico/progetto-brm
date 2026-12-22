@@ -1,0 +1,619 @@
+/*
+ * Direzione «Manifesto»: the posters of Italian village festivals. Fluorescent paper, two
+ * inks, a split-fountain roll («iride») on the big ones, type that fills the measure. Every
+ * section is a poster pasted on the same wall, over the one before.
+ */
+
+:root {
+  --giallo: #ffe800;
+  --arancio: #ff9d3c;
+  --rosa: #ff6aa8;
+  --verde: #84f08c;
+  --bianco: #fffef8;
+  --blu: #1a1580;
+  --rosso: #d4002a;
+  --muro: #bcc6d3;
+
+  --iride: linear-gradient(180deg, var(--rosa), var(--arancio) 34%, var(--giallo) 68%);
+
+  --font: 'Archivo Variable', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --font-script: 'Molle', 'Brush Script MT', cursive;
+  --font-display: var(--font);
+  --font-body: var(--font);
+
+  --text-s: 1rem;
+  --text-m: 1.125rem;
+  --text-l: 1.375rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.75rem;
+
+  --gutter: clamp(0.75rem, 0.2rem + 2.4vw, 2.5rem);
+  --margine: clamp(0.5rem, 0.3rem + 0.7vw, 0.9rem);
+  --interno: clamp(1rem, 0.2rem + 3.6vw, 3.5rem);
+  --bar-height: 3.75rem;
+  --strappo: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* The inks the presses really use: outside sRGB where the screen can show them. */
+@media (color-gamut: p3) {
+  :root {
+    --giallo: color(display-p3 1 0.92 0);
+    --arancio: color(display-p3 1 0.62 0.2);
+    --rosa: color(display-p3 1 0.4 0.66);
+    --verde: color(display-p3 0.5 0.98 0.5);
+  }
+}
+
+body {
+  font-family: var(--font);
+  font-size: var(--text-m);
+  font-weight: 480;
+  line-height: 1.45;
+  color: var(--blu);
+  /* Old plaster: a hint of grain, nothing more. */
+  background: var(--muro)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .24 0 0 0 0 .34 0 0 0 .55 -.16'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+:focus-visible {
+  outline: 0.25rem solid var(--blu);
+  outline-offset: 0.2rem;
+}
+
+::selection {
+  color: var(--giallo);
+  background: var(--blu);
+}
+
+.skip {
+  color: var(--blu);
+  background: var(--giallo);
+}
+
+/* ───────────────────────────── bar ───────────────────────────── */
+
+.bar {
+  color: var(--bianco);
+  background: var(--blu);
+}
+
+.bar :focus-visible {
+  outline-color: var(--giallo);
+}
+
+/* The logotype in small: one word long, one word short. */
+.bar__brand {
+  font-size: 1.5rem;
+  font-weight: 900;
+  font-stretch: 112%;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  color: var(--giallo);
+}
+
+.bar__brand .corta {
+  font-stretch: 62%;
+}
+
+.bar__nav a {
+  font-weight: 620;
+  color: var(--bianco);
+}
+
+.bar__nav a:hover {
+  color: var(--giallo);
+  text-decoration: underline;
+  text-decoration-thickness: 0.16em;
+  text-underline-offset: 0.3em;
+}
+
+/* ───────────────────────────── buttons and links ───────────────────────────── */
+
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: 0.6rem 1.5rem;
+  font: inherit;
+  font-size: var(--text-l);
+  font-weight: 850;
+  font-stretch: 88%;
+  line-height: 1;
+  color: var(--bianco);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--blu);
+  border: 0;
+  border-radius: 0;
+  transition:
+    transform 160ms var(--strappo),
+    box-shadow 160ms var(--strappo);
+}
+
+.button--primary {
+  background: var(--rosso);
+}
+
+.button--small {
+  min-height: 2.7rem;
+  padding: 0.35rem 1rem;
+  font-size: var(--text-s);
+}
+
+.bar .button {
+  color: var(--blu);
+  background: var(--giallo);
+}
+
+/* Out of register: the second plate slips out from under the first. */
+.button:hover {
+  box-shadow: 0.4rem 0.4rem 0 var(--blu);
+  transform: translate(-0.2rem, -0.2rem);
+}
+
+.button:not(.button--primary):hover,
+.bar .button:hover {
+  box-shadow: 0.4rem 0.4rem 0 var(--rosso);
+}
+
+.button:active {
+  box-shadow: none;
+  transform: none;
+}
+
+.link {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.14em;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  color: var(--bianco);
+  text-decoration-color: var(--blu);
+  background: var(--blu);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.35em;
+  font: inherit;
+  font-size: 0.92em;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--bianco);
+  background: var(--blu);
+}
+
+/* ───────────────────────────── posters ───────────────────────────── */
+
+.section {
+  --carta: var(--giallo);
+  position: relative;
+  width: min(100% - 2 * var(--gutter), 88rem);
+  margin: clamp(-2.5rem, -2vw, -1rem) auto 0;
+  padding: calc(var(--margine) + var(--interno)) calc(var(--margine) + var(--interno))
+    calc(var(--margine) + var(--interno) * 1.4);
+}
+
+/* The sheet: the ink stops short of the edge and leaves the white of the paper. Only the
+   sheet leans, so that the words stay sharp. */
+.section::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--carta);
+  border: var(--margine) solid var(--bianco);
+  box-shadow: 0 0.15rem 0.5rem rgb(20 25 50 / 0.35);
+  transform: rotate(var(--storto, 0.25deg));
+}
+
+.section:nth-of-type(even)::before {
+  --storto: -0.3deg;
+}
+
+.wrap {
+  width: 100%;
+}
+
+.title {
+  font-weight: 900;
+  font-stretch: 75%;
+  font-size: clamp(3rem, 10vw, 9rem);
+  line-height: 0.8;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Until the script fits them, long titles may wrap. */
+html:not(.js) .title {
+  white-space: normal;
+}
+
+.lead {
+  max-width: 34em;
+  margin-top: clamp(1.2rem, 2.4vw, 2rem);
+  font-size: var(--text-l);
+  font-weight: 560;
+  line-height: 1.32;
+  text-wrap: pretty;
+}
+
+.heading-3,
+.subheading {
+  font-size: var(--text-2xl);
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 0.92;
+  text-transform: uppercase;
+}
+
+.note {
+  max-width: 44em;
+  font-weight: 560;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.08rem 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 850;
+  line-height: 1.2;
+  color: #0e0b45;
+  background: var(--seat, var(--giallo));
+}
+
+/* The roll of paper while a poster is being pasted (affissione.ts). */
+.rullo {
+  position: absolute;
+  z-index: 5;
+  left: -0.4rem;
+  right: -0.4rem;
+  height: 2.6rem;
+  pointer-events: none;
+  background: linear-gradient(180deg, #d9d6cc, #fff 30%, #f3f0e6 55%, #a9a698);
+  border-radius: 1.3rem / 1.3rem;
+  box-shadow: 0 0.7rem 1rem rgb(20 25 50 / 0.35);
+}
+
+/* ───────────── pictures: colour separations going into register (registro.ts) ───────────── */
+
+.registro {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #fff;
+  isolation: isolate;
+}
+
+.registro__lastra {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: lighten;
+  mix-blend-mode: multiply;
+}
+
+/* ───────────────────────────── cast ───────────────────────────── */
+
+/* The four automata, cut out like the orchestra on a festival poster. */
+.cast {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cast__uno {
+  position: relative;
+  z-index: 3;
+  width: 30%;
+  margin-inline: -3.2%;
+  filter: drop-shadow(0.18rem 0 0 #fff) drop-shadow(-0.18rem 0 0 #fff) drop-shadow(0 0.18rem 0 #fff)
+    drop-shadow(0 -0.18rem 0 #fff);
+}
+
+/* Under the title, over the paper: .cast makes no layer of its own. */
+.cast__botto {
+  position: absolute;
+  bottom: -46%;
+  z-index: 1;
+  left: 50%;
+  width: 118%;
+  max-width: none;
+  overflow: visible;
+  transform: translateX(-50%);
+}
+
+.cast__botto .botto__fuori {
+  fill: var(--rosso);
+}
+
+.cast__botto .botto__dentro {
+  fill: var(--giallo);
+}
+
+.cast__botto .botto__punti {
+  fill: var(--rosso);
+}
+
+/* Each lands like a sticker slapped on the paper; the burst goes off just before. */
+.js [data-cast]:not(.is-in) .cast__uno,
+.js [data-cast]:not(.is-in) .cast__botto {
+  visibility: hidden;
+}
+
+[data-cast].is-in .cast__uno {
+  animation: attacca 340ms var(--strappo) both;
+}
+
+[data-cast].is-in .cast__botto {
+  animation: botto 420ms var(--strappo) both;
+}
+
+[data-cast].is-in .cast__uno:nth-of-type(1) {
+  animation-delay: 260ms;
+}
+
+[data-cast].is-in .cast__uno:nth-of-type(2) {
+  animation-delay: 120ms;
+}
+
+[data-cast].is-in .cast__uno:nth-of-type(3) {
+  animation-delay: 190ms;
+}
+
+[data-cast].is-in .cast__uno:nth-of-type(4) {
+  animation-delay: 330ms;
+}
+
+@keyframes attacca {
+  0% {
+    opacity: 0;
+    transform: translateY(-12%) scale(1.45) rotate(9deg);
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes botto {
+  from {
+    transform: translateX(-50%) scale(0.05) rotate(-40deg);
+  }
+}
+
+/* ───────────────────────────── heads of the inner pages ───────────────────────────── */
+
+.page-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100% - 2 * var(--gutter), 88rem);
+  margin: 1rem auto 0;
+  padding: calc(var(--interno) * 0.7) var(--interno) 0;
+  overflow: clip;
+  isolation: isolate;
+  background: var(--iride);
+  border: var(--margine) solid var(--bianco);
+  box-shadow: 0 0.15rem 0.5rem rgb(20 25 50 / 0.35);
+}
+
+.page-head__back {
+  margin-bottom: 1.4rem;
+}
+
+.page-head__title,
+.page-head .hero__motto,
+.page-head .hero__text,
+.page-head .hero__actions,
+.page-head__route {
+  position: relative;
+  z-index: 2;
+}
+
+.page-head__title {
+  font-size: clamp(3rem, 14vw, 13rem);
+  font-weight: 900;
+  font-stretch: 100%;
+  line-height: 0.78;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.page-head .hero__motto {
+  max-width: 18em;
+  margin-top: clamp(1.6rem, 3vw, 2.6rem);
+  font-size: var(--text-xl);
+  font-weight: 850;
+  font-stretch: 85%;
+  line-height: 1.05;
+  color: var(--rosso);
+}
+
+.page-head .hero__text {
+  max-width: 30em;
+  margin-top: 0.9rem;
+}
+
+.page-head .cast {
+  align-self: end;
+  margin-bottom: -2.6rem;
+}
+
+@media (max-width: 59.99rem) {
+  .page-head .cast {
+    width: min(100%, 34rem);
+    margin: 4rem auto -2rem;
+  }
+
+  .page-head .cast__botto {
+    bottom: -60%;
+    width: 96%;
+  }
+}
+
+@media (min-width: 60rem) {
+  .page-head {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    column-gap: 2rem;
+  }
+
+  .page-head__body {
+    display: contents;
+  }
+
+  .page-head__back,
+  .page-head__title {
+    grid-column: 1 / -1;
+  }
+
+  .page-head .hero__motto,
+  .page-head .hero__text,
+  .page-head .hero__actions {
+    grid-column: 1;
+  }
+
+  .page-head .hero__actions {
+    align-self: start;
+    margin-bottom: 3rem;
+  }
+
+  .page-head .cast {
+    grid-row: 3 / span 3;
+    grid-column: 2;
+  }
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.6rem;
+  margin-top: 1.5rem;
+}
+
+.page-head .hero__actions {
+  margin-bottom: 1.5rem;
+}
+
+/* ───────────────────────────── closing ───────────────────────────── */
+
+.closing {
+  --carta: var(--iride);
+  --strappi: 13.5rem;
+  padding-bottom: 0;
+}
+
+/* The sheet ends where the tabs begin: between them there is only the wall. */
+.js .closing::before {
+  bottom: var(--strappi);
+  border-bottom: 0;
+  transform: none;
+}
+
+.closing__lead {
+  font-size: var(--text-xl);
+  font-stretch: 88%;
+  font-weight: 700;
+}
+
+.closing .button {
+  min-height: 4.6rem;
+  margin-top: 2rem;
+  padding-inline: 2.2rem;
+  font-size: clamp(1.6rem, 1rem + 2vw, 2.4rem);
+}
+
+.closing__needs {
+  display: grid;
+  gap: 0.8rem 2.4rem;
+  margin-top: 2.6rem;
+  font-size: var(--text-s);
+}
+
+@media (min-width: 56rem) {
+  .closing__needs {
+    grid-template-columns: 1fr 2.2fr 1fr;
+  }
+}
+
+/* Tear-off tabs along the bottom, as on the notices with a phone number: each one is the game's address. */
+.strappi {
+  display: flex;
+  height: var(--strappi);
+  margin: 2.8rem calc(-1 * var(--interno) - var(--margine)) 0;
+}
+
+.strappi__uno {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-stretch: 78%;
+  color: var(--blu);
+  writing-mode: vertical-rl;
+  cursor: pointer;
+  background: var(--giallo);
+  border-top: 0.14rem dashed var(--blu);
+  border-left: 0.12rem dashed var(--blu);
+  box-shadow: 0 0.2rem 0.4rem rgb(20 25 50 / 0.3);
+  transform-origin: 50% 0;
+  transition: transform 260ms var(--strappo);
+}
+
+.strappi__uno:first-child {
+  border-left: 0;
+}
+
+.strappi__uno:hover {
+  transform: rotate(-7deg) translateY(0.4rem);
+}
+
+/* Somebody has already taken these. */
+.strappi__uno.is-gone {
+  visibility: hidden;
+}
+
+.strappi__uno.is-torn {
+  pointer-events: none;
+  animation: strappa 900ms cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+
+@keyframes strappa {
+  20% {
+    transform: rotate(-12deg) translateY(0.6rem);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(34deg) translate(3rem, 60vh);
+  }
+}
+
+@media (max-width: 40rem) {
+  .strappi__uno:nth-child(n + 9) {
+    display: none;
+  }
+}
+
+.footer {
+  max-width: 52em;
+  margin: 0 auto;
+  padding: 2.4rem var(--gutter) 3rem;
+  font-size: 0.95rem;
+  font-weight: 560;
+  text-align: center;
+  color: #141048;
+}

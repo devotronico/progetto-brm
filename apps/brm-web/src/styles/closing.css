@@ -1,61 +1,47 @@
-/* ───────────────────────────── accendi la miccia ───────────────────────────── */
+/* ───────────────────────────── closing ───────────────────────────── */
 
 .closing {
-  position: relative;
-  margin-top: var(--section);
-  padding-bottom: var(--section);
-  text-align: center;
-  background: radial-gradient(90% 75% at 50% 100%, var(--night-2), transparent 72%);
-}
-
-.closing__garland {
-  position: absolute;
-  inset: 0 0 auto;
-  height: clamp(3rem, 2.4rem + 2vw, 4.4rem);
-}
-
-.closing__body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding-top: 2.5rem;
-}
-
-.closing__title {
-  font-size: clamp(2.6rem, 1.7rem + 3.8vw, 4.75rem);
+  --ground: var(--stone);
+  --ground-alt: var(--stone-alt);
 }
 
 .closing__lead {
-  margin-inline: auto;
+  max-width: 26em;
+  font-size: var(--text-xl);
+  line-height: 1.3;
 }
 
 .closing .button {
-  margin-top: 2.1rem;
+  --thick: 0.7rem;
+  min-height: 4.6rem;
+  margin-top: 1.8rem;
+  padding-inline: clamp(1.2rem, 6vw, 2.2rem);
+  font-size: clamp(1.5rem, 1rem + 1.6vw, 2.2rem);
+  font-weight: 850;
+  border-radius: 0.7rem;
 }
 
 .closing__needs {
   display: grid;
-  gap: 0.35rem;
-  max-width: 40em;
-  margin: 2.4rem 0 0;
-  padding: 0;
+  gap: 0.8rem 2.6rem;
+  margin-top: 3rem;
   font-size: var(--text-s);
-  color: var(--cream-dim);
-  text-wrap: balance;
-  list-style: none;
 }
 
-/* ───────────────────────────── footer ───────────────────────────── */
+@media (min-width: 58rem) {
+  .closing__needs {
+    grid-template-columns: 1fr 2.2fr 1fr;
+  }
+}
 
 .footer {
   padding: 2rem var(--gutter) 2.6rem;
-  font-size: var(--text-xs);
-  text-align: center;
-  color: rgba(255, 244, 220, 0.62);
-  border-top: 0.13rem solid rgba(255, 244, 220, 0.08);
+  font-size: var(--text-s);
+  color: var(--on-night);
+  background: var(--night);
 }
 
 .footer p {
-  max-width: 44em;
-  margin-inline: auto;
+  max-width: 84rem;
+  margin: 0 auto;
 }

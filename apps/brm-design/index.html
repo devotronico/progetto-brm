@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Direzioni di design per la landing page di Miccia Corta</title>
+    <meta name="robots" content="noindex" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M0 0h32v32H0z' fill='%23141b3a'/%3E%3Cpath d='M32 0h32v32H32z' fill='%23ffe800'/%3E%3Cpath d='M0 32h32v32H0z' fill='%235b1fb0'/%3E%3Cpath d='M32 32h32v32H32z' fill='%23ff8a2a'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <header class="tools">
+      <h1 class="tools__name">Direzioni di design</h1>
+      <div class="group" role="group" aria-label="Pagina" data-pages></div>
+      <div class="group group--directions" role="group" aria-label="Direzione" data-directions></div>
+      <div class="group" role="group" aria-label="Vista" data-views></div>
+      <div class="tools__actions">
+        <button class="tool" type="button" data-replay>Rivedi l'animazione</button>
+        <a class="tool" href="./attuale/" target="_blank" data-alone>Apri a tutta finestra</a>
+      </div>
+    </header>
+
+    <section class="about" aria-live="polite" data-about></section>
+
+    <main class="stage" data-stage></main>
+
+    <script type="module" src="/src/shell/shell.ts"></script>
+  </body>
+</html>

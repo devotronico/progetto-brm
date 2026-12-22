@@ -1,0 +1,416 @@
+/* ───────────────────────────── avventura ───────────────────────────── */
+
+/* Signature colour of each enemy, and of the world it belongs to: the game's
+   (apps/brm-game/src/app/ui/icons.ts, ENEMY_COLORS). */
+[data-enemy='zombie'] {
+  --enemy: #86d94a;
+}
+
+[data-enemy='ghost'] {
+  --enemy: #a3b4ff;
+}
+
+[data-enemy='pulcinella'] {
+  --enemy: #f4efe2;
+}
+
+[data-enemy='slime'] {
+  --enemy: #f25fd0;
+}
+
+[data-enemy='snowman'] {
+  --enemy: #cfeaff;
+}
+
+[data-enemy='mummy'] {
+  --enemy: #e6c98a;
+}
+
+[data-enemy='alien'] {
+  --enemy: #5fe3f0;
+}
+
+[data-enemy='vampire'] {
+  --enemy: #f0415c;
+}
+
+[data-enemy='robot'] {
+  --enemy: #ff9a3c;
+}
+
+/* ───────────── the route: the nine worlds in order, strung on a fuse ───────────── */
+
+.route {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The fuse between the stops, behind the numbers. */
+.route::before {
+  content: '';
+  position: absolute;
+  top: 1.45rem;
+  left: 6%;
+  right: 6%;
+  border-top: 0.2rem dashed var(--spark-deep);
+}
+
+.route__stop a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.2rem 0.3rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--cream);
+  text-decoration: none;
+  border-radius: 0.8rem;
+}
+
+.route__number {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--ink-deep);
+  background: var(--enemy, var(--spark));
+  border: 0.2rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.25rem 0 var(--night-deep);
+  transition: transform 160ms var(--ease-pop);
+}
+
+.route__name {
+  font-size: var(--text-s);
+  text-wrap: balance;
+}
+
+.route__stop a:hover .route__number {
+  transform: translateY(-0.2rem) scale(1.08);
+}
+
+.route__stop a:hover .route__name {
+  color: var(--enemy, var(--spark));
+}
+
+/* Narrow: one stop under the other, the fuse down the left. */
+@media (max-width: 58rem) {
+  .route {
+    grid-template-columns: none;
+    gap: 0.7rem;
+  }
+
+  .route::before {
+    top: 1.2rem;
+    bottom: 1.2rem;
+    left: 1.35rem;
+    right: auto;
+    border-top: 0;
+    border-left: 0.2rem dashed var(--spark-deep);
+  }
+
+  .route__stop a {
+    flex-direction: row;
+    gap: 0.9rem;
+    padding: 0;
+    text-align: left;
+  }
+
+  .route__number {
+    flex: none;
+    width: 2.7rem;
+    height: 2.7rem;
+  }
+}
+
+/* ───────────── home page: the route beside the invitation to the adventure (teaser.css) ───────────── */
+
+@media (min-width: 62rem) {
+  .teaser__route {
+    grid-template-columns: none;
+    gap: 0.8rem;
+  }
+
+  .teaser__route::before {
+    top: 1.2rem;
+    bottom: 1.2rem;
+    left: 1.35rem;
+    right: auto;
+    border-top: 0;
+    border-left: 0.2rem dashed var(--spark-deep);
+  }
+
+  .teaser__route .route__stop a {
+    flex-direction: row;
+    gap: 0.9rem;
+    padding: 0;
+    font-size: var(--text-l);
+    text-align: left;
+  }
+
+  .teaser__route .route__name {
+    font-size: var(--text-l);
+  }
+}
+
+/* ───────────── the route in the head of the adventure page (page-head.css) ───────────── */
+
+.page-head__route {
+  width: min(100% - 2 * var(--gutter), 60rem);
+  margin: clamp(2.8rem, 2rem + 3vw, 4rem) auto 0;
+}
+
+@media (max-width: 58rem) {
+  .page-head__route {
+    width: fit-content;
+  }
+}
+
+/* ───────────── how it works ───────────── */
+
+.quest {
+  display: grid;
+  gap: 2.4rem;
+  margin-top: clamp(2rem, 4vw, 3rem);
+}
+
+@media (min-width: 62rem) {
+  .quest {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 3rem;
+  }
+}
+
+.quest__steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.8rem 2.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.quest__steps li {
+  position: relative;
+  padding-left: 3.4rem;
+  color: var(--cream-dim);
+  counter-increment: step;
+}
+
+.quest__steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: -0.1rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  line-height: 1;
+  color: var(--ink);
+  background: var(--spark);
+  border: 0.18rem solid var(--ink);
+  border-radius: 0.8rem;
+  box-shadow: 0 0.22rem 0 var(--night-deep);
+}
+
+.quest__title {
+  margin-bottom: 0.35rem;
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--cream);
+}
+
+.quest__notes {
+  display: grid;
+  gap: 1rem;
+}
+
+/* What changes from the battle: a dashed frame, like everything that changes. */
+.quest__note {
+  padding: 1rem 1.2rem;
+  font-size: var(--text-s);
+  line-height: 1.5;
+  color: var(--cream-dim);
+  border: 0.15rem dashed var(--cream-faint);
+  border-radius: 1rem;
+}
+
+.quest__note-title {
+  margin-bottom: 0.25rem;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--spark);
+}
+
+/* ───────────── the nine worlds ───────────── */
+
+.worlds {
+  display: grid;
+  gap: clamp(3.5rem, 6vw, 5rem);
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world {
+  display: grid;
+  gap: 1.4rem 2.6rem;
+}
+
+@media (min-width: 58rem) {
+  .world {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  /* Every other world the picture goes right: the route zigzags down the page. */
+  .world:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+
+  .world:nth-child(even) .world__shot {
+    order: 1;
+  }
+}
+
+.world__shot {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--night-2);
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.4rem;
+  box-shadow:
+    0 0.45rem 0 var(--night-deep),
+    0 0 0 0.2rem var(--enemy, transparent),
+    0 1.4rem 2.6rem rgba(5, 8, 25, 0.5);
+}
+
+.world__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.world__number {
+  font-size: var(--text-s);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--enemy, var(--spark));
+}
+
+.world__name {
+  margin-top: 0.2rem;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+}
+
+.world__blurb {
+  margin-top: 0.6rem;
+  font-size: var(--text-l);
+  line-height: 1.45;
+  color: var(--cream-dim);
+}
+
+.world__facts {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1.2rem 0 0;
+  font-size: var(--text-s);
+  line-height: 1.45;
+}
+
+.world__facts > div {
+  display: grid;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.world__facts dt {
+  font-weight: 700;
+  color: var(--cream-dim);
+}
+
+.world__facts dd {
+  margin: 0;
+  color: var(--cream);
+}
+
+.world__facts strong {
+  font-weight: 600;
+}
+
+.world__maps {
+  width: 100%;
+  margin-top: 1.3rem;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  border-collapse: collapse;
+}
+
+.world__maps th,
+.world__maps td {
+  padding: 0.5rem 0.4rem;
+  text-align: center;
+  border-bottom: 0.1rem solid var(--cream-faint);
+}
+
+.world__maps thead th {
+  font-weight: 600;
+  color: var(--cream-dim);
+  vertical-align: bottom;
+}
+
+.world__maps th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.world__maps tbody th {
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--cream);
+}
+
+.world__maps td {
+  font-size: var(--text-s);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+}
+
+/* The "1-2" of the game's HUD. */
+.world__stage {
+  display: inline-block;
+  min-width: 2.4rem;
+  margin-right: 0.3rem;
+  padding: 0.05rem 0.35rem 0.1rem;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-deep);
+  background: var(--enemy, var(--spark));
+  border: 0.13rem solid var(--ink);
+  border-radius: 0.5rem;
+}

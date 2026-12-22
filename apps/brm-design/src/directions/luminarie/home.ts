@@ -1,0 +1,20 @@
+import { mountArenas } from 'brm-web/src/arenas/tabs';
+import { decoratePickups } from 'brm-web/src/ui/decorate';
+import { mountPractice } from '../../shared/practice';
+import { worldPicture } from '../../shared/screens';
+import { frameAll, mountCommon, mountRoute } from './comune';
+import './home.css';
+import { lampFrame } from './luci';
+
+mountPractice();
+decoratePickups(document);
+frameAll('.pickup__icon', 'ring');
+const field = document.querySelector<HTMLElement>('[data-field]');
+const frame = field?.querySelector<HTMLElement>('.field__frame');
+if (field && frame) lampFrame(field, 'rect', { around: frame });
+const arenas = document.querySelector<HTMLElement>('[data-arenas]');
+if (arenas) mountArenas(arenas);
+frameAll('.arena__shot', 'arch');
+frameAll('.ways li', 'portal');
+mountRoute(worldPicture);
+mountCommon();

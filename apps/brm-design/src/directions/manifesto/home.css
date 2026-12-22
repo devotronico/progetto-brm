@@ -1,0 +1,684 @@
+@import '../../shared/field.css';
+
+/* ───────────────────────────── the big poster ───────────────────────────── */
+
+.hero {
+  /* On short windows a narrower poster, so that more of it is in view. */
+  width: min(100% - 2 * var(--gutter), 96rem, max(170svh, 24rem));
+  margin: 1rem auto 0;
+}
+
+.hero__poster {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: calc(var(--interno) * 0.55) var(--interno) 0;
+  overflow: clip;
+  isolation: isolate;
+  background: var(--iride);
+  border: var(--margine) solid var(--bianco);
+  box-shadow: 0 0.15rem 0.5rem rgb(20 25 50 / 0.35);
+}
+
+.hero__fx {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero__motto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 2rem;
+  line-height: 1;
+}
+
+.hero__sagra {
+  font-family: var(--font-script);
+  font-size: clamp(2.2rem, 1rem + 3.6vw, 4.2rem);
+  font-style: italic;
+  color: var(--blu);
+}
+
+.hero__vince {
+  font-size: clamp(1.25rem, 0.8rem + 1.7vw, 2.3rem);
+  font-weight: 880;
+  font-stretch: 80%;
+  color: var(--blu);
+}
+
+/* MICCIA fills the measure in the widest cut; CORTA has the same height and half the length. */
+.logo {
+  position: relative;
+  z-index: 2;
+  /* Length of MICCIA in the widest cut, in em, side bearings and tracking taken off. */
+  --misura: 4.73;
+  container-type: inline-size;
+  margin-top: clamp(0.4rem, 1vw, 0.9rem);
+  font-weight: 900;
+  line-height: 0.745;
+  letter-spacing: -0.02em;
+  color: var(--blu);
+}
+
+.logo__miccia,
+.logo__riga {
+  display: block;
+  font-size: calc(100cqi / var(--misura));
+  white-space: nowrap;
+}
+
+.logo__miccia {
+  font-stretch: 125%;
+  /* The M starts exactly on the margin. */
+  margin-left: -0.055em;
+  padding-top: 0.05em;
+}
+
+.logo__riga {
+  display: flex;
+  align-items: flex-end;
+  margin-top: 0.055em;
+  margin-left: -0.03em;
+  color: var(--rosso);
+}
+
+.logo__corta {
+  font-stretch: 62%;
+}
+
+/* Before the fuse is lit: as long as the line above, less the room of the fuse. */
+.js .hero:not(.is-burnt) .logo__corta {
+  font-stretch: 113%;
+}
+
+.logo__fuse {
+  flex: none;
+  width: 0.5em;
+  height: 0.34em;
+  margin: 0 0 0.3em 0.03em;
+  overflow: visible;
+}
+
+.logo__rope {
+  fill: none;
+  stroke: var(--blu);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.logo__spark {
+  fill: var(--bianco);
+  stroke: var(--rosso);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sizzle 0.36s steps(2, jump-none) 9;
+}
+
+.hero__body {
+  position: relative;
+  z-index: 3;
+  max-width: 27rem;
+  padding: clamp(1.2rem, 2.4vw, 2.2rem) 0 clamp(1.4rem, 2.6vw, 2.4rem);
+}
+
+.hero__text {
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hero__touch {
+  margin-top: 1rem;
+  font-size: var(--text-s);
+}
+
+.hero__ingresso {
+  position: relative;
+  z-index: 3;
+  margin-inline: calc(-1 * var(--interno));
+  padding: 0.7rem var(--interno) 0.75rem;
+  font-size: clamp(1.15rem, 0.7rem + 1.9vw, 2.2rem);
+  font-weight: 620;
+  font-stretch: 84%;
+  line-height: 1.1;
+  color: var(--giallo);
+  background: var(--blu);
+}
+
+.hero__ingresso b {
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+/* The burst stays under the letters, the automata over them. */
+.hero .cast {
+  width: 100%;
+  margin: 4rem 0 -4.6%;
+}
+
+.hero .cast__uno {
+  width: 37%;
+  margin-inline: -5.4%;
+}
+
+.hero .cast__botto {
+  bottom: -100%;
+  width: 96%;
+}
+
+@media (min-width: 52rem) {
+  /* The automata stand in the room that CORTA gives up. */
+  .hero .cast {
+    position: absolute;
+    right: calc(var(--interno) * 0.45);
+    bottom: 2.3rem;
+    width: 52%;
+    margin: 0;
+  }
+
+  .hero .cast__uno {
+    width: 37%;
+    margin-inline: -5.4%;
+  }
+
+  .hero .cast__botto {
+    bottom: -42%;
+    width: 98%;
+  }
+}
+
+/* The photograph pasted under the poster. */
+.hero__foto {
+  position: relative;
+  z-index: 1;
+  width: min(100% - 2 * clamp(0.5rem, 4vw, 5rem), 80rem);
+  margin: -1.1rem auto 0;
+  border: var(--margine) solid var(--bianco);
+  box-shadow: 0 0.2rem 0.7rem rgb(20 25 50 / 0.4);
+}
+
+.hero__foto picture {
+  display: block;
+}
+
+.hero__foto img {
+  width: 100%;
+}
+
+/* ───────────────────────────── come si gioca ───────────────────────────── */
+
+#come-si-gioca {
+  --carta: var(--bianco);
+}
+
+.play {
+  display: grid;
+  gap: 2rem clamp(1.5rem, 4vw, 4rem);
+  margin-top: clamp(1.8rem, 4vw, 3.2rem);
+}
+
+@media (min-width: 60rem) {
+  .play {
+    grid-template-columns: minmax(0, 33rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.play__field > .subheading {
+  margin-bottom: 0.8rem;
+}
+
+.field {
+  --ink: #1a1580;
+  --ink-deep: #0e0b45;
+  --ink-soft: #3a368f;
+  --cream: #fffef8;
+  --paper: #fff7a8;
+  --paper-edge: #1a1580;
+  --spark: #ffe800;
+  --ember: #ff7a2f;
+  --danger: #d4002a;
+  --ease-pop: cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.field__frame {
+  border: 0.35rem solid var(--blu);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.cell {
+  --floor: #ffe800;
+}
+
+.cell[data-tone='1'] {
+  --floor: #ffdf00;
+}
+
+.cell[data-tone='2'] {
+  --floor: #fff04a;
+}
+
+.cell--wall,
+.cell--wall[data-edge] {
+  background: linear-gradient(180deg, #2f29b0 0 68%, #1a1580 68% 100%);
+}
+
+.cell--wall[data-edge] {
+  background: #1a1580;
+  box-shadow: none;
+}
+
+.field__ribbon,
+.pad__key,
+.pad__bomb,
+.field__nojs {
+  border-radius: 0;
+}
+
+.pad__bomb {
+  border-radius: 50%;
+}
+
+.field__status {
+  color: var(--blu);
+  font-weight: 700;
+}
+
+.field__help {
+  color: #34308f;
+}
+
+/* The four rules in numerals you can read from across the street. */
+.rules {
+  counter-reset: rule;
+  margin-top: 1rem;
+}
+
+.rules li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  align-items: center;
+  min-height: 6.9rem;
+  padding: 0.6rem 0;
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.25;
+  counter-increment: rule;
+  border-top: 0.3rem solid var(--blu);
+}
+
+.rules li::before {
+  content: counter(rule);
+  font-size: 5.6rem;
+  font-weight: 900;
+  font-stretch: 78%;
+  line-height: 0.72;
+  color: var(--rosso);
+  transition: transform 200ms var(--strappo);
+}
+
+.rules li.is-lit {
+  background: var(--giallo);
+  box-shadow:
+    -1rem 0 0 var(--giallo),
+    1rem 0 0 var(--giallo);
+}
+
+.rules li.is-lit::before {
+  transform: scale(1.12) rotate(-6deg);
+}
+
+.finale {
+  margin-top: 0.6rem;
+  padding: 1.4rem 1.6rem 1.6rem;
+  font-size: var(--text-l);
+  line-height: 1.3;
+  color: var(--bianco);
+  background: var(--rosso);
+}
+
+.finale__title {
+  font-size: var(--text-2xl);
+  font-weight: 900;
+  font-stretch: 125%;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--giallo);
+}
+
+.pickups {
+  margin-top: clamp(2.8rem, 6vw, 5rem);
+}
+
+.pickups__intro {
+  max-width: 40em;
+  margin-top: 0.8rem;
+}
+
+.pickups__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 0 clamp(1.5rem, 3vw, 3rem);
+  margin-top: 1.6rem;
+}
+
+.pickup {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  min-height: 8rem;
+  column-gap: 1.1rem;
+  border-top: 0.3rem solid var(--blu);
+}
+
+.pickup__icon {
+  grid-row: span 2;
+  width: 6rem;
+  height: 6rem;
+  transition: transform 260ms var(--strappo);
+}
+
+.pickup:hover .pickup__icon {
+  transform: rotate(-12deg) scale(1.14);
+}
+
+.pickup__name {
+  align-self: end;
+  font-size: var(--text-xl);
+  font-weight: 900;
+  font-stretch: 76%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.pickup__effect {
+  align-self: start;
+  margin-top: 0.3rem;
+}
+
+/* ───────────────────────────── giocatori ───────────────────────────── */
+
+#giocatori {
+  --carta: var(--rosa);
+}
+
+.teaser {
+  display: grid;
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+}
+
+/* The title takes the whole width, so the text column cannot hold it. */
+.teaser__text {
+  display: contents;
+}
+
+.teaser .title {
+  grid-column: 1 / -1;
+}
+
+.teaser .lead {
+  margin: 0;
+}
+
+.teaser .button {
+  justify-self: start;
+  align-self: start;
+}
+
+@media (min-width: 60rem) {
+  #giocatori .teaser {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .ways {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+  }
+}
+
+.ways {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.ways li {
+  padding-top: 0.9rem;
+  border-top: 0.3rem solid var(--blu);
+}
+
+.ways p {
+  margin-top: 0.5rem;
+  font-size: var(--text-l);
+  line-height: 1.3;
+}
+
+.ways .link {
+  font-weight: 900;
+  text-decoration: none;
+}
+
+/* ───────────────────────────── le arene ───────────────────────────── */
+
+#arene {
+  --carta: var(--verde);
+}
+
+.arenas {
+  display: grid;
+  gap: 2.4rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.arena__shot {
+  border: var(--margine) solid var(--bianco);
+  box-shadow: 0 0.15rem 0.5rem rgb(20 25 50 / 0.35);
+}
+
+.arena__shot img {
+  width: 100%;
+}
+
+.arena__info {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 0.2rem 2rem;
+  align-items: end;
+  margin-top: 1rem;
+}
+
+.arena__name {
+  font-size: clamp(2.4rem, 1.4rem + 3.4vw, 4.4rem);
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.arena__size {
+  grid-column: 1;
+  font-weight: 700;
+}
+
+.arena__blurb {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  max-width: 22em;
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+@media (max-width: 44rem) {
+  .arena__info {
+    display: block;
+  }
+
+  .arena__blurb {
+    margin-top: 0.5rem;
+  }
+}
+
+@media (min-width: 62rem) {
+  .arenas.is-tabbed {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.arenas__tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-block: 0.3rem solid var(--blu);
+}
+
+@media (min-width: 62rem) {
+  .arenas__tabs {
+    flex-direction: column;
+    overflow: visible;
+  }
+}
+
+.arenas__tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem 0.8rem;
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 850;
+  font-stretch: 74%;
+  line-height: 1;
+  text-align: left;
+  color: var(--blu);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.arenas__tab:hover {
+  background: var(--bianco);
+}
+
+.arenas__tab[aria-selected='true'] {
+  color: var(--giallo);
+  background: var(--blu);
+}
+
+.arenas__map {
+  flex: none;
+  width: 3.8rem;
+  height: 3.1rem;
+}
+
+.arenas__map svg {
+  width: 100%;
+  height: 100%;
+}
+
+@media (forced-colors: active) {
+  .arenas__tab[aria-selected='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
+/* ───────────────────────────── avventura: the programme of the nights ───────────────────────────── */
+
+/* Printed the other way round: blue all over, the paper's yellow left for the words. */
+#avventura {
+  --carta: var(--blu);
+  color: var(--giallo);
+}
+
+#avventura :focus-visible {
+  outline-color: var(--giallo);
+}
+
+#avventura .lead {
+  color: var(--bianco);
+}
+
+#avventura .button {
+  color: var(--blu);
+  background: var(--giallo);
+}
+
+.programma__foto {
+  align-self: end;
+  aspect-ratio: 16 / 9;
+  border: var(--margine) solid var(--bianco);
+}
+
+.programma__foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (min-width: 60rem) {
+  #avventura .teaser {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+  }
+
+  #avventura .route {
+    grid-row: 2 / span 3;
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .programma__foto {
+    display: none;
+  }
+}
+
+.route__stop a {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  align-items: center;
+  padding: 0.42rem 0.4rem 0.38rem;
+  font-size: clamp(1.5rem, 1rem + 1.7vw, 2.35rem);
+  font-weight: 880;
+  font-stretch: 68%;
+  line-height: 1;
+  color: var(--giallo);
+  text-decoration: none;
+  text-transform: uppercase;
+  border-bottom: 0.14rem solid rgb(255 232 0 / 0.45);
+}
+
+.route__stop:first-child a {
+  border-top: 0.14rem solid rgb(255 232 0 / 0.45);
+}
+
+.route__number {
+  font-weight: 900;
+  font-stretch: 100%;
+  color: var(--enemy);
+}
+
+.route__stop a:hover,
+.route__stop.is-shown a {
+  color: var(--blu);
+  background: var(--giallo);
+}
+
+.route__stop a:hover .route__number,
+.route__stop.is-shown .route__number {
+  color: var(--rosso);
+}

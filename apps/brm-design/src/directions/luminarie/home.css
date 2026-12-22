@@ -1,0 +1,479 @@
+@import '../../shared/field.css';
+
+/* ───────────────────────────── under the arch ───────────────────────────── */
+
+.hero__stage {
+  position: absolute;
+  inset: 0;
+}
+
+.hero__stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The page scrolls under a façade that stays: scena.ts brings it closer. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 40rem) and (min-width: 48.01rem),
+  (prefers-reduced-motion: no-preference) and (min-height: 51rem) {
+  .js .hero {
+    height: 230svh;
+  }
+
+  .js .hero .hero__scena {
+    position: sticky;
+    top: var(--bar-height);
+    height: calc(100svh - var(--bar-height));
+  }
+
+  .js .hero__stage {
+    opacity: 0;
+  }
+}
+
+/* Otherwise the piazza comes after the façade. */
+@media (prefers-reduced-motion: reduce), (max-height: 39.99rem), (max-width: 48rem) and (max-height: 50.99rem) {
+  .hero__stage {
+    inset: auto 0 0;
+    height: 24rem;
+  }
+
+  .hero .hero__scena {
+    padding-bottom: 24rem;
+    height: calc(max(100svh - var(--bar-height), 36rem) + 24rem);
+  }
+
+  .hero .facciata {
+    height: calc(100% - 24rem);
+  }
+
+  .hero .interruttore {
+    bottom: 25.2rem;
+  }
+}
+
+@media (max-width: 48rem) and (max-height: 50.99rem) {
+  .hero .hero__scena {
+    height: calc(max(100svh - var(--bar-height), 47rem) + 24rem);
+  }
+}
+
+@media (max-width: 48rem) and (prefers-reduced-motion: reduce) {
+  .hero .hero__scena {
+    height: calc(max(100svh - var(--bar-height), 47rem) + 24rem);
+  }
+}
+
+html:not(.js) .hero__stage {
+  opacity: 0.35;
+}
+
+/* ───────────────────────────── come si gioca: the field on the axis, two rules a side ───────────────────────────── */
+
+.play {
+  counter-reset: rule;
+  display: grid;
+  gap: 2rem clamp(1.5rem, 3.4vw, 3.5rem);
+  margin-top: clamp(2.4rem, 5vw, 4rem);
+}
+
+.play__field > .subheading {
+  margin-bottom: 1.4rem;
+}
+
+.field {
+  --ink: #1b0d5e;
+  --ink-deep: #12083f;
+  --ink-soft: #d9ccff;
+  --cream: #fbf6ff;
+  --paper: #fbf6ff;
+  --paper-edge: #b7a0ea;
+  --spark: #ffc93c;
+  --ember: #ff7a3a;
+  --danger: #ff4b3a;
+  --ease-pop: cubic-bezier(0.2, 1.4, 0.4, 1);
+  position: relative;
+}
+
+.field__frame {
+  background: var(--cielo-fondo);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.cell {
+  --floor: #d9c8f7;
+}
+
+.cell[data-tone='1'] {
+  --floor: #cfbbf2;
+}
+
+.cell[data-tone='2'] {
+  --floor: #e4d6fb;
+}
+
+.cell--wall,
+.cell--wall[data-edge] {
+  background: linear-gradient(180deg, #5a35b8 0 68%, #321a80 68% 100%);
+}
+
+.cell--wall[data-edge] {
+  background: var(--cielo-fondo);
+  box-shadow: none;
+}
+
+.field__under {
+  margin-top: 1.4rem;
+}
+
+.field__status {
+  font-weight: 700;
+  color: var(--ambra);
+}
+
+.field__help {
+  color: #d9ccff;
+}
+
+.rules li {
+  font-size: var(--text-l);
+  line-height: 1.25;
+  text-wrap: balance;
+  transition: color 200ms;
+}
+
+.rules {
+  display: grid;
+  gap: 2rem;
+  margin-top: 1.4rem;
+}
+
+/* The number of each rule in a lit lamp. */
+.rules li::before {
+  content: counter(rule);
+  counter-increment: rule;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  margin: 0 auto 0.8rem;
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  line-height: 1;
+  color: var(--cielo);
+  background: var(--bianco);
+  border-radius: 50%;
+  transition:
+    background-color 200ms,
+    box-shadow 200ms;
+}
+
+.rules li.is-lit {
+  color: var(--ambra);
+}
+
+.rules li.is-lit::before {
+  background: var(--ambra);
+  box-shadow: 0 0 2.4rem 0.6rem rgb(255 201 60 / 0.65);
+}
+
+.finale {
+  max-width: 34rem;
+  margin: 2.4rem auto 0;
+}
+
+.finale__title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--rosso);
+}
+
+@media (min-width: 68rem) {
+  .play {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 33rem) minmax(0, 1fr);
+    grid-template-rows: repeat(2, auto) auto;
+  }
+
+  .play__field {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  /* With the rules at the sides of the field their heading has no place to stand: it stays for screen readers. */
+  .play__rules > .subheading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .play__rules,
+  .rules {
+    display: contents;
+  }
+
+  .rules li {
+    align-self: center;
+  }
+
+  .rules li:nth-child(odd) {
+    grid-column: 1;
+  }
+
+  .rules li:nth-child(even) {
+    grid-column: 3;
+  }
+
+  .rules li:nth-child(-n + 2) {
+    grid-row: 1;
+  }
+
+  .rules li:nth-child(n + 3) {
+    grid-row: 2;
+  }
+
+  .finale {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
+
+.pickups {
+  margin-top: clamp(4rem, 8vw, 7rem);
+}
+
+.pickups__intro {
+  max-width: 36em;
+  margin: 0.8rem auto 0;
+}
+
+.pickups__list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2.6rem 1.4rem;
+  margin-top: 2.6rem;
+}
+
+@media (max-width: 68rem) {
+  .pickups__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 38rem) {
+  .pickups__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pickup__icon {
+  position: relative;
+  display: block;
+  width: 7.4rem;
+  height: 7.4rem;
+  margin: 0 auto 1.4rem;
+  padding: 1rem;
+}
+
+.pickup__name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1.1;
+  color: var(--bianco);
+}
+
+.pickup__effect {
+  display: block;
+  margin-top: 0.35rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+/* ───────────────────────────── giocatori: two side arches and the words between ───────────────────────────── */
+
+.teaser .button {
+  margin-top: 1.8rem;
+}
+
+.ways {
+  display: grid;
+  gap: 3rem;
+  max-width: 24rem;
+  margin: 3.4rem auto 0;
+}
+
+.ways li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 27rem;
+  padding: 1.6rem 1.8rem 2.2rem;
+  background: var(--figura) center 2.6rem / auto 12.5rem no-repeat;
+}
+
+.ways li:first-child {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-rosso.webp');
+}
+
+.ways li:last-child {
+  --figura: url('../../../../brm-web/src/assets/cutouts/automaton-blu.webp');
+}
+
+.ways p {
+  margin-top: 0.7rem;
+  text-wrap: balance;
+}
+
+.ways .link {
+  font-weight: 400;
+}
+
+@media (min-width: 64rem) {
+  #giocatori .teaser {
+    display: grid;
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) minmax(0, 18rem);
+    align-items: center;
+    gap: clamp(2rem, 5vw, 5rem);
+  }
+
+  .ways {
+    display: contents;
+  }
+
+  #giocatori .teaser__text {
+    grid-area: 1 / 2;
+  }
+
+  .ways li:first-child {
+    grid-area: 1 / 1;
+  }
+
+  .ways li:last-child {
+    grid-area: 1 / 3;
+  }
+}
+
+/* ───────────────────────────── le arene ───────────────────────────── */
+
+.arenas {
+  margin-top: clamp(2.4rem, 5vw, 4rem);
+}
+
+.arena + .arena {
+  margin-top: 4rem;
+}
+
+.is-tabbed .arena + .arena {
+  margin-top: 0;
+}
+
+.arena__shot {
+  position: relative;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+.arena__shot img {
+  width: 100%;
+  border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+}
+
+.arena__info {
+  margin-top: 1.8rem;
+}
+
+.arena__name {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 1.6rem + 2vw, 3.4rem);
+  font-weight: 400;
+  line-height: 1.05;
+  color: var(--bianco);
+}
+
+.arena__size {
+  margin-top: 0.2rem;
+  font-weight: 700;
+  color: var(--ambra);
+}
+
+.arena__blurb {
+  max-width: 26em;
+  margin: 0.4rem auto 0;
+  font-size: var(--text-l);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.arenas__tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.6rem;
+  max-width: 62rem;
+  margin: 0 auto 3rem;
+}
+
+@media (max-width: 50rem) {
+  .arenas__tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.arenas__tab {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 0.8rem 0.4rem 0.9rem;
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--legno);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 1rem;
+}
+
+.arenas__tab:hover {
+  color: var(--ambra);
+}
+
+.arenas__tab[aria-selected='true'] {
+  color: var(--cielo);
+  background: var(--ambra);
+}
+
+.arenas__map {
+  width: 5.4rem;
+  height: 4.4rem;
+}
+
+.arenas__map svg {
+  width: 100%;
+  height: 100%;
+}
+
+.arena.is-entering .luci__accese {
+  animation: accendi 900ms steps(1, end);
+}
+
+@media (forced-colors: active) {
+  .arenas__tab[aria-selected='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
+/* ───────────────────────────── avventura ───────────────────────────── */
+
+.teaser__route {
+  margin-top: 3.4rem;
+}

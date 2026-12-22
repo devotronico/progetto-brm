@@ -11,13 +11,14 @@ packages:
 # le dipendenze di un solo workspace, che si aggiornano a mano nel loro
 # package.json (es. three e playwright-core in apps/brm-game).
 catalog:
-  # Font del design system, condivisi da brm-game e brm-web.
+  # Font: i primi due di brm-game e di brm-design, il terzo di brm-web e di brm-design.
   '@fontsource/fredoka': ^5.3.1
   '@fontsource/titan-one': ^5.3.1
+  '@fontsource-variable/rubik': ^5.3.1
   # TypeScript 7 e 6 affiancati: "@typescript/native" fornisce il binario `tsc`
   # (TS 7), "typescript" l'API JS di TS 6 per typescript-eslint e per l'SDK di
   # VS Code (vedi TSD.md, §8.4).
-  # "@typescript/native" la dichiarano solo le app (brm-game, brm-web), che
+  # "@typescript/native" la dichiarano solo le app, che
   # eseguono `tsc`, mai la root: pnpm la collegherebbe alla peer facoltativa
   # "@typescript/native" di typescript-eslint, che lavora con l'API di TS 6.
   # Quella peer chiede TS >= 7.1: con TS 7.0 risultava anche non soddisfatta.
@@ -25,7 +26,7 @@ catalog:
   eslint: ^10.16.0
   # API TS 6, vedi "@typescript/native".
   typescript: npm:@typescript/typescript6@^6.0.2
-  # Build, dev server e test di brm-game e brm-web.
+  # Build, dev server e test di tutte le app.
   vite: ^8.4.5
   vitest: ^5.1.2
 

@@ -1,0 +1,107 @@
+/*
+ * The head of every page (src/hero): the board of the game with the name of the page written in
+ * crates, and the slab with what it is and where to play it.
+ */
+
+.head {
+  position: relative;
+  min-height: 34rem;
+  padding: calc(var(--under-name, 3rem) + 1.2rem) var(--gutter) 5rem;
+  overflow: clip;
+  background: var(--stone);
+}
+
+.board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+/* A press on a cell puts a charge there: only where the script listens. */
+.head.is-live .board {
+  cursor: pointer;
+}
+
+.hero__body {
+  position: relative;
+  max-width: 45rem;
+  padding: 1.5rem 1.8rem 1.4rem;
+}
+
+.logo {
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* The name is written in crates: here only for who does not see them, or if they cannot be drawn. */
+.js .head:not(.is-plain) .logo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.head.is-plain {
+  padding-top: 3rem;
+}
+
+.hero__motto {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.hero__text {
+  max-width: 36em;
+  margin-top: 0.6rem;
+  text-wrap: pretty;
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.6rem;
+  margin-top: 1.1rem;
+}
+
+.hero__touch,
+.page-head__back {
+  margin-top: 0.9rem;
+  font-size: var(--text-s);
+}
+
+/* The note for touch screens under the call to action. */
+.hero__touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hero__touch {
+    display: block;
+  }
+}
+
+/* ───────────── under the board: the game itself, or the path of the adventure ───────────── */
+
+.hero__stage {
+  display: block;
+  border-top: 0.9rem solid var(--wall);
+  box-shadow: inset 0 1rem 0 var(--wall-front);
+}
+
+.hero__stage img {
+  width: 100%;
+  max-height: 92svh;
+  object-fit: cover;
+}
+
+.page-head {
+  background: var(--night);
+}

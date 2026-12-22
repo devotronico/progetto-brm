@@ -1,20 +1,13 @@
-import '@fontsource/fredoka/500.css';
-import '@fontsource/fredoka/600.css';
-import '@fontsource/fredoka/700.css';
-import '@fontsource/titan-one/400.css';
-import './styles/tokens.css';
-import './styles/base.css';
-import './styles/hero.css';
-import './styles/play.css';
-import './styles/arenas.css';
-import './styles/teaser.css';
-import './styles/adventure.css';
-import './styles/closing.css';
-
+import { mountPath } from './adventure/path';
 import { mountArenas } from './arenas/tabs';
 import { mountField, type RuleId } from './board/view';
-import { mountHero } from './hero/hero';
+import { mountCommon } from './common';
 import { decoratePickups } from './ui/decorate';
+import './styles/field.css';
+import './styles/play.css';
+import './styles/teaser.css';
+import './styles/arenas.css';
+import './styles/route.css';
 
 /** How long a rule of the list stays lit after the field has shown it, in ms. */
 const RULE_GLOW = 1600;
@@ -53,14 +46,14 @@ function mountPractice(): void {
 }
 
 function boot(): void {
-  const hero = document.querySelector<HTMLElement>('[data-hero]');
-  if (hero) mountHero(hero);
-
   mountPractice();
   decoratePickups(document);
 
   const arenas = document.querySelector<HTMLElement>('[data-arenas]');
   if (arenas) mountArenas(arenas);
+
+  mountPath();
+  mountCommon();
 }
 
 boot();

@@ -1,0 +1,212 @@
+/* The shell stays out of the way: system type, greys, no style of its own to compare with. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font:
+    15px/1.45 system-ui,
+    'Segoe UI',
+    sans-serif;
+  color: #1c1d21;
+  background: #d9dbe0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 3px solid #0a58ff;
+  outline-offset: 2px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  padding: 8px 14px;
+  background: #fff;
+}
+
+.tools__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.group {
+  display: flex;
+  padding: 3px;
+  background: #e8e9ed;
+  border-radius: 9px;
+}
+
+.choice,
+.tool,
+.mini__open {
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+}
+
+.choice:hover {
+  background: rgb(255 255 255 / 0.6);
+}
+
+.choice[aria-pressed='true'] {
+  font-weight: 650;
+  color: #fff;
+  background: #1c1d21;
+}
+
+.group--directions .choice {
+  font-size: 16px;
+}
+
+.tools__actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.tool {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tool:hover {
+  background: #e8e9ed;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  align-items: baseline;
+  padding: 8px 14px 10px;
+  font-size: 13.5px;
+  background: #f4f5f7;
+  border-block: 1px solid #d3d5db;
+}
+
+.about p {
+  max-width: 62ch;
+  margin: 0;
+}
+
+.about__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about__colors li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.about__chip {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(0 0 0 / 0.25);
+  border-radius: 4px;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.stage iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  border: 0;
+}
+
+.stage[data-view='telefono'] {
+  display: grid;
+  place-items: center;
+  padding: 14px;
+}
+
+.stage[data-view='telefono'] iframe {
+  width: 390px;
+  max-width: 100%;
+  height: min(844px, 100%);
+  border-radius: 28px;
+  box-shadow: 0 0 0 9px #1c1d21;
+}
+
+.stage[data-view='confronto'] {
+  display: grid;
+  /* Two by two, as large as the window allows while keeping all four in view. */
+  grid-template-columns: repeat(2, min(50% - 7px, max(480px, (100svh - 170px) / 2 * 1.6)));
+  justify-content: center;
+  gap: 14px;
+  align-content: start;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+@media (max-width: 50rem) {
+  .stage[data-view='confronto'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mini {
+  margin: 0;
+}
+
+.mini figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+}
+
+.mini__open {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mini__box {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1440 / 900;
+  background: #fff;
+}
+
+.mini__box iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}

@@ -1,40 +1,55 @@
-/* ───────────────────────────── invitations to the inner pages ───────────────────────────── */
+/* ───────────────────────────── giocatori: the pier over the sea ───────────────────────────── */
 
-/* Home page: what the page is about and the button to it, then what it holds; side by side
-   from 62rem. */
 .teaser {
   display: grid;
-  gap: 2.6rem;
+  gap: 2.4rem clamp(2rem, 5vw, 5rem);
 }
 
 .teaser .button {
-  margin-top: 1.8rem;
+  margin-top: 1.6rem;
+}
+
+.teaser .title {
+  font-size: clamp(3rem, 1.6rem + 4.6vw, 6.4rem);
 }
 
 @media (min-width: 62rem) {
   .teaser {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     align-items: center;
-    gap: 3rem;
   }
 }
 
-/* ───────────── players: the two ways to play together ───────────── */
-
 .ways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1.8rem 2.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 2.2rem;
 }
 
-.ways .heading-3 {
-  font-size: var(--text-xl);
+.ways li {
+  position: relative;
+  min-height: 9.4rem;
+  padding: 1.4rem 9.5rem 1.4rem 1.6rem;
+  background: var(--figure) right 0.6rem bottom -0.6rem / auto 10.4rem no-repeat var(--slab);
+}
+
+.ways li:first-child {
+  --figure: url('../assets/cutouts/automaton-rosso.webp');
+}
+
+.ways li:last-child {
+  --figure: url('../assets/cutouts/automaton-blu.webp');
 }
 
 .ways p {
-  margin-top: 0.6rem;
-  color: var(--cream-dim);
+  margin-top: 0.5rem;
+  line-height: 1.35;
+}
+
+.ways .link {
+  font-weight: inherit;
+}
+
+/* The adventure, with the path of its nine worlds (route.css). */
+#avventura .teaser {
+  align-items: start;
 }

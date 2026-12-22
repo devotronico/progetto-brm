@@ -1,0 +1,61 @@
+/* ───────────────────────────── accendi la miccia ───────────────────────────── */
+
+.closing {
+  position: relative;
+  margin-top: var(--section);
+  padding-bottom: var(--section);
+  text-align: center;
+  background: radial-gradient(90% 75% at 50% 100%, var(--night-2), transparent 72%);
+}
+
+.closing__garland {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(3rem, 2.4rem + 2vw, 4.4rem);
+}
+
+.closing__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 2.5rem;
+}
+
+.closing__title {
+  font-size: clamp(2.6rem, 1.7rem + 3.8vw, 4.75rem);
+}
+
+.closing__lead {
+  margin-inline: auto;
+}
+
+.closing .button {
+  margin-top: 2.1rem;
+}
+
+.closing__needs {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 40em;
+  margin: 2.4rem 0 0;
+  padding: 0;
+  font-size: var(--text-s);
+  color: var(--cream-dim);
+  text-wrap: balance;
+  list-style: none;
+}
+
+/* ───────────────────────────── footer ───────────────────────────── */
+
+.footer {
+  padding: 2rem var(--gutter) 2.6rem;
+  font-size: var(--text-xs);
+  text-align: center;
+  color: rgba(255, 244, 220, 0.62);
+  border-top: 0.13rem solid rgba(255, 244, 220, 0.08);
+}
+
+.footer p {
+  max-width: 44em;
+  margin-inline: auto;
+}

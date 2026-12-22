@@ -1,85 +1,64 @@
 /* ───────────────────────────── i nemici ───────────────────────────── */
 
-/* Signature colours of the enemies: adventure.css. */
-
 .enemies {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: 3rem 2.4rem;
-  margin: clamp(2rem, 4vw, 3rem) 0 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 3rem 1.8rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
 }
 
-/* Name and motto come first for screen readers; on screen the picture goes on top. */
 .enemy {
+  --front: color-mix(in oklab, var(--enemy), #1a1038 35%);
   display: flex;
   flex-direction: column;
+  padding: 0 1.3rem 1.4rem;
+  scroll-margin-top: calc(var(--bar-height) + 2rem);
 }
 
 .enemy__shot {
   order: -1;
   aspect-ratio: 4 / 3;
-  margin-bottom: 1.2rem;
-  overflow: hidden;
-  background: var(--night-2);
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.4rem;
-  box-shadow:
-    0 0.45rem 0 var(--night-deep),
-    0 1.4rem 2.6rem rgba(5, 8, 25, 0.5);
+  margin: 0 -1.3rem;
 }
 
 .enemy__shot img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 0.6rem 0.6rem 0 0;
 }
 
 .enemy__name {
-  font-family: var(--font-display);
+  margin-top: 1rem;
   font-size: var(--text-2xl);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  color: var(--enemy, var(--cream));
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
 }
 
 .enemy__motto {
-  margin-top: 0.3rem;
-  font-weight: 600;
-  color: var(--cream);
+  margin-top: 0.35rem;
+  font-size: var(--text-l);
+  font-weight: 650;
+  line-height: 1.25;
 }
 
-/* The world where it is the enemy, under the motto. */
 .enemy__world {
-  margin-top: 0.3rem;
-  font-size: var(--text-s);
-}
-
-.enemy__world .link {
-  text-decoration-color: var(--enemy, var(--spark));
+  margin-top: 0.4rem;
 }
 
 .enemy__text {
   margin-top: 0.7rem;
-  font-size: var(--text-s);
-  line-height: 1.5;
-  color: var(--cream-dim);
 }
 
-/* What it leaves on the floor when a blast gets it: a dashed frame, like everything that changes. */
 .enemy__leaves {
-  margin-top: 1rem;
-  padding: 0.7rem 0.9rem;
-  font-size: var(--text-s);
-  line-height: 1.45;
-  color: var(--cream);
-  border: 0.15rem dashed var(--enemy, var(--cream-faint));
-  border-radius: 0.9rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+  font-weight: 550;
 }
 
 .enemies__note {
-  max-width: 42em;
-  margin-top: 2.4rem;
+  margin-top: 3rem;
+  max-width: 44em;
+  font-size: var(--text-l);
 }

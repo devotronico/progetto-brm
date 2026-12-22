@@ -37,6 +37,7 @@
   "folder-path-color.folders": [
     { "path": "apps/brm-game", "symbol": "A1", "tooltip": "Brm-game", "color": "custom1" },
     { "path": "apps/brm-web", "symbol": "A2", "tooltip": "Brm-web", "color": "yellow" },
+    { "path": "apps/brm-design", "symbol": "A3", "tooltip": "Brm-design", "color": "magenta" },
     { "path": "packages/eslint-config", "symbol": "P1", "tooltip": "eslint", "color": "cyan" },
     { "path": "packages/typescript-config", "symbol": "P2", "tooltip": "typescript", "color": "red" }
   ]

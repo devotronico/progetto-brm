@@ -68,19 +68,31 @@ export function mountArenas(root: HTMLElement): void {
     if (index >= 0) select(index, false);
   });
 
+  /** How far «down» is: the tabs of a row, or one when they are all on a row or in a column. */
+  const row = (): number => {
+    const top = tabs[0]?.offsetTop;
+    const across = tabs.filter((tab) => tab.offsetTop === top).length;
+    return across === tabs.length ? 1 : across;
+  };
+
   list.addEventListener('keydown', (event) => {
     // Alt+Arrow is the browser's Back and Forward.
     if (event.altKey || event.metaKey) return;
     const last = tabs.length - 1;
+    const step = row();
     let next: number;
     switch (event.key) {
       case 'ArrowRight':
-      case 'ArrowDown':
         next = current === last ? 0 : current + 1;
         break;
       case 'ArrowLeft':
-      case 'ArrowUp':
         next = current === 0 ? last : current - 1;
+        break;
+      case 'ArrowDown':
+        next = current + step > last ? current % step : current + step;
+        break;
+      case 'ArrowUp':
+        next = current < step ? last - ((last - current) % step) : current - step;
         break;
       case 'Home':
         next = 0;
@@ -95,11 +107,12 @@ export function mountArenas(root: HTMLElement): void {
     select(next, true);
   });
 
-  // From 62rem the tabs stand in a column (arenas.css).
-  const column = window.matchMedia('(min-width: 62rem)');
-  const orient = (): void => list.setAttribute('aria-orientation', column.matches ? 'vertical' : 'horizontal');
-  orient();
-  column.addEventListener('change', orient);
+  // One under the other they are a vertical list, for who does not see them; in a grid or in a row, horizontal.
+  const orient = (): void => {
+    const column = tabs.length > 1 && tabs[1]!.offsetTop > tabs[0]!.offsetTop;
+    list.setAttribute('aria-orientation', column ? 'vertical' : 'horizontal');
+  };
+  new ResizeObserver(orient).observe(list);
 
   // A link to one arena (#arena-molo-lungo) opens its tab and shows it.
   const fromHash = (): number => panels.findIndex((panel) => `#${panel.id}` === window.location.hash);

@@ -1,0 +1,308 @@
+/* ───────────────────────────── the path under the name ───────────────────────────── */
+
+.page-head {
+  background: var(--notte);
+}
+
+.page-head__route {
+  --sentiero: #fbf9ff;
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 3.4rem var(--gutter) 4.4rem;
+}
+
+/* ───────────────────────────── come funziona ───────────────────────────── */
+
+.quest {
+  display: grid;
+  gap: 2.6rem clamp(2rem, 4vw, 4rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+@media (min-width: 64rem) {
+  .quest {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.quest__steps {
+  counter-reset: step;
+  display: grid;
+  gap: 1.9rem;
+}
+
+.quest__steps li {
+  --drum: #f0503c;
+  position: relative;
+  min-height: 5rem;
+  padding-left: 5.6rem;
+  counter-increment: step;
+}
+
+.quest__steps li:nth-child(2) {
+  --drum: #5b9dff;
+}
+
+.quest__steps li:nth-child(3) {
+  --drum: #ffc531;
+}
+
+.quest__steps li:nth-child(4) {
+  --drum: #fbf9ff;
+}
+
+.quest__steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 3.9rem;
+  font-size: 2.2rem;
+  font-weight: 900;
+  line-height: 1;
+  background: var(--drum);
+  border-radius: 50%;
+  box-shadow:
+    0 0.28rem 0 #fff4dc,
+    0 0.7rem 0 color-mix(in oklab, var(--drum), #1a1038 35%);
+}
+
+.quest__title,
+.quest__note-title {
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.quest p {
+  margin-top: 0.4rem;
+}
+
+.quest__notes {
+  display: grid;
+  gap: 1.4rem;
+  padding: 1.5rem 1.7rem 1.6rem;
+  background: var(--lastra);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 #7ba34b,
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.18);
+}
+
+/* ───────────────────────────── i nove mondi ───────────────────────────── */
+
+#mondi {
+  --terra: var(--notte);
+  --terra-due: #30245c;
+  color: #f1ecff;
+}
+
+.worlds {
+  display: grid;
+  gap: 3.4rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.world {
+  display: grid;
+  overflow: clip;
+  overflow-clip-margin: 2rem;
+  color: var(--inchiostro);
+  background: var(--enemy);
+  border-radius: 0.6rem;
+  box-shadow: 0 0.9rem 0 color-mix(in oklab, var(--enemy), #1a1038 48%);
+  scroll-margin-top: calc(var(--bar-height) + 2rem);
+}
+
+.world__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.6rem 0.6rem 0 0;
+}
+
+.world__info {
+  padding: 1.4rem clamp(1.1rem, 2.4vw, 2rem) 1.7rem;
+}
+
+@media (min-width: 62rem) {
+  .world {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .world__shot img {
+    border-radius: 0.6rem 0 0 0.6rem;
+  }
+
+  .world:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+
+  .world:nth-child(even) .world__shot {
+    order: 1;
+  }
+
+  .world:nth-child(even) .world__shot img {
+    border-radius: 0 0.6rem 0.6rem 0;
+  }
+}
+
+.world__number {
+  font-weight: 650;
+}
+
+.world__name {
+  font-size: clamp(2rem, 1.4rem + 1.8vw, 3rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.world__blurb {
+  margin-top: 0.6rem;
+  font-size: var(--text-l);
+  font-weight: 520;
+  line-height: 1.3;
+}
+
+.world__facts {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.world__facts > div {
+  display: grid;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+}
+
+.world__facts dt {
+  font-weight: 750;
+}
+
+.world .link {
+  text-decoration-color: var(--inchiostro);
+}
+
+.world__maps {
+  width: 100%;
+  margin-top: 1.1rem;
+  border-collapse: collapse;
+}
+
+.world__maps th,
+.world__maps td {
+  padding: 0.42rem 0.4rem;
+  text-align: center;
+  border-top: 0.13rem solid rgb(36 26 74 / 0.35);
+}
+
+.world__maps thead th {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.15;
+  vertical-align: bottom;
+  border-top: 0;
+}
+
+.world__maps th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.world__maps tbody th {
+  font-weight: 550;
+  line-height: 1.25;
+}
+
+.world__maps td {
+  font-size: var(--text-l);
+  font-weight: 850;
+}
+
+.world__stage {
+  margin-right: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  font-weight: 800;
+  background: var(--lastra);
+  border-radius: 0.25rem;
+}
+
+/* ───────────────────────────── i nemici ───────────────────────────── */
+
+#nemici {
+  --terra: var(--coppi);
+  --terra-due: #edaa80;
+}
+
+.enemies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 3rem 1.8rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.enemy {
+  display: flex;
+  flex-direction: column;
+  padding: 0 1.3rem 1.4rem;
+  background: var(--lastra);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 color-mix(in oklab, var(--enemy), #1a1038 35%),
+    0.7rem 1.4rem 0 rgb(36 26 74 / 0.18);
+  scroll-margin-top: calc(var(--bar-height) + 2rem);
+}
+
+.enemy__shot {
+  order: -1;
+  aspect-ratio: 4 / 3;
+  margin: 0 -1.3rem;
+}
+
+.enemy__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.6rem 0.6rem 0 0;
+}
+
+.enemy__name {
+  margin-top: 1rem;
+  font-size: var(--text-2xl);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.enemy__motto {
+  margin-top: 0.35rem;
+  font-size: var(--text-l);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.enemy__world {
+  margin-top: 0.4rem;
+}
+
+.enemy__text {
+  margin-top: 0.7rem;
+}
+
+.enemy__leaves {
+  margin-top: auto;
+  padding-top: 0.9rem;
+  font-weight: 550;
+}
+
+.enemies__note {
+  margin-top: 3rem;
+  max-width: 44em;
+  font-size: var(--text-l);
+}

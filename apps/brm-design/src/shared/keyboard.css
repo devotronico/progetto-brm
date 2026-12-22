@@ -1,0 +1,79 @@
+/* The drawn keyboard (brm-web/src/players/keyboard.ts), shared by the three new directions; colours from --key-*. */
+
+.kbd {
+  width: 100%;
+  height: auto;
+}
+
+.kbd__case {
+  fill: var(--key-case);
+  stroke: var(--key-line);
+  stroke-width: 2;
+}
+
+.kbd__plain {
+  fill: var(--key-plain);
+  stroke: var(--key-line);
+  stroke-width: 1.5;
+}
+
+.key {
+  transition: opacity 200ms ease-out;
+}
+
+.key__side {
+  fill: var(--key-ink);
+}
+
+.key__top {
+  stroke: var(--key-ink);
+  stroke-width: 2.6;
+}
+
+.key--move .key__top {
+  fill: var(--key-move);
+}
+
+.key--action .key__top {
+  fill: var(--key-action);
+}
+
+.key__label {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--key-ink);
+}
+
+.key__label--word {
+  font-size: 11.5px;
+}
+
+.key__arrow {
+  fill: var(--key-ink);
+}
+
+/* Pointing at one scheme dims the other three: deeply on the keyboard, lightly in the
+   list, whose text stays readable (4.5:1 or more). */
+.keys[data-active='wasd'] .keys__board [data-scheme]:not([data-scheme='wasd']),
+.keys[data-active='ijkl'] .keys__board [data-scheme]:not([data-scheme='ijkl']),
+.keys[data-active='arrows'] .keys__board [data-scheme]:not([data-scheme='arrows']),
+.keys[data-active='numpad'] .keys__board [data-scheme]:not([data-scheme='numpad']) {
+  opacity: 0.28;
+}
+
+.keys[data-active='wasd'] .keys__schemes [data-scheme]:not([data-scheme='wasd']),
+.keys[data-active='ijkl'] .keys__schemes [data-scheme]:not([data-scheme='ijkl']),
+.keys[data-active='arrows'] .keys__schemes [data-scheme]:not([data-scheme='arrows']),
+.keys[data-active='numpad'] .keys__schemes [data-scheme]:not([data-scheme='numpad']) {
+  opacity: 0.65;
+}
+
+/* On phones the drawn keyboard would be too small to read: the list says it all. */
+@media (max-width: 48rem) {
+  .keys__board {
+    display: none;
+  }
+}

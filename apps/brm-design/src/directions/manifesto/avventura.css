@@ -1,0 +1,347 @@
+/* ───────────── the programme of the nights, under the head ───────────── */
+
+.page-head__route {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0 2rem;
+  margin: 0 calc(-1 * var(--interno));
+  padding: 1rem var(--interno) 1.4rem;
+  background: var(--blu);
+}
+
+@media (min-width: 60rem) {
+  .page-head .cast {
+    width: 78%;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .page-head .cast {
+    width: min(74%, 24rem);
+    margin-bottom: -0.6rem;
+  }
+
+  .page-head .cast__botto {
+    bottom: -30%;
+    width: 106%;
+  }
+}
+
+.page-head .cast__uno {
+  width: 46%;
+}
+
+.route__stop a {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  align-items: center;
+  padding: 0.5rem 0.3rem 0.45rem;
+  font-size: 1.7rem;
+  font-weight: 880;
+  font-stretch: 68%;
+  line-height: 1;
+  color: var(--giallo);
+  text-decoration: none;
+  text-transform: uppercase;
+  border-bottom: 0.14rem solid rgb(255 232 0 / 0.45);
+}
+
+.route__number {
+  font-weight: 900;
+  font-stretch: 100%;
+  color: var(--enemy);
+}
+
+.route__stop a:hover {
+  color: var(--blu);
+  background: var(--giallo);
+}
+
+.route__stop a:hover .route__number {
+  color: var(--rosso);
+}
+
+.page-head__route :focus-visible {
+  outline-color: var(--giallo);
+}
+
+/* ───────────────────────────── come funziona ───────────────────────────── */
+
+#come-funziona {
+  --carta: var(--verde);
+}
+
+.quest {
+  display: grid;
+  gap: 2.4rem clamp(2rem, 4vw, 4rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+@media (min-width: 62rem) {
+  .quest {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.quest__steps {
+  counter-reset: step;
+}
+
+.quest__steps li {
+  position: relative;
+  padding: 1.1rem 0 1.4rem 5.4rem;
+  counter-increment: step;
+  border-top: 0.3rem solid var(--blu);
+}
+
+.quest__steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1.2rem;
+  left: 0;
+  font-size: 6.4rem;
+  font-weight: 900;
+  font-stretch: 78%;
+  line-height: 0.72;
+  color: var(--blu);
+}
+
+.quest__title,
+.quest__note-title {
+  font-size: 2.1rem;
+  font-weight: 900;
+  font-stretch: 70%;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.quest p {
+  margin-top: 0.5rem;
+}
+
+.quest__notes {
+  display: grid;
+  gap: 1rem;
+}
+
+.quest__note {
+  padding: 1.2rem 1.4rem 1.4rem;
+  background: var(--bianco);
+}
+
+.quest__note:first-child {
+  color: var(--bianco);
+  background: var(--rosso);
+}
+
+.quest__note:first-child .quest__note-title {
+  color: var(--giallo);
+}
+
+/* ───────────────────────────── i nove mondi ───────────────────────────── */
+
+#mondi {
+  --carta: var(--blu);
+  color: var(--giallo);
+}
+
+#mondi > .wrap > .lead {
+  color: var(--bianco);
+}
+
+/* Nine posters of their own over the blue one, each on paper of its enemy's colour. */
+.worlds {
+  display: grid;
+  gap: 2.2rem;
+  margin: clamp(1.8rem, 4vw, 3rem) calc(-0.55 * var(--interno)) 0;
+}
+
+.world {
+  display: grid;
+  gap: 1.4rem clamp(1.4rem, 3vw, 2.6rem);
+  padding: clamp(1rem, 2.6vw, 2.2rem);
+  color: var(--blu);
+  background: var(--enemy);
+  border: var(--margine) solid var(--bianco);
+  scroll-margin-top: calc(var(--bar-height) + 1rem);
+}
+
+@media (min-width: 58rem) {
+  .world {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .world:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+
+  .world:nth-child(even) .world__shot {
+    order: 1;
+  }
+}
+
+.world__shot {
+  aspect-ratio: 16 / 9;
+  border: calc(var(--margine) * 0.7) solid var(--bianco);
+}
+
+.world__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.world__number {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-stretch: 84%;
+  line-height: 1;
+}
+
+.world__name {
+  margin-top: 0.3rem;
+  font-size: clamp(2.6rem, 1.6rem + 2.8vw, 4.3rem);
+  font-weight: 900;
+  font-stretch: 64%;
+  line-height: 0.88;
+  text-transform: uppercase;
+}
+
+.world__blurb {
+  margin-top: 0.8rem;
+  font-size: var(--text-l);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.world__facts {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.world__facts > div {
+  display: grid;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+}
+
+.world__facts dt {
+  font-weight: 800;
+}
+
+.world__maps {
+  width: 100%;
+  margin-top: 1.2rem;
+  border-collapse: collapse;
+}
+
+.world__maps th,
+.world__maps td {
+  padding: 0.45rem 0.4rem;
+  text-align: center;
+  border-bottom: 0.14rem solid var(--blu);
+}
+
+.world__maps thead th {
+  font-size: 0.9rem;
+  font-weight: 650;
+  font-stretch: 85%;
+  line-height: 1.15;
+  vertical-align: bottom;
+}
+
+.world__maps th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.world__maps tbody th {
+  font-weight: 700;
+  font-stretch: 88%;
+  line-height: 1.2;
+}
+
+.world__maps td {
+  font-size: 1.5rem;
+  font-weight: 900;
+  font-stretch: 80%;
+}
+
+.world__stage {
+  margin-right: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  color: var(--bianco);
+  background: var(--blu);
+}
+
+/* ───────────────────────────── i nemici ───────────────────────────── */
+
+#nemici {
+  --carta: var(--giallo);
+}
+
+.enemies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 2.8rem clamp(1.4rem, 3vw, 2.6rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.enemy {
+  display: flex;
+  flex-direction: column;
+  scroll-margin-top: calc(var(--bar-height) + 1rem);
+}
+
+.enemy__shot {
+  order: -1;
+  aspect-ratio: 4 / 3;
+  border: calc(var(--margine) * 0.8) solid var(--bianco);
+  box-shadow: 0 0.12rem 0.4rem rgb(20 25 50 / 0.35);
+}
+
+.enemy__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.enemy__name {
+  margin-top: 0.9rem;
+  font-size: 3.2rem;
+  font-weight: 900;
+  font-stretch: 66%;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.enemy__motto {
+  margin-top: 0.35rem;
+  font-size: var(--text-l);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.enemy__world {
+  margin-top: 0.4rem;
+}
+
+.enemy__text {
+  margin-top: 0.7rem;
+}
+
+.enemy__leaves {
+  margin-top: 1rem;
+  padding: 0.9rem 1.1rem 1rem;
+  color: var(--bianco);
+  background: var(--blu);
+}
+
+.enemies__note {
+  margin-top: 2.4rem;
+  font-size: var(--text-l);
+}

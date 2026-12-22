@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Giocatori — Miccia Corta: in 2–4 sullo stesso schermo o online</title>
+    <meta
+      name="description"
+      content="Chi gioca a Miccia Corta: da 2 a 4 giocatori sullo stesso schermo, con tastiere e controller, oppure online in una stanza privata, ognuno dal suo computer. Comandi, avversari del computer e inviti."
+    />
+    <meta name="theme-color" content="#141b3a" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:site_name" content="Miccia Corta" />
+    <meta property="og:title" content="Miccia Corta — Giocatori" />
+    <meta
+      property="og:description"
+      content="Da 2 a 4 giocatori sullo stesso schermo, con tastiere e controller, oppure online in una stanza privata, ognuno dal suo computer."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141b3a'/%3E%3Cg transform='rotate(32 30 38)'%3E%3Crect x='19' y='22' width='22' height='32' rx='5' fill='%23ff5a3c' stroke='%232a1f3d' stroke-width='3'/%3E%3Crect x='19' y='30' width='22' height='5' fill='%23fff4dc'/%3E%3Crect x='19' y='41' width='22' height='5' fill='%23fff4dc'/%3E%3Cpath d='M30 22v-6c0-4 3-6 7-5' fill='none' stroke='%23fff4dc' stroke-width='3.5' stroke-linecap='round'/%3E%3C/g%3E%3Cpath d='M49 5l2.6 6.4 6.4 2.6-6.4 2.6L49 23l-2.6-6.4L40 14l6.4-2.6z' fill='%23ffd23f'/%3E%3C/svg%3E"
+    />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#contenuto">Vai al contenuto</a>
+
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <!-- parte:barra -->
+    <div class="bar">
+      <a class="bar__brand" href="./">Miccia Corta</a>
+      <nav class="bar__nav" aria-label="Sezioni">
+        <a href="./#come-si-gioca">Come si gioca</a>
+        <a href="#chi-gioca">Chi gioca?</a>
+        <a href="#online">Online</a>
+        <a href="./#arene">Le arene</a>
+        <a href="./avventura.html">Avventura</a>
+      </nav>
+      <a class="button button--primary button--small" href="%GAME_URL%">Gioca nel browser</a>
+    </div>
+    <!-- fine:barra -->
+
+    <!-- parte:testata -->
+    <header class="page-head" id="inizio">
+      <div class="garland page-head__garland" aria-hidden="true"></div>
+
+      <div class="page-head__body">
+        <p class="page-head__back"><a class="link" href="./">Miccia Corta</a></p>
+        <h1 class="page-head__title">Giocatori</h1>
+        <p class="hero__motto">Quattro posti, sullo stesso schermo o online.</p>
+        <p class="hero__text">
+          Davanti allo stesso computer, con tastiere e controller, oppure ognuno dal suo, in una stanza privata. Qui
+          trovi i tasti di ogni posto e i passi per invitare gli amici.
+        </p>
+        <div class="hero__actions">
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+          <a class="link" href="#online">Come si gioca online</a>
+        </div>
+      </div>
+    </header>
+    <!-- fine:testata -->
+
+    <main id="contenuto" tabindex="-1">
+      <section class="section" id="chi-gioca" aria-labelledby="chi-gioca-titolo">
+        <div class="wrap">
+          <h2 class="title" id="chi-gioca-titolo">Chi gioca?</h2>
+          <p class="lead">
+            Da 2 a 4 giocatori sullo stesso schermo, con tastiera o controller. In sala d'attesa ognuno prende posto con
+            il proprio tasto azione: Spazio, Invio, M o 0 del tastierino, oppure A (<span aria-hidden="true">✕</span
+            ><span class="visually-hidden">croce</span> su PlayStation) sul controller. I posti rimasti liberi li
+            possono prendere gli automi del paese.
+          </p>
+
+          <ul class="seats" aria-label="Esempio di sala d'attesa">
+            <li class="seat" data-seat="0">
+              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__who"><span class="tag">G1</span> Rosso</span>
+              <span class="seat__device">Tastiera · WASD</span>
+            </li>
+            <li class="seat" data-seat="1">
+              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__who"><span class="tag">G2</span> Blu</span>
+              <span class="seat__device">Controller 1</span>
+            </li>
+            <li class="seat" data-seat="2">
+              <span class="seat__portrait" data-portrait="cpu"></span>
+              <span class="seat__who"><span class="tag">CPU</span> Giallo</span>
+              <span class="seat__device">Automa del paese</span>
+            </li>
+            <li class="seat seat--free">
+              <span class="seat__portrait"></span>
+              <span class="seat__who">Posto libero</span>
+              <span class="seat__device">Premi il tuo tasto azione per entrare</span>
+            </li>
+          </ul>
+
+          <div class="keys">
+            <h3 class="heading-3">Una tastiera, quattro posti</h3>
+            <div class="keys__board" data-keyboard></div>
+            <ul class="keys__schemes" data-schemes>
+              <li data-scheme="wasd">
+                <span class="keys__name">WASD</span>
+                <span>Muovi con <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span>
+                <span>Mortaretto con <kbd>Spazio</kbd></span>
+              </li>
+              <li data-scheme="ijkl">
+                <span class="keys__name">IJKL</span>
+                <span>Muovi con <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></span>
+                <span>Mortaretto con <kbd>M</kbd> (anche <kbd>N</kbd>, solo in partita)</span>
+              </li>
+              <li data-scheme="arrows">
+                <span class="keys__name">Frecce</span>
+                <span>Muovi con le frecce</span>
+                <span>Mortaretto con <kbd>Invio</kbd> (anche <kbd>Maiusc</kbd> destro, solo in partita)</span>
+              </li>
+              <li data-scheme="numpad">
+                <span class="keys__name">Tastierino</span>
+                <span>Muovi con <kbd>8</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> del tastierino</span>
+                <span>Mortaretto con <kbd>0</kbd> o <kbd>Invio</kbd> del tastierino</span>
+              </li>
+            </ul>
+            <p class="note">
+              Molte tastiere non registrano più di qualche tasto premuto insieme: in tre o quattro conviene usare almeno
+              un controller. Lo schema Tastierino vuole il tastierino numerico: sui portatili che non ce l'hanno i posti
+              da tastiera sono tre.
+            </p>
+          </div>
+
+          <div class="more">
+            <div>
+              <h3 class="heading-3">Con il controller</h3>
+              <p>
+                Levetta sinistra o croce per muoverti; <kbd>A</kbd> conferma e piazza il mortaretto, <kbd>X</kbd> lo
+                piazza soltanto (<kbd><span aria-hidden="true">✕</span><span class="visually-hidden">croce</span></kbd>
+                e <kbd><span aria-hidden="true">▢</span><span class="visually-hidden">quadrato</span></kbd> su
+                PlayStation, <kbd>A</kbd> e <kbd>Y</kbd> su Nintendo). Fino a quattro controller insieme, anche
+                mescolati alle tastiere. Controller non rilevato? Premi un suo pulsante; se non basta, riavvia il
+                browser.
+              </p>
+            </div>
+            <div>
+              <h3 class="heading-3">Contro gli automi del paese</h3>
+              <p>
+                Da 0 a 3 avversari controllati dal computer, con un livello di difficoltà comune: Facile, Normale o
+                Difficile. Così si gioca anche da soli.
+              </p>
+            </div>
+            <div>
+              <h3 class="heading-3">Pausa</h3>
+              <p><kbd>Esc</kbd>, <kbd>P</kbd> oppure <kbd>Start</kbd> sul controller.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="online" aria-labelledby="online-titolo">
+        <div class="wrap">
+          <h2 class="title" id="online-titolo">Gioca online</h2>
+          <p class="lead">
+            Anche a distanza, ognuno dal suo computer: fino a 4 giocatori nella stessa partita, e intanto ci si parla a
+            voce. Si gioca in stanze private, solo con chi ha il codice.
+          </p>
+
+          <div class="online">
+            <!-- The game's room screen in small: code, invitation link, players of the other computers. -->
+            <div class="room" role="group" aria-label="Esempio di stanza">
+              <div class="room__head">
+                <p class="room__badge">
+                  <span class="room__title">Stanza</span>
+                  <span class="room__code">KPQR</span>
+                </p>
+                <div class="room__share">
+                  <p class="room__link">
+                    <span class="room__icon" data-icon="online"></span><span>%GAME_URL%?stanza=KPQR</span>
+                  </p>
+                  <p class="room__facts">
+                    <span>3 computer nella stanza</span>
+                    <span class="room__chooser">Le opzioni le scegli tu</span>
+                  </p>
+                </div>
+              </div>
+              <ul class="room__seats" aria-label="Posti della stanza">
+                <li class="seat" data-seat="0">
+                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__who"><span class="tag">G1</span> Rosso</span>
+                  <span class="seat__device">Tastiera · WASD</span>
+                </li>
+                <li class="seat" data-seat="1">
+                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__who"><span class="tag">G2</span> Blu</span>
+                  <span class="seat__device seat__device--remote"
+                    ><span class="seat__icon" data-icon="online"></span>In rete · 38 ms</span
+                  >
+                </li>
+                <li class="seat" data-seat="2">
+                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__who"><span class="tag">G3</span> Giallo</span>
+                  <span class="seat__device seat__device--remote"
+                    ><span class="seat__icon" data-icon="online"></span>In rete · 61 ms</span
+                  >
+                </li>
+                <li class="seat" data-seat="3">
+                  <span class="seat__portrait" data-portrait="cpu"></span>
+                  <span class="seat__who"><span class="tag">CPU</span> Verde</span>
+                  <span class="seat__device">Automa del paese</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="online__how">
+              <ol class="steps">
+                <li>
+                  <h3 class="steps__title">Crea una stanza</h3>
+                  <p>
+                    Apri il gioco, scegli «Gioca online» e poi «Crea una stanza»: ricevi un codice di quattro lettere e
+                    un link d'invito.
+                  </p>
+                </li>
+                <li>
+                  <h3 class="steps__title">Invita gli amici</h3>
+                  <p>
+                    Manda loro il codice o il link: chi ha il codice lo scrive in «Gioca online», chi apre il link entra
+                    premendo un tasto.
+                  </p>
+                </li>
+                <li>
+                  <h3 class="steps__title">Dai il via</h3>
+                  <p>
+                    Ognuno si siede con la sua tastiera o il suo controller, anche in due sullo stesso computer: fino a
+                    4 giocatori in tutto. Tu scegli arena, round, tempo e avversari CPU.
+                  </p>
+                </li>
+              </ol>
+              <p class="note online__note">
+                Con il solo controller serve il link: il codice della stanza si scrive con la tastiera.
+              </p>
+            </div>
+
+            <div class="voice">
+              <span class="voice__badge" data-icon="mic"></span>
+              <div>
+                <h3 class="steps__title">Ci si parla a voce</h3>
+                <p>
+                  Con il microfono del computer vi sentite nella stanza e per tutta la partita. All'inizio è spento: lo
+                  accendi e lo spegni con <kbd>V</kbd>, con il pulsante «Microfono» della stanza o dalla pausa.
+                </p>
+                <p class="note">
+                  La prima volta il browser chiede il permesso. Meglio con le cuffie; il volume delle voci si regola
+                  nelle impostazioni.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- parte:finale -->
+      <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
+        <div class="garland closing__garland" aria-hidden="true"></div>
+        <div class="wrap closing__body">
+          <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
+          <p class="lead closing__lead">
+            Si gioca nel browser, su un computer con la tastiera; i controller sono i benvenuti.
+          </p>
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+          <ul class="closing__needs">
+            <li>Serve un browser aggiornato con WebGL 2.</li>
+            <li>
+              Il gioco non raccoglie dati personali: in questo browser ricorda solo le tue impostazioni, le mappe che
+              crei e i mondi sbloccati; online invia solo i dati della partita e, a microfono acceso, la tua voce, che
+              arriva agli altri della stanza e non viene registrata.
+            </li>
+            <li>Su telefoni e tablet non si gioca: i comandi col tocco non ci sono.</li>
+          </ul>
+        </div>
+      </section>
+      <!-- fine:finale -->
+    </main>
+
+    <!-- parte:piede -->
+    <footer class="footer">
+      <p>
+        Miccia Corta è un gioco originale: regole, arene, personaggi, grafica e musiche sono stati creati per questo
+        progetto.
+      </p>
+    </footer>
+    <!-- fine:piede -->
+
+    <script type="module" src="%INGRESSO%"></script>
+  </body>
+</html>

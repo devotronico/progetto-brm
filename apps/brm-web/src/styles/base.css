@@ -1,4 +1,8 @@
-/* ───────────────────────────── page ───────────────────────────── */
+/*
+ * Resets, text, bar, buttons, slabs and sections: what every page uses. The page is the playing
+ * field seen from above; each section is a ground of the village, laid in cells and closed by a
+ * wall. What must be read stands on thick slabs or straight on the ground.
+ */
 
 *,
 *::before,
@@ -7,9 +11,8 @@
 }
 
 html {
-  color-scheme: dark;
   scroll-behavior: smooth;
-  scroll-padding-top: calc(var(--bar-height) + 1rem);
+  scroll-padding-top: calc(var(--bar-height) + 1.5rem);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -17,17 +20,19 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: var(--font-body);
-  font-size: var(--text-m);
-  font-weight: 500;
-  line-height: 1.55;
-  color: var(--cream);
-  background: var(--night);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  font-family: var(--font);
+  font-size: var(--text-m);
+  font-weight: 420;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--night);
 }
 
 img,
-svg {
+svg,
+canvas {
   display: block;
   max-width: 100%;
 }
@@ -40,17 +45,22 @@ p,
 h1,
 h2,
 h3,
-h4 {
+h4,
+dl,
+dd,
+figure {
   margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 [hidden] {
   display: none !important;
-}
-
-:focus-visible {
-  outline: 0.2rem solid var(--ring);
-  outline-offset: 0.2rem;
 }
 
 main:focus {
@@ -74,227 +84,454 @@ main:focus {
   top: 0.75rem;
   left: 0.75rem;
   z-index: 100;
-  padding: 0.55rem 1rem;
+  padding: 0.6rem 1.1rem;
   font-weight: 700;
   color: var(--ink);
-  text-decoration: none;
-  background: var(--spark);
-  border: 0.18rem solid var(--ink);
-  border-radius: 0.8rem;
-  transform: translateY(-160%);
+  background: var(--crate);
+  transform: translateY(-200%);
 }
 
 .skip:focus {
   transform: none;
 }
 
-/* ───────────────────────────── layout ───────────────────────────── */
+/* ───────────────────────────── bar: the wall at the top of the board ───────────────────────────── */
 
-.wrap {
-  width: min(100% - 2 * var(--gutter), var(--wrap));
-  margin-inline: auto;
+/* On every page: always in view, only the call to action on the narrowest phones. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  min-height: calc(var(--bar-height) + 0.55rem);
+  padding: 0.45rem var(--gutter) 1rem;
+  background: linear-gradient(180deg, var(--wall) 0 calc(100% - 0.55rem), var(--wall-front) calc(100% - 0.55rem));
 }
+
+.bar__brand {
+  font-size: 1.4rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar__nav {
+  display: flex;
+  gap: 1.6rem;
+  margin-left: auto;
+}
+
+.bar__nav a {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar__nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.16em;
+  text-underline-offset: 0.3em;
+}
+
+@media (max-width: 57rem) {
+  .bar__nav {
+    display: none;
+  }
+
+  .bar .button {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 22rem) {
+  .bar__brand {
+    display: none;
+  }
+}
+
+:focus-visible {
+  outline: 0.22rem solid var(--ink);
+  outline-offset: 0.2rem;
+}
+
+::selection {
+  color: #fff;
+  background: var(--ink);
+}
+
+/* ───────────────────────────── buttons: blocks one can press ───────────────────────────── */
+
+.button {
+  --thick: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.2rem;
+  margin-bottom: var(--thick);
+  padding: 0.5rem 1.4rem;
+  font: inherit;
+  font-size: var(--text-l);
+  font-weight: 750;
+  line-height: 1;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--slab);
+  border: 0;
+  border-radius: 0.5rem;
+  box-shadow: 0 var(--thick) 0 var(--slab-front);
+  transition:
+    transform 110ms var(--push),
+    box-shadow 110ms var(--push);
+}
+
+.button--primary {
+  background: var(--crate);
+  box-shadow: 0 var(--thick) 0 var(--crate-front);
+}
+
+.button:hover {
+  transform: translateY(-0.12rem);
+  box-shadow: 0 calc(var(--thick) + 0.12rem) 0 var(--slab-front);
+}
+
+.button--primary:hover {
+  box-shadow: 0 calc(var(--thick) + 0.12rem) 0 var(--crate-front);
+}
+
+.button:active {
+  transform: translateY(var(--thick));
+  box-shadow: 0 0 0 var(--slab-front);
+}
+
+.button--small {
+  --thick: 0.28rem;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.9rem;
+  font-size: var(--text-s);
+}
+
+.link {
+  font-weight: 650;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--crate);
+  text-decoration-thickness: 0.16em;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  background: rgb(255 138 42 / 0.35);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  margin-bottom: 0.18em;
+  padding: 0 0.42em;
+  font: inherit;
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+  background: var(--slab);
+  border-radius: 0.28em;
+  box-shadow:
+    0 0.18em 0 var(--slab-front),
+    0 0 0 0.06em var(--slab-front);
+}
+
+/* ───────────────────────────── sections: grounds in cells, a wall between them ───────────────────────────── */
 
 .section {
-  padding-top: var(--section);
+  --ground: var(--lawn);
+  --ground-alt: var(--lawn-alt);
+  --front: var(--lawn-front);
+  --wall-height: calc(var(--cell) * 1.17);
+  position: relative;
+  overflow-x: clip;
+  padding: calc(var(--wall-height) + clamp(2.6rem, 5vw, 4.5rem)) var(--gutter) clamp(4rem, 8vw, 7rem);
+  background:
+    conic-gradient(var(--ground-alt) 25%, transparent 0 50%, var(--ground-alt) 0 75%, transparent 0) 0 0 /
+      calc(var(--cell) * 2) calc(var(--cell-depth) * 2),
+    var(--ground);
 }
 
-/* ───────────────────────────── type ───────────────────────────── */
+/* The sea of who plays, online and beside you; the roofs; the night of the adventure. */
+#giocatori,
+#online {
+  --ground: var(--sea);
+  --ground-alt: var(--sea-alt);
+  --front: var(--sea-front);
+}
 
-/* Section titles: cream on the night, with the game's two-step shadow. */
+#arene,
+#nemici {
+  --ground: var(--roof);
+  --ground-alt: var(--roof-alt);
+  --front: var(--roof-front);
+}
+
+#avventura,
+#mondi {
+  --ground: var(--night);
+  --ground-alt: var(--night-alt);
+  color: var(--on-night);
+}
+
+#avventura :focus-visible,
+#mondi :focus-visible {
+  outline-color: var(--crate);
+}
+
+/* A row of the border blocks of the game's arenas. */
+.section::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--wall-height);
+  background: url('../assets/cutouts/wall.webp') 0 0 / var(--cell) auto repeat-x;
+}
+
+.wrap {
+  max-width: 84rem;
+  margin: 0 auto;
+}
+
 .title {
-  font-family: var(--font-display);
-  font-size: var(--text-title);
-  font-weight: 400;
-  line-height: 1.02;
-  letter-spacing: 0.01em;
-  color: var(--cream);
-  text-shadow:
-    0 0.055em 0 var(--ember-deep),
-    0 0.115em 0 var(--night-deep);
-  text-wrap: balance;
+  position: relative;
+  width: fit-content;
+  font-size: clamp(3rem, 1.2rem + 7.4vw, 8rem);
+  font-weight: 900;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+}
+
+.crates {
+  position: absolute;
+  z-index: 3;
+  max-width: none;
+  pointer-events: none;
 }
 
 .lead {
   max-width: 36em;
   margin-top: 1.1rem;
   font-size: var(--text-l);
-  line-height: 1.5;
-  color: var(--cream-dim);
+  font-weight: 480;
+  line-height: 1.4;
   text-wrap: pretty;
 }
 
-.heading-3 {
-  font-family: var(--font-display);
+.heading-3,
+.subheading {
   font-size: var(--text-2xl);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  color: var(--cream);
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
 }
 
-/* Headings on paper, as the game's sheets have them. */
-.subheading {
-  margin-bottom: 0.9rem;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 400;
-  line-height: 1.05;
-  color: var(--ember-ink);
+/*
+ * A slab of stone: its thickness is the front of the block, which takes the colour of the
+ * ground it stands on (--front, set by the section or by the slab itself).
+ */
+.sheet,
+.hero__body,
+.ways li,
+.arena__info,
+.quest__notes,
+.room,
+.seat,
+.enemy {
+  background: var(--slab);
+  border-radius: 0.6rem;
+  box-shadow:
+    0 0.9rem 0 var(--front, var(--slab-front)),
+    0.7rem 1.4rem 0 var(--shade);
+}
+
+/* The numbers of a sequence are charges seen from above, one per colour of the seats. */
+.rules li,
+.steps li,
+.quest__steps li {
+  --drum: var(--seat-1);
+  counter-increment: charge;
+}
+
+.rules,
+.steps,
+.quest__steps {
+  counter-reset: charge;
+}
+
+.rules li:nth-child(2),
+.steps li:nth-child(2),
+.quest__steps li:nth-child(2) {
+  --drum: var(--seat-2);
+}
+
+.rules li:nth-child(3),
+.steps li:nth-child(3),
+.quest__steps li:nth-child(3) {
+  --drum: var(--seat-3);
+}
+
+.rules li:nth-child(4),
+.steps li:nth-child(4),
+.quest__steps li:nth-child(4) {
+  --drum: var(--seat-4);
+}
+
+.rules li::before,
+.steps li::before,
+.quest__steps li::before {
+  content: counter(charge);
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 3.9rem;
+  font-size: 2.2rem;
+  font-weight: 900;
+  line-height: 1;
+  background: var(--drum);
+  border-radius: 50%;
+  box-shadow:
+    0 0.28rem 0 #fff4dc,
+    0 0.7rem 0 color-mix(in oklab, var(--drum), #1a1038 35%);
+}
+
+.steps li,
+.quest__steps li {
+  position: relative;
+  min-height: 5rem;
+  padding-left: 5.6rem;
+}
+
+.steps li::before,
+.quest__steps li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--seat, var(--crate));
+  border-radius: 0.3rem;
 }
 
 .note {
-  font-size: var(--text-s);
-  color: var(--cream-dim);
+  max-width: 46em;
 }
 
-.link {
-  font-weight: 600;
-  color: var(--cream);
-  text-decoration: underline;
-  text-decoration-color: var(--spark);
-  text-decoration-thickness: 0.12em;
-  text-underline-offset: 0.22em;
-  border-radius: 0.2rem;
+/* Icons drawn by script: without it, no empty boxes. */
+.room__icon:empty,
+.seat__icon:empty,
+.voice__badge:empty {
+  display: none;
 }
 
-.link:hover {
-  color: var(--spark);
+.room__icon svg,
+.seat__icon svg,
+.voice__badge svg {
+  width: 100%;
+  height: 100%;
 }
 
-/* Keycaps, as the game draws them. */
-kbd {
-  display: inline-block;
-  min-width: 1.65em;
-  padding: 0.02em 0.42em 0.08em;
-  font-family: var(--font-body);
-  font-size: 0.88em;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  white-space: nowrap;
-  color: var(--ink);
-  background: #fff;
-  border: 0.12em solid var(--ink);
-  border-radius: 0.5em;
-  box-shadow: 0 0.16em 0 var(--ink);
+/* Signature colour of each enemy, and of the world it belongs to: the game's. The vampire's is
+   lighter, because text lies on it (4.5:1). */
+[data-enemy='zombie'] {
+  --enemy: #86d94a;
 }
 
-/* Seat tag: "G1", "CPU". Takes --seat from an ancestor. */
-.tag {
-  display: inline-block;
-  padding: 0.05rem 0.45rem 0.1rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.03em;
-  color: var(--ink-deep);
-  background: var(--seat, var(--spark));
-  border: 0.13rem solid var(--ink);
-  border-radius: 0.55rem;
+[data-enemy='ghost'] {
+  --enemy: #a3b4ff;
 }
 
-/* ───────────────────────────── paper ───────────────────────────── */
-
-.sheet {
-  --ring: var(--ember-ink);
-  position: relative;
-  color: var(--ink);
-  background:
-    radial-gradient(90% 60% at 18% 0%, rgba(255, 255, 255, 0.7), transparent 70%),
-    linear-gradient(180deg, var(--cream), var(--paper));
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.75rem;
-  box-shadow:
-    0 0.5rem 0 var(--night-deep),
-    0 1.6rem 3rem rgba(5, 8, 25, 0.5);
+[data-enemy='pulcinella'] {
+  --enemy: #f4efe2;
 }
 
-.garland {
-  height: 3.2rem;
-  background: var(--garland) center top / auto 100% repeat-x;
-  pointer-events: none;
+[data-enemy='slime'] {
+  --enemy: #f25fd0;
 }
 
-/* ───────────────────────────── buttons ───────────────────────────── */
-
-.button {
-  --lift: 0.35rem;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 3.3rem;
-  padding: 0.7rem 1.6rem 0.8rem;
-  font-family: var(--font-body);
-  font-size: var(--text-l);
-  font-weight: 600;
-  line-height: 1.1;
-  color: var(--ink);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  background: linear-gradient(180deg, #fffdf6, var(--paper));
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.1rem;
-  box-shadow:
-    0 var(--lift) 0 var(--ink),
-    0 0.7rem 1.1rem rgba(5, 8, 25, 0.35);
-  transition:
-    transform 110ms ease-out,
-    box-shadow 110ms ease-out;
+[data-enemy='snowman'] {
+  --enemy: #cfeaff;
 }
 
-.button--primary {
-  background: linear-gradient(180deg, #ffa35c, var(--ember));
+[data-enemy='mummy'] {
+  --enemy: #e6c98a;
 }
 
-.button--small {
-  --lift: 0.25rem;
-  min-height: 2.6rem;
-  padding: 0.4rem 1.05rem 0.5rem;
-  font-size: var(--text-s);
-  border-width: 0.16rem;
-  border-radius: 0.85rem;
+[data-enemy='alien'] {
+  --enemy: #5fe3f0;
 }
 
-.button:hover {
-  background: linear-gradient(180deg, #ffe98f, var(--spark));
-  transform: translateY(-0.12rem);
-  box-shadow:
-    0 calc(var(--lift) + 0.12rem) 0 var(--ink),
-    0 1rem 1.4rem rgba(5, 8, 25, 0.4);
+[data-enemy='vampire'] {
+  --enemy: #f4586f;
 }
 
-.button:focus-visible {
-  outline: 0.24rem solid var(--ring);
-  outline-offset: 0.18rem;
-  animation: ring 1.1s ease-in-out infinite;
+[data-enemy='robot'] {
+  --enemy: #ff9a3c;
 }
 
-.button:active {
-  transform: translateY(var(--lift));
-  box-shadow:
-    0 0 0 var(--ink),
-    0 0.3rem 0.6rem rgba(5, 8, 25, 0.3);
+/* The colours of the seats. */
+.seat[data-seat='0'] {
+  --seat: var(--seat-1);
 }
 
-/* ───────────────────────────── motion ───────────────────────────── */
+.seat[data-seat='1'] {
+  --seat: var(--seat-2);
+}
 
-@keyframes ring {
-  50% {
-    outline-offset: 0.38rem;
+.seat[data-seat='2'] {
+  --seat: var(--seat-3);
+}
+
+.seat[data-seat='3'] {
+  --seat: var(--seat-4);
+}
+
+/* In forced colours fills and thicknesses disappear: what can be pressed, and the slabs, get an outline. */
+@media (forced-colors: active) {
+  .button,
+  .sheet,
+  .hero__body,
+  .ways li,
+  .arena__info,
+  .quest__notes,
+  .room,
+  .seat,
+  .enemy,
+  .route__stop a {
+    border: 0.12rem solid;
   }
 }
 
-@keyframes pop {
-  from {
-    transform: scale(0.55);
+/* On paper: no crates over the titles, no bar. */
+@media print {
+  .skip,
+  .crates,
+  .bar {
+    display: none !important;
   }
 }
 
-/* Reduced motion: every animation jumps to its end and transitions are instant.
-   Components that must stay visible say so in their own files. */
+/* Reduced motion: every animation jumps to its end and transitions are instant. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -304,14 +541,9 @@ kbd {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-/* On paper. Each section file says what it leaves out (hero.css, play.css, arenas.css). */
-@media print {
-  .skip {
-    display: none;
+    transition-delay: 0s !important;
   }
 }

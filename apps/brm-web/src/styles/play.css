@@ -1,744 +1,123 @@
-/* ───────────────────────────── come si gioca ───────────────────────────── */
+/* ───────────────────────────── come si gioca: the lawn ───────────────────────────── */
 
 .play {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(1.75rem, 3vw, 3rem);
-  margin-top: clamp(2rem, 4vw, 3rem);
-  padding: clamp(1.1rem, 0.6rem + 2.2vw, 2.5rem);
+  gap: 2rem clamp(1.5rem, 3.4vw, 3.4rem);
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+  padding: clamp(1rem, 2.6vw, 2.2rem);
 }
 
-@media (min-width: 62rem) {
+@media (min-width: 60rem) {
   .play {
-    grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
   }
 }
 
-.play__field {
-  min-width: 0;
-}
-
-/* ───────────── the practice field ───────────── */
-
-.field__nojs {
-  padding: 1rem 1.2rem;
-  color: var(--ink-soft);
-  border: 0.16rem dashed var(--paper-edge);
-  border-radius: 1rem;
-}
-
-.field__frame {
-  position: relative;
-  container-type: inline-size;
-  width: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  background: #3b2f4d;
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.1rem;
-  box-shadow: 0 0.35rem 0 var(--ink);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* A press on the field gives it the focus: the ring is for the keyboard only. */
-.field__frame:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.field__grid {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
-}
-
-.field__row {
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-}
-
-/* Floor: warm cobbles in three tones, as in the piazza of the game. */
-.cell {
-  --floor: #ecd9b0;
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  min-height: 0;
-  background:
-    radial-gradient(circle at 28% 30%, rgba(255, 255, 255, 0.32) 0 16%, transparent 17%),
-    radial-gradient(circle at 72% 68%, rgba(42, 31, 61, 0.07) 0 18%, transparent 19%), var(--floor);
-  box-shadow: inset 0 0 0 0.5px rgba(42, 31, 61, 0.14);
-}
-
-.cell[data-tone='1'] {
-  --floor: #e5d0a3;
-}
-
-.cell[data-tone='2'] {
-  --floor: #f0dfbb;
-}
-
-.cell > * {
-  grid-area: 1 / 1;
-}
-
-.cell svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-/* Slate walls and pillars: a light top and a dark front, for a hint of height. */
-.cell--wall {
-  background: linear-gradient(180deg, #67578a 0 68%, #3a2e4f 68% 100%);
-  box-shadow:
-    inset 0 0.12rem 0 rgba(255, 255, 255, 0.16),
-    inset 0 0 0 0.5px rgba(20, 14, 31, 0.6);
-}
-
-.cell--wall[data-edge] {
-  background: linear-gradient(180deg, #57487a 0 68%, #33284a 68% 100%);
-}
-
-.cell__crate {
-  width: 94%;
-  height: 94%;
-}
-
-.cell.is-burning .cell__crate {
-  filter: brightness(0.78) saturate(1.35);
-}
-
-.cell.is-burning::after {
-  content: '';
-  position: absolute;
-  inset: 2% 12% 16%;
-  background: radial-gradient(58% 72% at 50% 100%, #fff 0 12%, var(--spark) 30%, var(--ember) 54%, transparent 74%);
-  mix-blend-mode: screen;
-  transform-origin: 50% 100%;
-  animation: flicker 150ms steps(2, jump-none) infinite alternate;
-}
-
-.cell__pickup {
-  width: 82%;
-  height: 82%;
-}
-
-.cell__charge {
-  position: relative;
-  width: 98%;
-  height: 98%;
-}
-
-.charge__body {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: throb 0.5s ease-in-out infinite;
-}
-
-.cell__charge.is-hurry .charge__body {
-  animation-duration: 0.18s;
-}
-
-.charge__flare {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: sizzle 0.3s steps(2, jump-none) infinite;
-}
-
-/* ───────────── the automata ───────────── */
-
-/* One cell wide and tall; the script moves it with translate, in its own size. */
-.field__walkers {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.walker {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: grid;
-  width: calc(100% / var(--cols));
-  height: calc(100% / var(--rows));
-  will-change: transform;
-}
-
-.walker > * {
-  grid-area: 1 / 1;
-}
-
-.walker__body {
-  display: block;
-  width: 90%;
-  height: 90%;
-  place-self: center;
-  transform-origin: 50% 90%;
-}
-
-.walker__body svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.walker.is-walking .walker__body {
-  animation: waddle 0.28s ease-in-out infinite alternate;
-}
-
-.walker.is-left .walker__body svg {
-  transform: scaleX(-1);
-}
-
-/* A shield: a ring of tin around the automaton. */
-.walker.is-shielded::before {
-  content: '';
-  grid-area: 1 / 1;
-  margin: 2%;
-  border: 0.16rem solid #dfe7f3;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.12rem rgba(42, 31, 61, 0.55);
-}
-
-/* The visitor's automaton carries a small cream tag. */
-.walker__tag {
-  z-index: 1;
-  place-self: start center;
-  margin-top: -22%;
-  padding: 0.1em 0.38em 0.14em;
-  font-size: max(0.6rem, 2.3cqi);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--ink);
-  background: var(--cream);
-  border: 0.1rem solid var(--ink);
-  border-radius: 0.4em;
-}
-
-.walker__ko {
-  display: none;
-  z-index: 1;
-  place-self: start end;
-  margin: 3% 2% 0 0;
-  padding: 0.12em 0.32em 0.16em;
-  font-size: max(0.6rem, 2.5cqi);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--cream);
-  background: var(--ink);
-  border-radius: 0.4em;
-}
-
-.walker.is-out .walker__ko {
-  display: block;
-}
-
-.walker.is-out .walker__tag {
-  display: none;
-}
-
-.walker.is-out .walker__body {
-  opacity: 0.85;
-  filter: grayscale(1) brightness(0.9);
-  transform: rotate(-16deg) translateY(10%);
-  animation: knocked 0.45s var(--ease-pop) both;
-}
-
-.walker.is-winner .walker__body {
-  animation: hop 0.55s var(--ease-pop) 3;
-}
-
-.is-new {
-  animation: pop 0.38s var(--ease-pop) both;
-}
-
-.cell.is-refused {
-  animation: refuse 0.42s ease-out;
-}
-
-/* ───────────── flames, sparks and the result ───────────── */
-
-.field__blasts,
-.field__fx {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.blast__arm,
-.blast__core {
-  position: absolute;
-}
-
-.blast__arm::before,
-.blast__core::before {
-  content: '';
-  position: absolute;
-  border-radius: 999px;
-}
-
-.blast__arm--across::before {
-  inset: 13% 3%;
-  background: linear-gradient(180deg, var(--ember), var(--spark) 30%, #fff 50%, var(--spark) 70%, var(--ember));
-  box-shadow: 0 0 1.1em rgba(255, 122, 47, 0.8);
-  transform-origin: var(--origin) 50%;
-  animation: blast-across var(--ms) ease-out both;
-}
-
-.blast__arm--along::before {
-  inset: 3% 13%;
-  background: linear-gradient(90deg, var(--ember), var(--spark) 30%, #fff 50%, var(--spark) 70%, var(--ember));
-  box-shadow: 0 0 1.1em rgba(255, 122, 47, 0.8);
-  transform-origin: 50% var(--origin);
-  animation: blast-along var(--ms) ease-out both;
-}
-
-.blast__core::before {
-  inset: -14%;
-  background: radial-gradient(circle, #fff 0 24%, var(--spark) 44%, var(--ember) 62%, transparent 71%);
-  animation: blast-core var(--ms) ease-out both;
-}
-
-.field__ribbon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 3;
-  width: max-content;
-  max-width: 86%;
-  padding: 0.7em 1.3em 0.8em;
-  text-align: center;
-  color: var(--ink-deep);
-  background: var(--seat, var(--paper));
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.1rem;
-  box-shadow:
-    0 0.35rem 0 var(--ink),
-    0 1rem 2rem rgba(5, 8, 25, 0.45);
-  transform: translate(-50%, -50%) rotate(-3deg);
-  animation: ribbon-in 0.5s var(--ease-pop) both;
-}
-
-.field__ribbon-title {
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 7cqi, 2.3rem);
-  line-height: 1.05;
-}
-
-.field__ribbon-detail {
-  margin-top: 0.3rem;
-  font-size: clamp(0.9rem, 3.4cqi, 1.1rem);
-  font-weight: 600;
-}
-
-/* ───────────── under the field ───────────── */
-
-/* The touch pad: arrows on the left, the charge on the right, only on touch screens. */
-.field__pad {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1rem;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-@media (hover: none) and (pointer: coarse) {
-  .field__pad {
-    display: flex;
+@media (max-width: 22.5rem) {
+  .play {
+    padding-inline: 0.5rem;
   }
 }
 
-.pad__cross {
-  display: grid;
-  grid-template:
-    '. up .' 3.4rem
-    'left down right' 3.4rem / 3.4rem 3.4rem 3.4rem;
-  gap: 0.3rem;
+.play__field > .subheading {
+  margin-bottom: 0.9rem;
 }
-
-.pad__key,
-.pad__bomb {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  color: var(--ink);
-  background: linear-gradient(180deg, #fffdf6, var(--paper));
-  border: 0.16rem solid var(--ink);
-  box-shadow: 0 0.22rem 0 var(--ink);
-  touch-action: none;
-}
-
-.pad__key {
-  border-radius: 0.85rem;
-}
-
-.pad__key[data-dir='0'] {
-  grid-area: up;
-}
-
-.pad__key[data-dir='1'] {
-  grid-area: right;
-}
-
-.pad__key[data-dir='2'] {
-  grid-area: down;
-}
-
-.pad__key[data-dir='3'] {
-  grid-area: left;
-}
-
-.pad__key svg {
-  width: 60%;
-  height: 60%;
-  fill: currentColor;
-}
-
-.pad__bomb {
-  width: 5.6rem;
-  height: 5.6rem;
-  background: linear-gradient(180deg, #ffa35c, var(--ember));
-  border-radius: 50%;
-}
-
-.pad__bomb > span {
-  width: 64%;
-  height: 64%;
-}
-
-.pad__bomb svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.pad__key.is-down,
-.pad__key:active,
-.pad__bomb:active {
-  background: linear-gradient(180deg, #ffe98f, var(--spark));
-  transform: translateY(0.22rem);
-  box-shadow: 0 0 0 var(--ink);
-}
-
-/* On narrow sheets «Ricomincia» drops under a full-width status line. */
-.field__under {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1.1rem;
-}
-
-.field__status {
-  flex: 1 1 16rem;
-  min-height: 3.1em;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--ink);
-}
-
-.field__help {
-  margin-top: 0.6rem;
-  font-size: var(--text-s);
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-
-html:not(.js) .field__under,
-html:not(.js) .field__help {
-  display: none;
-}
-
-/* ───────────── rules ───────────── */
 
 .rules {
   display: grid;
-  gap: 0.45rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: rule;
+  gap: 1.5rem;
+  margin-top: 1.3rem;
 }
 
 .rules li {
-  position: relative;
-  padding: 0.65rem 0.9rem 0.7rem 3.4rem;
-  line-height: 1.45;
-  counter-increment: rule;
-  border: 0.13rem solid transparent;
-  border-radius: 1rem;
-  transition:
-    background-color 250ms ease-out,
-    border-color 250ms ease-out;
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: center;
+  font-size: var(--text-l);
+  font-weight: 520;
+  line-height: 1.3;
 }
 
 .rules li::before {
-  content: counter(rule);
-  position: absolute;
-  top: 0.55rem;
-  left: 0.7rem;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  line-height: 1;
-  color: var(--cream);
-  background: var(--ink);
-  border-radius: 50%;
-  transition:
-    transform 300ms var(--ease-pop),
-    background-color 250ms ease-out,
-    color 250ms ease-out;
+  margin-bottom: 0.6rem;
+  transition: transform 200ms var(--push);
 }
 
-/* The rule the field has just acted out. */
-.rules li.is-lit {
-  background: rgba(255, 210, 63, 0.34);
-  border-color: var(--ink);
-}
-
+/* The field has just shown this rule. */
 .rules li.is-lit::before {
-  color: var(--ink);
-  background: var(--spark);
-  box-shadow: 0 0 0 0.13rem var(--ink);
-  transform: scale(1.14) rotate(-8deg);
+  transform: scale(1.18);
 }
 
-/* The arena's outer ring flashes and crumbles: a dashed edge says so. */
 .finale {
-  margin-top: 1.3rem;
-  padding: 1rem 1.2rem 1.1rem;
-  /* Light enough to keep the ember title at 4.5:1 or more. */
-  background: rgba(255, 122, 47, 0.06);
-  border: 0.16rem dashed var(--ember-ink);
-  border-radius: 1.1rem;
+  margin-top: 1.8rem;
+  padding: 1.1rem 1.3rem 1.2rem;
+  background: var(--crate);
+  border-radius: 0.5rem;
 }
 
 .finale__title {
-  margin-bottom: 0.3rem;
-  font-family: var(--font-display);
-  font-size: var(--text-l);
-  font-weight: 400;
-  color: var(--ember-ink);
+  font-size: var(--text-xl);
+  font-weight: 900;
+  line-height: 1.1;
 }
 
-/* ───────────── pickups ───────────── */
-
 .pickups {
-  margin-top: clamp(3.5rem, 7vw, 5rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
 }
 
 .pickups__intro {
-  max-width: 38em;
+  max-width: 40em;
   margin-top: 0.7rem;
-  color: var(--cream-dim);
 }
 
+/* The pickups lie on the ground, one per cell. */
 .pickups__list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: 1.5rem 2.5rem;
-  margin: 1.8rem 0 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.8rem 2rem;
+  margin-top: 1.8rem;
 }
 
 .pickup {
   display: grid;
-  grid-template-columns: 3.4rem minmax(0, 1fr);
-  column-gap: 1rem;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  align-content: center;
   align-items: center;
+  column-gap: 1.1rem;
 }
 
 .pickup__icon {
   grid-row: span 2;
-  width: 3.4rem;
-  height: 3.4rem;
+  width: 6.4rem;
+  height: 5.8rem;
+  padding: 0.4rem;
+  background: #d9efb8;
+  border-radius: 0.5rem;
+  box-shadow: inset 0 0.4rem 0 #8fbd5c;
 }
 
-.pickup__name,
-.pickup__effect {
-  grid-column: 2;
+.pickup__icon svg {
+  width: 100%;
+  height: 100%;
+  transition: transform 220ms var(--push);
+}
+
+.pickup:hover .pickup__icon svg {
+  transform: translateY(-0.5rem);
 }
 
 .pickup__name {
-  font-size: var(--text-l);
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--cream);
+  align-self: end;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .pickup__effect {
-  font-size: var(--text-s);
-  line-height: 1.45;
-  color: var(--cream-dim);
-}
-
-/* ───────────── motion ───────────── */
-
-@keyframes flicker {
-  from {
-    transform: scale(1, 1);
-  }
-  to {
-    transform: scale(0.9, 1.14) translateY(-4%);
-  }
-}
-
-@keyframes throb {
-  50% {
-    transform: scale(1.06, 0.95);
-  }
-}
-
-@keyframes waddle {
-  from {
-    transform: rotate(-5deg) translateY(0);
-  }
-  to {
-    transform: rotate(5deg) translateY(-5%);
-  }
-}
-
-@keyframes knocked {
-  from {
-    opacity: 1;
-    filter: none;
-    transform: none;
-  }
-}
-
-@keyframes hop {
-  40% {
-    transform: translateY(-16%) rotate(-4deg);
-  }
-}
-
-@keyframes refuse {
-  20%,
-  60% {
-    box-shadow: inset 0 0 0 0.24rem var(--danger);
-    transform: translateX(-4%);
-  }
-  40%,
-  80% {
-    box-shadow: inset 0 0 0 0.24rem var(--danger);
-    transform: translateX(4%);
-  }
-}
-
-@keyframes blast-across {
-  0% {
-    transform: scaleX(0.12);
-  }
-  18% {
-    transform: scaleX(1);
-  }
-  72% {
-    opacity: 1;
-    transform: scale(1, 1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1, 0.35);
-  }
-}
-
-@keyframes blast-along {
-  0% {
-    transform: scaleY(0.12);
-  }
-  18% {
-    transform: scaleY(1);
-  }
-  72% {
-    opacity: 1;
-    transform: scale(1, 1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.35, 1);
-  }
-}
-
-@keyframes blast-core {
-  0% {
-    transform: scale(0.4);
-  }
-  25% {
-    transform: scale(1.15);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-}
-
-@keyframes ribbon-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) rotate(-3deg) scale(0.6);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* Flames still show for as long as they burn, without growing or shrinking. */
-  .blast__arm::before,
-  .blast__core::before,
-  .walker.is-walking .walker__body {
-    animation: none !important;
-  }
-
-  .cell.is-refused {
-    animation: none !important;
-    box-shadow: inset 0 0 0 0.24rem var(--danger);
-  }
-}
-
-/* The field is a picture: in forced colours it keeps its own palette, or walls, flames
-   and the focus ring (gradients and shadows) would all disappear. */
-@media (forced-colors: active) {
-  .field__frame {
-    forced-color-adjust: none;
-  }
-}
-
-/* On the narrowest phones the margins give way (the page gutter too, in tokens.css), so a
-   cell stays at least 24 px wide. */
-@media (max-width: 22.5rem) {
-  .play {
-    padding: 0.5rem;
-  }
-}
-
-/* On phones the status line keeps room for a few lines, so the text below it jumps less
-   as the messages change. */
-@media (max-width: 40rem) {
-  .field__status {
-    min-height: 5.8em;
-  }
-}
-
-/* On paper the field stays as a picture, without its live line and button. */
-@media print {
-  .field__under,
-  .field__pad {
-    display: none !important;
-  }
+  align-self: start;
+  margin-top: 0.2rem;
+  line-height: 1.35;
 }

@@ -1,121 +1,136 @@
 /* ───────────────────────────── chi gioca? ───────────────────────────── */
 
-/* An example lobby: the seats as the game shows them. */
 .seats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
-  gap: 1rem;
-  margin: clamp(2rem, 4vw, 3rem) 0 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 2rem 1.5rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
 }
 
-/* The seats' colours (SEATS in src/content/game.ts), here too so they show without JavaScript. */
-.seat[data-seat='0'] {
-  --seat: #f0503c;
-}
-
-.seat[data-seat='1'] {
-  --seat: #3d8bff;
-}
-
-.seat[data-seat='2'] {
-  --seat: #ffc531;
-}
-
-.seat[data-seat='3'] {
-  --seat: #3ecf7a;
-}
-
+/* Each automaton on the block of its colour. */
 .seat {
-  --seat: var(--spark);
   position: relative;
-  display: grid;
-  grid-template-columns: 4.2rem minmax(0, 1fr);
-  column-gap: 0.9rem;
-  align-items: center;
-  align-content: center;
-  min-height: 6.6rem;
-  padding: 1.25rem 1.1rem 1rem;
-  overflow: hidden;
-  color: var(--ink);
-  background: linear-gradient(180deg, var(--cream), var(--paper));
-  border: 0.2rem solid var(--ink);
-  border-radius: 1.3rem;
-  box-shadow: 0 0.35rem 0 var(--night-deep);
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.2rem 1.1rem;
+  background: var(--seat);
 }
 
-/* The seat's colour, as a band along the top. */
-.seat::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 0.5rem;
-  background: var(--seat);
-  border-bottom: 0.13rem solid var(--ink);
+.seat[data-seat] {
+  --front: color-mix(in oklab, var(--seat), #1a1038 40%);
 }
 
 .seat__portrait {
-  grid-row: span 2;
-  width: 4.2rem;
-  height: 4.2rem;
+  height: 14rem;
+  background: var(--figure) center / contain no-repeat;
 }
 
-/* The portraits are drawn by script: without it, no empty box beside the text (the free
-   seat's dashed box is pure CSS and stays). */
-html:not(.js) .seat:not(.seat--free) {
-  grid-template-columns: minmax(0, 1fr);
+.seat[data-seat='0'] {
+  --figure: url('../assets/cutouts/automaton-rosso.webp');
 }
 
-html:not(.js) .seat:not(.seat--free) .seat__portrait {
-  display: none;
+.seat[data-seat='1'] {
+  --figure: url('../assets/cutouts/automaton-blu.webp');
+}
+
+.seat[data-seat='2'] {
+  --figure: url('../assets/cutouts/automaton-giallo.webp');
+}
+
+.seat[data-seat='3'] {
+  --figure: url('../assets/cutouts/automaton-verde.webp');
 }
 
 .seat__who {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  font-size: var(--text-l);
-  font-weight: 700;
-  line-height: 1.2;
+  margin-top: 0.8rem;
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.seat .tag {
+  letter-spacing: 0;
+  background: var(--slab);
 }
 
 .seat__device {
-  font-size: var(--text-s);
-  line-height: 1.35;
-  color: var(--ink-soft);
+  margin-top: 0.2rem;
+  font-weight: 600;
 }
 
 .seat--free {
-  color: var(--cream);
-  background: transparent;
-  border-style: dashed;
-  border-color: rgba(255, 244, 220, 0.42);
+  justify-content: flex-end;
+  background: none;
+  border: 0.25rem dashed var(--ink);
   box-shadow: none;
 }
 
-.seat--free::before {
-  display: none;
-}
-
 .seat--free .seat__portrait {
-  border: 0.18rem dashed rgba(255, 244, 220, 0.38);
-  border-radius: 1.1rem;
-}
-
-.seat--free .seat__device {
-  color: var(--cream-dim);
+  background: none;
 }
 
 /* ───────────── one keyboard, four seats ───────────── */
 
 .keys {
-  margin-top: clamp(3.5rem, 7vw, 5rem);
+  --key-case: var(--wall);
+  --key-line: rgb(36 26 74 / 0.28);
+  --key-plain: rgb(255 255 255 / 0.28);
+  --key-move: var(--slab);
+  --key-action: var(--crate);
+  --key-ink: var(--ink);
+  margin-top: clamp(3rem, 6vw, 5rem);
 }
 
 .keys__board {
-  margin-top: 1.6rem;
+  margin-top: 1.3rem;
 }
+
+.keys__schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1.6rem 2rem;
+  margin-top: 1.8rem;
+}
+
+.keys__schemes li {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  transition: opacity 200ms;
+}
+
+.keys__name {
+  font-size: var(--text-xl);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.keys .note {
+  margin-top: 1.8rem;
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem clamp(1.6rem, 3vw, 3rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.more .heading-3 {
+  font-size: var(--text-xl);
+}
+
+.more p {
+  margin-top: 0.6rem;
+}
+
+/* The keyboard drawn by src/players/keyboard.ts. */
 
 .kbd {
   width: 100%;
@@ -123,14 +138,14 @@ html:not(.js) .seat:not(.seat--free) .seat__portrait {
 }
 
 .kbd__case {
-  fill: rgba(255, 244, 220, 0.035);
-  stroke: var(--cream-faint);
+  fill: var(--key-case);
+  stroke: var(--key-line);
   stroke-width: 2;
 }
 
 .kbd__plain {
-  fill: rgba(255, 244, 220, 0.07);
-  stroke: rgba(255, 244, 220, 0.13);
+  fill: var(--key-plain);
+  stroke: var(--key-line);
   stroke-width: 1.5;
 }
 
@@ -139,29 +154,29 @@ html:not(.js) .seat:not(.seat--free) .seat__portrait {
 }
 
 .key__side {
-  fill: var(--ink);
+  fill: var(--key-ink);
 }
 
 .key__top {
-  stroke: var(--ink);
+  stroke: var(--key-ink);
   stroke-width: 2.6;
 }
 
 .key--move .key__top {
-  fill: var(--cream);
+  fill: var(--key-move);
 }
 
 .key--action .key__top {
-  fill: var(--spark);
+  fill: var(--key-action);
 }
 
 .key__label {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
   text-anchor: middle;
   dominant-baseline: central;
-  fill: var(--ink);
+  fill: var(--key-ink);
 }
 
 .key__label--word {
@@ -169,34 +184,7 @@ html:not(.js) .seat:not(.seat--free) .seat__portrait {
 }
 
 .key__arrow {
-  fill: var(--ink);
-}
-
-.keys__schemes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
-  gap: 1.4rem 2rem;
-  margin: 1.6rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.keys__schemes li {
-  display: grid;
-  align-content: start;
-  gap: 0.4rem;
-  padding-top: 0.9rem;
-  font-size: var(--text-s);
-  color: var(--cream-dim);
-  border-top: 0.13rem solid var(--cream-faint);
-  transition: opacity 200ms ease-out;
-}
-
-.keys__name {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  line-height: 1.1;
-  color: var(--cream);
+  fill: var(--key-ink);
 }
 
 /* Pointing at one scheme dims the other three: deeply on the keyboard, lightly in the
@@ -212,7 +200,7 @@ html:not(.js) .seat:not(.seat--free) .seat__portrait {
 .keys[data-active='ijkl'] .keys__schemes [data-scheme]:not([data-scheme='ijkl']),
 .keys[data-active='arrows'] .keys__schemes [data-scheme]:not([data-scheme='arrows']),
 .keys[data-active='numpad'] .keys__schemes [data-scheme]:not([data-scheme='numpad']) {
-  opacity: 0.65;
+  opacity: 0.7;
 }
 
 /* On phones the drawn keyboard would be too small to read: the list says it all. */
@@ -220,29 +208,4 @@ html:not(.js) .seat:not(.seat--free) .seat__portrait {
   .keys__board {
     display: none;
   }
-}
-
-.keys .note {
-  max-width: 44em;
-  margin-top: 1.6rem;
-  padding-left: 1rem;
-  border-left: 0.25rem solid var(--spark);
-}
-
-/* ───────────── controllers, computer, pause ───────────── */
-
-.more {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 2rem 3rem;
-  margin-top: clamp(3.5rem, 7vw, 5rem);
-}
-
-.more .heading-3 {
-  font-size: var(--text-xl);
-}
-
-.more p {
-  margin-top: 0.6rem;
-  color: var(--cream-dim);
 }

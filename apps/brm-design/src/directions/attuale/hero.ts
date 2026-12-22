@@ -7,9 +7,9 @@
  * With reduced motion, or when the logo is not on screen at load, the logo simply shows
  * its short fuse, as in the game.
  */
-import { SEATS } from '../content/game';
-import { Particles } from '../fx/particles';
-import { reducedMotion } from '../ui/motion';
+import { SEATS } from 'brm-web/src/content/game';
+import { Particles } from 'brm-web/src/fx/particles';
+import { reducedMotion } from 'brm-web/src/ui/motion';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

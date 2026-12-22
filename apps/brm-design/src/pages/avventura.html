@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di nove mondi</title>
+    <meta
+      name="description"
+      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso nove mondi da tre mappe, tra generatori di nemici e trappole."
+    />
+    <meta name="theme-color" content="#141b3a" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:site_name" content="Miccia Corta" />
+    <meta property="og:title" content="Miccia Corta — Avventura" />
+    <meta
+      property="og:description"
+      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso nove mondi da tre mappe, tra generatori di nemici e trappole."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141b3a'/%3E%3Cg transform='rotate(32 30 38)'%3E%3Crect x='19' y='22' width='22' height='32' rx='5' fill='%23ff5a3c' stroke='%232a1f3d' stroke-width='3'/%3E%3Crect x='19' y='30' width='22' height='5' fill='%23fff4dc'/%3E%3Crect x='19' y='41' width='22' height='5' fill='%23fff4dc'/%3E%3Cpath d='M30 22v-6c0-4 3-6 7-5' fill='none' stroke='%23fff4dc' stroke-width='3.5' stroke-linecap='round'/%3E%3C/g%3E%3Cpath d='M49 5l2.6 6.4 6.4 2.6-6.4 2.6L49 23l-2.6-6.4L40 14l6.4-2.6z' fill='%23ffd23f'/%3E%3C/svg%3E"
+    />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#contenuto">Vai al contenuto</a>
+
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <!-- parte:barra -->
+    <div class="bar">
+      <a class="bar__brand" href="./">Miccia Corta</a>
+      <nav class="bar__nav" aria-label="Sezioni">
+        <a href="./">Battaglia</a>
+        <a href="#come-funziona">Come funziona</a>
+        <a href="#mondi">I mondi</a>
+        <a href="#nemici">I nemici</a>
+      </nav>
+      <a class="button button--primary button--small" href="%GAME_URL%">Gioca nel browser</a>
+    </div>
+    <!-- fine:barra -->
+
+    <!-- parte:testata -->
+    <header class="page-head" id="inizio">
+      <div class="garland page-head__garland" aria-hidden="true"></div>
+
+      <div class="page-head__body">
+        <p class="page-head__back"><a class="link" href="./">Miccia Corta</a> · modalità</p>
+        <h1 class="page-head__title">Avventura</h1>
+        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di nove mondi.</p>
+        <p class="hero__text">
+          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: nove mondi da tre mappe, ognuno
+          con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
+        </p>
+        <div class="hero__actions">
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+          <a class="link" href="#mondi">I nove mondi</a>
+        </div>
+      </div>
+
+      <ol class="route page-head__route" aria-label="I nove mondi, in ordine">
+        <li class="route__stop" data-enemy="zombie">
+          <a href="#mondo-1"><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a>
+        </li>
+        <li class="route__stop" data-enemy="ghost">
+          <a href="#mondo-2"><span class="route__number">2</span> <span class="route__name">La Villa Stregata</span></a>
+        </li>
+        <li class="route__stop" data-enemy="pulcinella">
+          <a href="#mondo-3"
+            ><span class="route__number">3</span> <span class="route__name">Napoli a Capodanno</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="slime">
+          <a href="#mondo-4"
+            ><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="snowman">
+          <a href="#mondo-5"
+            ><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="mummy">
+          <a href="#mondo-6"
+            ><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="alien">
+          <a href="#mondo-7"><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a>
+        </li>
+        <li class="route__stop" data-enemy="vampire">
+          <a href="#mondo-8"
+            ><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
+          >
+        </li>
+        <li class="route__stop" data-enemy="robot">
+          <a href="#mondo-9"><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a>
+        </li>
+      </ol>
+    </header>
+    <!-- fine:testata -->
+
+    <main id="contenuto" tabindex="-1">
+      <section class="section" id="come-funziona" aria-labelledby="come-funziona-titolo">
+        <div class="wrap">
+          <h2 class="title" id="come-funziona-titolo">Come funziona</h2>
+          <p class="lead">
+            Le regole sono quelle della Battaglia: mortaretti, casse, potenziamenti. Cambia chi c'è dall'altra parte:
+            non gli altri automi, ma i nemici del mondo.
+          </p>
+
+          <div class="quest">
+            <ol class="quest__steps">
+              <li>
+                <h3 class="quest__title">Distruggete il generatore</h3>
+                <p>
+                  Ogni 5 secondi manda in campo un nemico del suo mondo, finché non ce ne sono 10. Ogni scoppio che lo
+                  raggiunge gli toglie un colpo: da 3 a 7, secondo la mappa.
+                </p>
+              </li>
+              <li>
+                <h3 class="quest__title">Eliminate tutti i nemici</h3>
+                <p>
+                  Alcuni sono in campo dal via. La mappa è superata quando il generatore è distrutto e non resta nessun
+                  nemico: si passa alla mappa dopo.
+                </p>
+              </li>
+              <li>
+                <h3 class="quest__title">State lontani dalle trappole</h3>
+                <p>
+                  Scattano a turno: prima un avviso mostra le caselle che colpiranno, poi il colpo mette fuori chi ci
+                  sta sopra. I nemici non li toccano.
+                </p>
+              </li>
+              <li>
+                <h3 class="quest__title">Liberate i nove mondi</h3>
+                <p>
+                  Superata l'ultima mappa di un mondo si sblocca il successivo, e il browser se lo ricorda: la prossima
+                  volta potete partire da lì.
+                </p>
+              </li>
+            </ol>
+
+            <div class="quest__notes">
+              <div class="quest__note">
+                <h3 class="quest__note-title">Attenti agli amici</h3>
+                <p>
+                  Gli scoppi colpiscono anche i compagni. Chi va KO aspetta la mappa dopo; se cadete tutti, la mappa
+                  ricomincia da capo, quante volte serve.
+                </p>
+              </div>
+              <div class="quest__note">
+                <h3 class="quest__note-title">Senza orologio</h3>
+                <p>Non c'è limite di tempo né Finale: per tutta la mappa suona la musica del mondo.</p>
+              </div>
+              <div class="quest__note">
+                <h3 class="quest__note-title">Si sceglie in sala d'attesa</h3>
+                <p>
+                  Dal menu del gioco scegli «Avventura», oppure cambia la riga «Modalità» in sala d'attesa o nella
+                  stanza online; poi il mondo di partenza.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="mondi" aria-labelledby="mondi-titolo">
+        <div class="wrap">
+          <h2 class="title" id="mondi-titolo">I nove mondi</h2>
+          <p class="lead">
+            Tre mappe per mondo, tutte di 21 × 17 caselle, la misura più grande. Il generatore sta in alto, al centro;
+            voi partite affiancati in basso.
+          </p>
+
+          <ol class="worlds">
+            <li class="world" id="mondo-1" data-enemy="zombie">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-1.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il cancello arrugginito, la prima mappa del Cimitero, dall'alto: file di bare e lapidi, il generatore che brilla di verde in alto con gli zombie attorno, due caselle segnate dall'avviso delle mani e una lunga fiammata in basso a destra."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 1</p>
+                <h3 class="world__name">Il Cimitero</h3>
+                <p class="world__blurb">Lapidi storte, nebbia e zombie: dalle tombe spuntano mani.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-zombie">Zombie</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd><strong>Mani dalla tomba</strong>: spuntano da una casella e colpiscono chi ci sta sopra.</dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Cimitero
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">1-1</span> Il cancello arrugginito</th>
+                      <td>3</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">1-2</span> Il viale delle lapidi</th>
+                      <td>3</td>
+                      <td>4</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">1-3</span> La cripta</th>
+                      <td>4</td>
+                      <td>5</td>
+                      <td>4</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-2" data-enemy="ghost">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-2.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il salone da ballo, la prima mappa della Villa Stregata, dall'alto: orologi a pendolo e bauli su un pavimento di marmo viola, lo specchio del generatore in alto con i fantasmi attorno, due dei quali trasparenti, l'anima luminosa di un altro, un lampadario caduto, due caselle segnate dall'avviso e una grande croce di fuoco sulla destra."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 2</p>
+                <h3 class="world__name">La Villa Stregata</h3>
+                <p class="world__blurb">Specchi, ritratti e fantasmi che svaniscono: occhio ai lampadari.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-ghost">Fantasma</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Lampadario pericolante</strong>: scricchiola, poi si schianta sulla casella che ha sotto.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe della Villa Stregata
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-1</span> Il salone da ballo</th>
+                      <td>3</td>
+                      <td>3</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-2</span> La biblioteca</th>
+                      <td>3</td>
+                      <td>3</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">2-3</span> La sala degli specchi</th>
+                      <td>4</td>
+                      <td>4</td>
+                      <td>7</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-3" data-enemy="pulcinella">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-3.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il vicolo dei presepi, la prima mappa di Napoli a Capodanno, dall'alto: pilastri di tufo con un corno rosso e casse piene di razzi sui basoli, il teatrino del generatore in alto con i Pulcinella, un razzo che sfreccia lungo una fila in una scia di scintille color magenta, altre due file segnate dall'avviso e due automi in basso."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 3</p>
+                <h3 class="world__name">Napoli a Capodanno</h3>
+                <p class="world__blurb">Vicoli in festa, botti a mezzanotte e Pulcinella: occhio ai razzi.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-pulcinella">Pulcinella</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Razzo di Capodanno</strong>: parte da un muro e sfreccia lungo la fila davanti, fino a 6
+                      caselle, in una pioggia di scintille.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe di Napoli a Capodanno
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">3-1</span> Il vicolo dei presepi</th>
+                      <td>3</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">3-2</span> Il lungomare</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">3-3</span> La piazza a mezzanotte</th>
+                      <td>4</td>
+                      <td>4</td>
+                      <td>4</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-4" data-enemy="slime">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-4.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il ponte levatoio, la prima mappa del Regno Incantato, dall'alto: torrette blu e forzieri su un pavimento rosa, il generatore in alto con gli slime rosa, un drago di pietra che soffia fuoco lungo una fila, altre file segnate dall'avviso e uno scoppio nel mezzo."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 4</p>
+                <h3 class="world__name">Il Regno Incantato</h3>
+                <p class="world__blurb">Un castello da sogno, slime che rimbalzano e draghi di pietra.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-slime">Slime</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Drago di pietra</strong>: sta in un muro e soffia fuoco lungo la fila davanti, fino a 6
+                      caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Regno Incantato
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">4-1</span> Il ponte levatoio</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">4-2</span> Il bosco dei sogni</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">4-3</span> La torre della strega</th>
+                      <td>5</td>
+                      <td>4</td>
+                      <td>6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-5" data-enemy="snowman">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-5.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il rifugio, la prima mappa della Montagna Innevata, dall'alto: baite di tronchi con le finestre accese e casse cariche di legna, tutte coperte di neve, l'igloo del generatore in alto con i pupazzi di neve attorno, una lastra di ghiaccio, una valanga che corre lungo una colonna, altre due file segnate dall'avviso e una croce di fuoco giallo sulla sinistra."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 5</p>
+                <h3 class="world__name">La Montagna Innevata</h3>
+                <p class="world__blurb">Baite, abeti e pupazzi di neve che gelano: occhio alle valanghe.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-snowman">Pupazzo di neve</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Valanga</strong>: la neve ammucchiata su un muro si gonfia, poi travolge la fila davanti,
+                      fino a 6 caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe della Montagna Innevata
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-1</span> Il rifugio</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-2</span> Il lago ghiacciato</th>
+                      <td>4</td>
+                      <td>4</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">5-3</span> La vetta</th>
+                      <td>5</td>
+                      <td>5</td>
+                      <td>6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-6" data-enemy="mummy">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-6.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Le dune, la prima mappa del Deserto dei Faraoni, dall'alto: vasi e piccole piramidi sulla sabbia, il generatore in alto che brilla tra le mummie, vortici di sabbie mobili sul pavimento e due automi più in basso."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 6</p>
+                <h3 class="world__name">Il Deserto dei Faraoni</h3>
+                <p class="world__blurb">Piramidi, catacombe e mummie: attenti alle sabbie mobili.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-mummy">Mummia</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd><strong>Sabbie mobili</strong>: una casella di sabbia che inghiotte chi ci sta sopra.</dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Deserto dei Faraoni
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">6-1</span> Le dune</th>
+                      <td>4</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">6-2</span> Il tempio</th>
+                      <td>5</td>
+                      <td>4</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">6-3</span> Le catacombe</th>
+                      <td>5</td>
+                      <td>5</td>
+                      <td>5</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-7" data-enemy="alien">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-7.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il cratere, la prima mappa del Pianeta Alieno, dall'alto: casse viola e cristalli, il generatore che brilla in alto circondato da alieni azzurri, due raggi traenti che scendono sulle loro caselle e tre automi in basso."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 7</p>
+                <h3 class="world__name">Il Pianeta Alieno</h3>
+                <p class="world__blurb">Crateri, astronavi e alieni: occhio ai raggi traenti.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-alien">Alieno</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd><strong>Raggio traente</strong>: un raggio scende dall'alto sulla sua casella.</dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Pianeta Alieno
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-1</span> Il cratere</th>
+                      <td>5</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-2</span> La stiva</th>
+                      <td>5</td>
+                      <td>4</td>
+                      <td>5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-3</span> Il ponte di comando</th>
+                      <td>6</td>
+                      <td>4</td>
+                      <td>7</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-8" data-enemy="vampire">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-8.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il cortile del castello, la prima mappa del Castello del Vampiro, dall'alto: cappelle di pietra con le vetrate accese e bare di mogano su un pavimento a rosoni, la bara aperta del generatore in alto con i vampiri attorno, uno dei quali è nebbia, una lancia affondata lungo una fila, altre due file segnate dall'avviso e gli scoppi di due automi, uno verde e uno giallo."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 8</p>
+                <h3 class="world__name">Il Castello del Vampiro</h3>
+                <p class="world__blurb">Luna rossa, vetrate e vampiri: occhio alle lance delle armature.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-vampire">Vampiro</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Lancia dell'armatura</strong>: un'armatura in un muro affonda la lancia lungo la fila
+                      davanti, fino a 6 caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Castello del Vampiro
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">8-1</span> Il cortile del castello</th>
+                      <td>5</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">8-2</span> La sala delle armature</th>
+                      <td>6</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">8-3</span> Il sepolcro del Conte</th>
+                      <td>6</td>
+                      <td>5</td>
+                      <td>6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-9" data-enemy="robot">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-9.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="La catena di montaggio, la prima mappa del Laboratorio, dall'alto: armadi di server e casse di metallo, il generatore in alto con i robot arancioni, una barriera laser rosa accesa lungo una fila, un'altra che avvisa e i quattro automi in basso."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 9</p>
+                <h3 class="world__name">Il Laboratorio</h3>
+                <p class="world__blurb">Fabbriche, server e robot: le barriere laser non perdonano.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-robot">Robot</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Barriera laser</strong>: sta in un muro e accende un raggio lungo la fila davanti, fino a
+                      6 caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Laboratorio
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">9-1</span> La catena di montaggio</th>
+                      <td>5</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">9-2</span> Il deposito</th>
+                      <td>6</td>
+                      <td>4</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">9-3</span> Il nucleo dell’IA</th>
+                      <td>7</td>
+                      <td>5</td>
+                      <td>4</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="nemici" aria-labelledby="nemici-titolo">
+        <div class="wrap">
+          <h2 class="title" id="nemici-titolo">I nemici</h2>
+          <p class="lead">
+            Ogni mondo ha il suo nemico. Attaccano tutti gli automi, e un morso ti mette fuori; uno scoppio li elimina,
+            ma quasi tutti lasciano qualcosa in campo. Gli stessi nemici, fino a 12, si mettono anche nelle mappe che
+            disegni con l'Editor di mappe del gioco.
+          </p>
+
+          <ul class="enemies">
+            <li class="enemy" id="nemico-zombie" data-enemy="zombie">
+              <h3 class="enemy__name">Zombie</h3>
+              <p class="enemy__motto">Ti insegue; il suo acido ti trasforma.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-1">Mondo 1 · Il Cimitero</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-zombie.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Lo zombie in primo piano tra i pilastri di Piazza Grande: un pupazzo verde in giacca viola, con gli occhi accesi; accanto, una pozza di acido verde che ribolle."
+                />
+              </div>
+              <p class="enemy__text">
+                Cammina dritto e gira quando trova un muro. Se ti vede davanti o di lato, fino a sei caselle, gli occhi
+                diventano rossi e ti corre dietro più veloce.
+              </p>
+              <p class="enemy__leaves">
+                Lascia una pozza di acido, che dopo 10 secondi si allarga di una casella per lato e resta finché uno
+                scoppio non la cancella. Chi ci entra diventa uno zombie: non piazza mortaretti e, in Battaglia, con un
+                tocco elimina gli altri automi. Ha 10 secondi per guarire, raccogliendo un potenziamento o toccando uno
+                zombie; se non ci riesce, è fuori.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-ghost" data-enemy="ghost">
+              <h3 class="enemy__name">Fantasma</h3>
+              <p class="enemy__motto">Ti insegue, svanisce, lascia un'anima.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-2">Mondo 2 · La Villa Stregata</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-ghost.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Due fantasmi in primo piano tra i pilastri di Piazza Grande: uno bianco come un lenzuolo, con gli occhi grandi e una catena al polso, l'altro trasparente; in mezzo, l'anima di un terzo: una sfera di luce azzurra."
+                />
+              </div>
+              <p class="enemy__text">
+                Cammina dritto e gira quando trova un muro. Appena vede te o un mortaretto, fino a cinque caselle,
+                diventa trasparente, e se ha visto te ti corre dietro. Per 5 secondi attraversa casse e mortaretti e gli
+                scoppi non gli fanno niente, ma se ti tocca sei fuori lo stesso. Ci riesce una volta sola.
+              </p>
+              <p class="enemy__leaves">
+                Lascia la sua anima, una sfera di luce: se un altro fantasma lì vicino la tocca, il fantasma torna in
+                vita. Uno scoppio la distrugge.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-pulcinella" data-enemy="pulcinella">
+              <h3 class="enemy__name">Pulcinella</h3>
+              <p class="enemy__motto">Ti segue, alza casse, lascia un botto.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-3">Mondo 3 · Napoli a Capodanno</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-pulcinella.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Pulcinella in primo piano tra i pilastri di Piazza Grande: camiciotto bianco con la cintura, maschera nera dal naso lungo e cappello bianco a cono; accanto, il suo botto: un grosso petardo a strisce rosse e bianche con la miccia accesa che sfavilla."
+                />
+              </div>
+              <p class="enemy__text">
+                Ti segue anche quando non ti vede, per la strada più corta, fino all'automa più vicino; se ti vede, fino
+                a cinque caselle, ti corre dietro più veloce. Distrugge i potenziamenti che tocca. Quando uno scoppio
+                sta per prenderlo alza una cassa tra sé e il mortaretto: una sola in tutto.
+              </p>
+              <p class="enemy__leaves">
+                Lascia un botto con la miccia accesa, che scoppia con la portata massima. Gli altri scoppi non lo
+                accendono e non lo rompono: con il Calcione lo puoi solo calciare via.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-slime" data-enemy="slime">
+              <h3 class="enemy__name">Slime</h3>
+              <p class="enemy__motto">Morde, si sdoppia, rinasce dalla melma.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-4">Mondo 4 · Il Regno Incantato</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-slime.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Lo slime in primo piano: un mucchietto di gelatina rosa con due occhi tondi; accanto, due pozze di melma rosa sul selciato."
+                />
+              </div>
+              <p class="enemy__text">
+                Va più piano di tutti e non insegue nessuno. Il primo scoppio lo divide in due slime più piccoli, che
+                partono in direzioni opposte: serve un altro scoppio per ciascuna metà.
+              </p>
+              <p class="enemy__leaves">
+                Lascia una pozza di melma: chi ci cammina sopra va a metà velocità. Dopo 10 secondi dalla pozza rinasce
+                uno slime intero, se uno scoppio non la cancella prima; finché resta melma la mappa non è superata.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-snowman" data-enemy="snowman">
+              <h3 class="enemy__name">Pupazzo di neve</h3>
+              <p class="enemy__motto">Lancia palle di neve, lascia ghiaccio.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-5">Mondo 5 · La Montagna Innevata</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-snowman.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Un pupazzo di neve in primo piano tra i pilastri di Piazza Grande: berretto e sciarpa rossi, naso di carota, occhi azzurri accesi e una palla di neve pronta nella mano alzata; a destra Rosso chiuso in un blocco di ghiaccio, a sinistra una lastra di ghiaccio."
+                />
+              </div>
+              <p class="enemy__text">
+                Non insegue nessuno, ma se ti vede fino a sei caselle si ferma, alza il braccio e ti tira una palla di
+                neve: chi la prende resta chiuso nel ghiaccio per un secondo e mezzo, senza muoversi né piazzare. Poi
+                aspetta 3 secondi; quando può tirare ha gli occhi accesi.
+              </p>
+              <p class="enemy__leaves">
+                Lascia una lastra di ghiaccio finché uno scoppio non la scioglie: chi ci mette piede scivola dritto fino
+                al primo ostacolo.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-mummy" data-enemy="mummy">
+              <h3 class="enemy__name">Mummia</h3>
+              <p class="enemy__motto">Ti insegue, si ripara, lascia spine.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-6">Mondo 6 · Il Deserto dei Faraoni</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-mummy.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Una mummia fasciata di bende, con gli occhi accesi; accanto, un pavimento di spine e una piramide di arenaria che copre un'altra mummia."
+                />
+              </div>
+              <p class="enemy__text">
+                Ti vede e ti insegue come lo zombie. Quando uno scoppio sta per prenderla si chiude in una piramide che
+                le fiamme non scalfiscono; il potere torna dopo 15 secondi, e finché ce l'ha ha gli occhi accesi.
+              </p>
+              <p class="enemy__leaves">Lascia un pavimento di spine fino a fine round: chi lo tocca è fuori.</p>
+            </li>
+            <li class="enemy" id="nemico-alien" data-enemy="alien">
+              <h3 class="enemy__name">Alieno</h3>
+              <p class="enemy__motto">Spara laser, sparisce, lascia un portale.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-7">Mondo 7 · Il Pianeta Alieno</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-alien.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="L'alieno in primo piano: testa tonda azzurra con due antenne, occhi accesi e pistola laser in mano; accanto, un portale a spirale che brilla sul pavimento."
+                />
+              </div>
+              <p class="enemy__text">
+                Non ti insegue: quando ti vede si ferma, mira per mezzo secondo con un raggio sottile e spara lungo la
+                linea. Esci dalla linea e lo schivi. Se uno scoppio sta per prenderlo, si teletrasporta lontano da
+                tutti.
+              </p>
+              <p class="enemy__leaves">
+                Lascia un portale fino a fine round: chi ci passa finisce su una casella libera a caso.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-vampire" data-enemy="vampire">
+              <h3 class="enemy__name">Vampiro</h3>
+              <p class="enemy__motto">Ti insegue, si fa nebbia e pipistrello.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-8">Mondo 8 · Il Castello del Vampiro</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-vampire.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Tre vampiri in primo piano tra i pilastri di Piazza Grande: al centro uno con il mantello nero dal collo rosso e gli occhi accesi; a destra lo stesso fatto di nebbia, trasparente; a sinistra il suo pipistrello, viola con le ali rosse."
+                />
+              </div>
+              <p class="enemy__text">
+                Cammina dritto, gira quando trova un muro e, se ti vede fino a sei caselle, ti insegue. Con un
+                mortaretto a una o due caselle diventa nebbia per 5 secondi: gli scoppi non le fanno niente, ti segue
+                anche quando non ti vede e ti elimina se ti tocca, ma è un po' più lenta del vampiro che insegue. Il
+                potere torna dopo 15 secondi, e finché ce l'ha ha gli occhi accesi.
+              </p>
+              <p class="enemy__leaves">
+                Il primo scoppio che lo prende lo trasforma in pipistrello: veloce, non morde, ma se ti tocca ti toglie
+                tutti i potenziamenti e torna vampiro. Il secondo lo elimina, e non lascia niente.
+              </p>
+            </li>
+            <li class="enemy" id="nemico-robot" data-enemy="robot">
+              <h3 class="enemy__name">Robot</h3>
+              <p class="enemy__motto">Spara missili, calcia, lascia una mina.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-9">Mondo 9 · Il Laboratorio</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-robot.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il robot arancione visto di fronte, con la grande testa di metallo, l'occhio rosso acceso, l'antenna e un tubo lanciamissili per lato; poco più in là, tra i pilastri, una mina: un disco d'acciaio con il coperchio arancione, circondato dal bordo tratteggiato del suo cerchio."
+                />
+              </div>
+              <p class="enemy__text">
+                Se ti vede da tre a sei caselle ti spara un missile, più veloce di qualsiasi automa, che scoppia come un
+                mortaretto. Ai mortaretti fermi accanto a lui dà un calcio e li fa scivolare via.
+              </p>
+              <p class="enemy__leaves">
+                Lascia una mina, che nessuno può calciare: scoppia con la portata massima appena entri nel suo cerchio,
+                le otto caselle intorno, o se la raggiunge un altro scoppio.
+              </p>
+            </li>
+          </ul>
+
+          <p class="note enemies__note">
+            Lo Scudo di latta assorbe morsi, acido, spine, laser e missili come uno scoppio, e anche il colpo di una
+            trappola. Nell'Avventura il gioco conta i nemici sconfitti da ciascuno; in Battaglia eliminarli non dà
+            punti.
+          </p>
+        </div>
+      </section>
+
+      <!-- parte:finale -->
+      <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
+        <div class="garland closing__garland" aria-hidden="true"></div>
+        <div class="wrap closing__body">
+          <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
+          <p class="lead closing__lead">
+            Nel gioco scegli «Avventura» dal menu: si gioca nel browser, su un computer con la tastiera; i controller
+            sono i benvenuti.
+          </p>
+          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+          <ul class="closing__needs">
+            <li>Serve un browser aggiornato con WebGL 2.</li>
+            <li>
+              Il gioco non raccoglie dati personali: in questo browser ricorda solo le tue impostazioni, le mappe che
+              crei e i mondi sbloccati; online invia solo i dati della partita e, a microfono acceso, la tua voce, che
+              arriva agli altri della stanza e non viene registrata.
+            </li>
+            <li>Su telefoni e tablet non si gioca: i comandi col tocco non ci sono.</li>
+          </ul>
+        </div>
+      </section>
+      <!-- fine:finale -->
+    </main>
+
+    <!-- parte:piede -->
+    <footer class="footer">
+      <p>
+        Miccia Corta è un gioco originale: regole, arene, personaggi, grafica e musiche sono stati creati per questo
+        progetto.
+      </p>
+    </footer>
+    <!-- fine:piede -->
+
+    <script type="module" src="%INGRESSO%"></script>
+  </body>
+</html>

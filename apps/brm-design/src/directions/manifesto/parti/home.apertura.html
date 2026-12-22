@@ -1,0 +1,62 @@
+<header class="hero" id="inizio" data-hero>
+  <div class="hero__poster">
+    <canvas class="hero__fx" aria-hidden="true" data-hero-fx></canvas>
+    <p class="hero__motto">
+      <span class="hero__sagra">La sagra dei botti:</span>
+      <span class="hero__vince">l'ultimo automa in piedi vince!</span>
+    </p>
+
+    <h1 class="logo" data-logo>
+      <span class="visually-hidden">Miccia Corta</span>
+      <span class="logo__miccia" aria-hidden="true">MICCIA</span>
+      <span class="logo__riga" aria-hidden="true"
+        ><span class="logo__corta" data-corta>CORTA</span
+        ><svg class="logo__fuse" viewBox="0 0 120 80" data-fuse>
+          <path class="logo__rope" d="M2 66C26 72 36 34 56 40s24 18 44-12" />
+          <g transform="translate(100 28)" data-spark>
+            <path
+              class="logo__spark"
+              d="M0-22l5 13 13-5-5 13 13 5-13 5 5 13-13-5-5 13-5-13-13 5 5-13-13-5 13-5-5-13 13 5z"
+            />
+          </g></svg
+      ></span>
+    </h1>
+
+    <div class="hero__body">
+      <p class="hero__text">
+        Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o online. Si gioca nel browser, con tastiera o
+        controller.
+      </p>
+      <div class="hero__actions">
+        <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+        <a class="link" href="#come-si-gioca">Come si gioca</a>
+      </div>
+      <p class="hero__touch">
+        Il gioco si comanda con tastiera o controller: aprilo da un computer. Il campo di prova qui sotto, invece,
+        funziona anche col dito.
+      </p>
+    </div>
+
+    <div class="cast" aria-hidden="true" data-cast>
+      <svg class="cast__botto" viewBox="-100 -100 200 200" data-botto></svg>
+      <img class="cast__uno" src="./src/assets/cutouts/automaton-verde.webp" width="760" height="940" alt="" />
+      <img class="cast__uno" src="./src/assets/cutouts/automaton-blu.webp" width="760" height="940" alt="" />
+      <img class="cast__uno" src="./src/assets/cutouts/automaton-giallo.webp" width="760" height="940" alt="" />
+      <img class="cast__uno" src="./src/assets/cutouts/automaton-rosso.webp" width="760" height="940" alt="" />
+    </div>
+
+    <p class="hero__ingresso"><b>Ingresso libero:</b> niente da installare, nessun account.</p>
+  </div>
+
+  <div class="hero__foto">
+    <picture data-registro>
+      <source media="(max-width: 40rem)" srcset="./src/assets/screens/stage-square.webp" width="1200" height="1200" />
+      <img
+        src="./src/assets/screens/stage-wide.webp"
+        width="2400"
+        height="1000"
+        alt="Un round a Piazza Grande, di sera: una fiammata corre lungo la prima fila e fa saltare le casse di fuochi d'artificio, mentre i quattro automi di latta si tengono alla larga, tra pali con fili di lampadine e gagliardetti."
+      />
+    </picture>
+  </div>
+</header>

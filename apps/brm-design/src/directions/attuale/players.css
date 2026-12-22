@@ -1,0 +1,248 @@
+/* ───────────────────────────── chi gioca? ───────────────────────────── */
+
+/* An example lobby: the seats as the game shows them. */
+.seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  gap: 1rem;
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The seats' colours (SEATS in src/content/game.ts), here too so they show without JavaScript. */
+.seat[data-seat='0'] {
+  --seat: #f0503c;
+}
+
+.seat[data-seat='1'] {
+  --seat: #3d8bff;
+}
+
+.seat[data-seat='2'] {
+  --seat: #ffc531;
+}
+
+.seat[data-seat='3'] {
+  --seat: #3ecf7a;
+}
+
+.seat {
+  --seat: var(--spark);
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
+  column-gap: 0.9rem;
+  align-items: center;
+  align-content: center;
+  min-height: 6.6rem;
+  padding: 1.25rem 1.1rem 1rem;
+  overflow: hidden;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--cream), var(--paper));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1.3rem;
+  box-shadow: 0 0.35rem 0 var(--night-deep);
+}
+
+/* The seat's colour, as a band along the top. */
+.seat::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.5rem;
+  background: var(--seat);
+  border-bottom: 0.13rem solid var(--ink);
+}
+
+.seat__portrait {
+  grid-row: span 2;
+  width: 4.2rem;
+  height: 4.2rem;
+}
+
+/* The portraits are drawn by script: without it, no empty box beside the text (the free
+   seat's dashed box is pure CSS and stays). */
+html:not(.js) .seat:not(.seat--free) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html:not(.js) .seat:not(.seat--free) .seat__portrait {
+  display: none;
+}
+
+.seat__who {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-l);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.seat__device {
+  font-size: var(--text-s);
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.seat--free {
+  color: var(--cream);
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(255, 244, 220, 0.42);
+  box-shadow: none;
+}
+
+.seat--free::before {
+  display: none;
+}
+
+.seat--free .seat__portrait {
+  border: 0.18rem dashed rgba(255, 244, 220, 0.38);
+  border-radius: 1.1rem;
+}
+
+.seat--free .seat__device {
+  color: var(--cream-dim);
+}
+
+/* ───────────── one keyboard, four seats ───────────── */
+
+.keys {
+  margin-top: clamp(3.5rem, 7vw, 5rem);
+}
+
+.keys__board {
+  margin-top: 1.6rem;
+}
+
+.kbd {
+  width: 100%;
+  height: auto;
+}
+
+.kbd__case {
+  fill: rgba(255, 244, 220, 0.035);
+  stroke: var(--cream-faint);
+  stroke-width: 2;
+}
+
+.kbd__plain {
+  fill: rgba(255, 244, 220, 0.07);
+  stroke: rgba(255, 244, 220, 0.13);
+  stroke-width: 1.5;
+}
+
+.key {
+  transition: opacity 200ms ease-out;
+}
+
+.key__side {
+  fill: var(--ink);
+}
+
+.key__top {
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+
+.key--move .key__top {
+  fill: var(--cream);
+}
+
+.key--action .key__top {
+  fill: var(--spark);
+}
+
+.key__label {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--ink);
+}
+
+.key__label--word {
+  font-size: 11.5px;
+}
+
+.key__arrow {
+  fill: var(--ink);
+}
+
+.keys__schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  gap: 1.4rem 2rem;
+  margin: 1.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keys__schemes li {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  padding-top: 0.9rem;
+  font-size: var(--text-s);
+  color: var(--cream-dim);
+  border-top: 0.13rem solid var(--cream-faint);
+  transition: opacity 200ms ease-out;
+}
+
+.keys__name {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1.1;
+  color: var(--cream);
+}
+
+/* Pointing at one scheme dims the other three: deeply on the keyboard, lightly in the
+   list, whose text stays readable (4.5:1 or more). */
+.keys[data-active='wasd'] .keys__board [data-scheme]:not([data-scheme='wasd']),
+.keys[data-active='ijkl'] .keys__board [data-scheme]:not([data-scheme='ijkl']),
+.keys[data-active='arrows'] .keys__board [data-scheme]:not([data-scheme='arrows']),
+.keys[data-active='numpad'] .keys__board [data-scheme]:not([data-scheme='numpad']) {
+  opacity: 0.28;
+}
+
+.keys[data-active='wasd'] .keys__schemes [data-scheme]:not([data-scheme='wasd']),
+.keys[data-active='ijkl'] .keys__schemes [data-scheme]:not([data-scheme='ijkl']),
+.keys[data-active='arrows'] .keys__schemes [data-scheme]:not([data-scheme='arrows']),
+.keys[data-active='numpad'] .keys__schemes [data-scheme]:not([data-scheme='numpad']) {
+  opacity: 0.65;
+}
+
+/* On phones the drawn keyboard would be too small to read: the list says it all. */
+@media (max-width: 48rem) {
+  .keys__board {
+    display: none;
+  }
+}
+
+.keys .note {
+  max-width: 44em;
+  margin-top: 1.6rem;
+  padding-left: 1rem;
+  border-left: 0.25rem solid var(--spark);
+}
+
+/* ───────────── controllers, computer, pause ───────────── */
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 2rem 3rem;
+  margin-top: clamp(3.5rem, 7vw, 5rem);
+}
+
+.more .heading-3 {
+  font-size: var(--text-xl);
+}
+
+.more p {
+  margin-top: 0.6rem;
+  color: var(--cream-dim);
+}

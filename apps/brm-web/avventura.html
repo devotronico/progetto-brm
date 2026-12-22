@@ -8,8 +8,8 @@
       name="description"
       content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso nove mondi da tre mappe, tra generatori di nemici e trappole."
     />
-    <meta name="theme-color" content="#141b3a" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#a79cc8" />
+    <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="it_IT" />
     <meta property="og:site_name" content="Miccia Corta" />
@@ -30,7 +30,7 @@
   <body>
     <a class="skip" href="#contenuto">Vai al contenuto</a>
 
-    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/base.css). -->
     <div class="bar">
       <a class="bar__brand" href="./">Miccia Corta</a>
       <nav class="bar__nav" aria-label="Sezioni">
@@ -43,59 +43,140 @@
     </div>
 
     <header class="page-head" id="inizio">
-      <div class="garland page-head__garland" aria-hidden="true"></div>
-
-      <div class="page-head__body">
-        <p class="page-head__back"><a class="link" href="./">Miccia Corta</a> · modalità</p>
-        <h1 class="page-head__title">Avventura</h1>
-        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di nove mondi.</p>
-        <p class="hero__text">
-          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: nove mondi da tre mappe, ognuno
-          con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
-        </p>
-        <div class="hero__actions">
-          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
-          <a class="link" href="#mondi">I nove mondi</a>
+      <div class="head" data-board="AVVENTURA" data-board-narrow="AVVEN TURA">
+        <canvas class="board" aria-hidden="true"></canvas>
+        <div class="hero__body" data-slab>
+          <h1 class="logo">Avventura</h1>
+          <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di nove mondi.</p>
+          <p class="hero__text">
+            Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: nove mondi da tre mappe,
+            ognuno con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
+          </p>
+          <div class="hero__actions">
+            <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+            <a class="link" href="#mondi">I nove mondi</a>
+          </div>
+          <p class="page-head__back">Una modalità di <a class="link" href="./">Miccia Corta</a></p>
         </div>
       </div>
 
       <ol class="route page-head__route" aria-label="I nove mondi, in ordine">
         <li class="route__stop" data-enemy="zombie">
-          <a href="#mondo-1"><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a>
+          <a href="#mondo-1"
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-1.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a
+          >
         </li>
         <li class="route__stop" data-enemy="ghost">
-          <a href="#mondo-2"><span class="route__number">2</span> <span class="route__name">La Villa Stregata</span></a>
+          <a href="#mondo-2"
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-2.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">2</span> <span class="route__name">La Villa Stregata</span></a
+          >
         </li>
         <li class="route__stop" data-enemy="pulcinella">
           <a href="#mondo-3"
-            ><span class="route__number">3</span> <span class="route__name">Napoli a Capodanno</span></a
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-3.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">3</span> <span class="route__name">Napoli a Capodanno</span></a
           >
         </li>
         <li class="route__stop" data-enemy="slime">
           <a href="#mondo-4"
-            ><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-4.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">4</span> <span class="route__name">Il Regno Incantato</span></a
           >
         </li>
         <li class="route__stop" data-enemy="snowman">
           <a href="#mondo-5"
-            ><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-5.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">5</span> <span class="route__name">La Montagna Innevata</span></a
           >
         </li>
         <li class="route__stop" data-enemy="mummy">
           <a href="#mondo-6"
-            ><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-6.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">6</span> <span class="route__name">Il Deserto dei Faraoni</span></a
           >
         </li>
         <li class="route__stop" data-enemy="alien">
-          <a href="#mondo-7"><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a>
+          <a href="#mondo-7"
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-7.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">7</span> <span class="route__name">Il Pianeta Alieno</span></a
+          >
         </li>
         <li class="route__stop" data-enemy="vampire">
           <a href="#mondo-8"
-            ><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-8.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">8</span> <span class="route__name">Il Castello del Vampiro</span></a
           >
         </li>
         <li class="route__stop" data-enemy="robot">
-          <a href="#mondo-9"><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a>
+          <a href="#mondo-9"
+            ><img
+              class="route__shot"
+              src="./src/assets/tiles/world-9.webp"
+              width="560"
+              height="315"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            /><span class="route__number">9</span> <span class="route__name">Il Laboratorio</span></a
+          >
         </li>
       </ol>
     </header>
@@ -967,7 +1048,6 @@
       </section>
 
       <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
-        <div class="garland closing__garland" aria-hidden="true"></div>
         <div class="wrap closing__body">
           <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
           <p class="lead closing__lead">

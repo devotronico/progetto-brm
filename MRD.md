@@ -60,7 +60,7 @@ I bisogni sono dedotti da ciò che il gioco offre _(da confermare)_. I requisiti
 - **Che cos'è:** «Miccia Corta», gioco d'arena in 3D originale per 2-4 giocatori, sullo stesso schermo o in rete (`apps/brm-game/README.md`); nell'Avventura da 1 a 4 giocatori insieme ([PRD](./PRD.md) RF-36).
 - **Tono:** festa di paese di sera, automi di latta a molla, mortaretti al posto delle bombe ([PRD di `brm-game`](./apps/brm-game/PRD.md) §3; [PRD](./PRD.md) §5).
 - **Motto in gioco:** «La sagra dei botti: l'ultimo automa in piedi vince!» (`apps/brm-game/src/app/strings.ts`), ripreso nell'apertura della landing page.
-- **Presentazione:** la landing page si apre con la miccia del logo che brucia fino a diventare corta e con i fuochi della sagra sopra il palco del gioco; poi fa provare la regola principale e mostra le arene vere ([PRD di `brm-web`](./apps/brm-web/PRD.md) §3.3).
+- **Presentazione:** la landing page è il campo di gioco visto dall'alto: si apre con il nome scritto con le casse, che un mortaretto fa saltare e chi arriva può far saltare di nuovo; poi fa provare la regola principale e mostra le arene vere ([PRD di `brm-web`](./apps/brm-web/PRD.md) §3.3).
 
 Elementi che distinguono il gioco, per come li presenta il codice:
 

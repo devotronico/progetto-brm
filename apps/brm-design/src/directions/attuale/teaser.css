@@ -1,0 +1,40 @@
+/* ───────────────────────────── invitations to the inner pages ───────────────────────────── */
+
+/* Home page: what the page is about and the button to it, then what it holds; side by side
+   from 62rem. */
+.teaser {
+  display: grid;
+  gap: 2.6rem;
+}
+
+.teaser .button {
+  margin-top: 1.8rem;
+}
+
+@media (min-width: 62rem) {
+  .teaser {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 3rem;
+  }
+}
+
+/* ───────────── players: the two ways to play together ───────────── */
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.8rem 2.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ways .heading-3 {
+  font-size: var(--text-xl);
+}
+
+.ways p {
+  margin-top: 0.6rem;
+  color: var(--cream-dim);
+}

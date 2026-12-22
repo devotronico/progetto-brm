@@ -1,0 +1,266 @@
+/* ───────────────────────────── gioca online ───────────────────────────── */
+
+/* The example room, the three steps, the voices; from 62rem the steps go beside the other two. */
+.online {
+  display: grid;
+  gap: clamp(2.25rem, 4vw, 3rem);
+  margin-top: clamp(2rem, 4vw, 3rem);
+}
+
+/* One under the other, neither stretches past a readable width. */
+.room,
+.online__how,
+.voice {
+  max-width: 42rem;
+}
+
+@media (min-width: 62rem) {
+  .online {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+
+  .room,
+  .online__how {
+    max-width: none;
+  }
+
+  .online__how {
+    grid-row: span 2;
+  }
+}
+
+/* ───────────── the example room: the game's room screen, in small ───────────── */
+
+/* Outlined on the night like the drawn keyboard: a picture of the game, not a sheet to use. */
+.room {
+  container: room / inline-size;
+  padding: clamp(1rem, 0.7rem + 1.2vw, 1.5rem);
+  background: rgba(255, 244, 220, 0.035);
+  border: 0.13rem solid var(--cream-faint);
+  border-radius: 1.75rem;
+}
+
+.room__head {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.room__badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.room__title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--cream);
+  text-shadow:
+    0 0.055em 0 var(--ember-deep),
+    0 0.115em 0 var(--night-deep);
+}
+
+/* The room code as the game shows it, big enough to be read aloud across the room. Less
+   padding on the right: the letter spacing follows the last letter too. */
+.room__code {
+  padding: 0.08em 0.15em 0.12em 0.45em;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.4rem);
+  line-height: 1.15;
+  letter-spacing: 0.3em;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffe98f, var(--spark));
+  border: 0.2rem solid var(--ink);
+  border-radius: 1rem;
+  box-shadow: 0 0.35rem 0 var(--ink);
+}
+
+.room__share {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.room__link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--cream);
+  overflow-wrap: anywhere;
+}
+
+.room__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  color: var(--cream-dim);
+}
+
+.room__chooser {
+  color: var(--spark);
+}
+
+/* Icons drawn by script (src/ui/decorate.ts): without it, no empty box beside the words. */
+.room__icon,
+.seat__icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.room__icon:empty,
+.seat__icon:empty {
+  display: none;
+}
+
+.room__icon {
+  color: var(--spark);
+}
+
+.room__icon svg,
+.seat__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The seats of the lobby (players.css), a size smaller: two by two, one under the other
+   when the room is narrow. */
+.room__seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container room (max-width: 27rem) {
+  .room__seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room .seat {
+  grid-template-columns: 3.3rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  min-height: 5.4rem;
+  padding: 1.1rem 0.9rem 0.8rem;
+  border-radius: 1.1rem;
+}
+
+.room .seat__portrait {
+  width: 3.3rem;
+  height: 3.3rem;
+}
+
+.room .seat__who {
+  font-size: var(--text-m);
+}
+
+/* A player of another computer: "In rete" and the ping, in ember as in the game. */
+.seat .seat__device--remote {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--ember-ink);
+}
+
+/* ───────────── the steps ───────────── */
+
+.steps {
+  display: grid;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+/* Numbered like the rules (play.css), inverted for the night: cream token, ink figure. */
+.steps li {
+  position: relative;
+  padding-left: 3.2rem;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: -0.15rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: 50%;
+}
+
+.steps__title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--cream);
+}
+
+.steps p {
+  margin-top: 0.4rem;
+  color: var(--cream-dim);
+}
+
+.online__note {
+  max-width: 44em;
+  margin-top: 1.8rem;
+  padding-left: 1rem;
+  border-left: 0.25rem solid var(--spark);
+}
+
+/* ───────────── the voices ───────────── */
+
+.voice {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1rem;
+}
+
+/* The microphone as the game lights it when it is on (.mc-room__mic, .mc-voice). */
+.voice__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.3rem;
+  height: 3.3rem;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+  border: 0.18rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.25rem 0 var(--night-deep);
+}
+
+/* Drawn by script: without it, no empty badge beside the words. */
+.voice__badge:empty {
+  display: none;
+}
+
+.voice__badge svg {
+  width: 58%;
+  height: 58%;
+}
+
+.voice p {
+  margin-top: 0.4rem;
+  color: var(--cream-dim);
+}

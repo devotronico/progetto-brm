@@ -1,0 +1,224 @@
+/* What the three new directions have in common: resets and helpers, no look. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--bar-height) + 1.5rem);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+p,
+h1,
+h2,
+h3,
+h4,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+main:focus {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.6rem 1.1rem;
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* The bar on every page: always in view, only the call to action on the narrowest phones. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  min-height: var(--bar-height);
+  padding: 0.45rem var(--gutter);
+}
+
+.bar__brand {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar__nav {
+  display: flex;
+  gap: 1.6rem;
+  margin-left: auto;
+}
+
+.bar__nav a {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 57rem) {
+  .bar__nav {
+    display: none;
+  }
+
+  .bar .button {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 22rem) {
+  .bar__brand {
+    display: none;
+  }
+}
+
+/* The note for touch screens under the call to action. */
+.hero__touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hero__touch {
+    display: block;
+  }
+}
+
+/* Icons drawn by script: without it, no empty boxes. */
+.room__icon:empty,
+.seat__icon:empty,
+.voice__badge:empty {
+  display: none;
+}
+
+.room__icon svg,
+.seat__icon svg,
+.voice__badge svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Signature colour of each enemy, and of the world it belongs to: the game's. */
+[data-enemy='zombie'] {
+  --enemy: #86d94a;
+}
+
+[data-enemy='ghost'] {
+  --enemy: #a3b4ff;
+}
+
+[data-enemy='pulcinella'] {
+  --enemy: #f4efe2;
+}
+
+[data-enemy='slime'] {
+  --enemy: #f25fd0;
+}
+
+[data-enemy='snowman'] {
+  --enemy: #cfeaff;
+}
+
+[data-enemy='mummy'] {
+  --enemy: #e6c98a;
+}
+
+[data-enemy='alien'] {
+  --enemy: #5fe3f0;
+}
+
+[data-enemy='vampire'] {
+  --enemy: #f0415c;
+}
+
+[data-enemy='robot'] {
+  --enemy: #ff9a3c;
+}
+
+/* The seats' colours, here too so they show without JavaScript. */
+.seat[data-seat='0'] {
+  --seat: #f0503c;
+}
+
+.seat[data-seat='1'] {
+  --seat: #3d8bff;
+}
+
+.seat[data-seat='2'] {
+  --seat: #ffc531;
+}
+
+.seat[data-seat='3'] {
+  --seat: #3ecf7a;
+}
+
+/* Reduced motion: every animation jumps to its end and transitions are instant. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}

@@ -8,8 +8,8 @@
       name="description"
       content="Chi gioca a Miccia Corta: da 2 a 4 giocatori sullo stesso schermo, con tastiere e controller, oppure online in una stanza privata, ognuno dal suo computer. Comandi, avversari del computer e inviti."
     />
-    <meta name="theme-color" content="#141b3a" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#a79cc8" />
+    <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="it_IT" />
     <meta property="og:site_name" content="Miccia Corta" />
@@ -30,7 +30,7 @@
   <body>
     <a class="skip" href="#contenuto">Vai al contenuto</a>
 
-    <!-- Slim bar with the sections and the call to action: always in view (src/styles/hero.css). -->
+    <!-- Slim bar with the sections and the call to action: always in view (src/styles/base.css). -->
     <div class="bar">
       <a class="bar__brand" href="./">Miccia Corta</a>
       <nav class="bar__nav" aria-label="Sezioni">
@@ -44,19 +44,20 @@
     </div>
 
     <header class="page-head" id="inizio">
-      <div class="garland page-head__garland" aria-hidden="true"></div>
-
-      <div class="page-head__body">
-        <p class="page-head__back"><a class="link" href="./">Miccia Corta</a></p>
-        <h1 class="page-head__title">Giocatori</h1>
-        <p class="hero__motto">Quattro posti, sullo stesso schermo o online.</p>
-        <p class="hero__text">
-          Davanti allo stesso computer, con tastiere e controller, oppure ognuno dal suo, in una stanza privata. Qui
-          trovi i tasti di ogni posto e i passi per invitare gli amici.
-        </p>
-        <div class="hero__actions">
-          <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
-          <a class="link" href="#online">Come si gioca online</a>
+      <div class="head" data-board="GIOCATORI" data-board-narrow="GIOCA TORI">
+        <canvas class="board" aria-hidden="true"></canvas>
+        <div class="hero__body" data-slab>
+          <h1 class="logo">Giocatori</h1>
+          <p class="hero__motto">Quattro posti, sullo stesso schermo o online.</p>
+          <p class="hero__text">
+            Davanti allo stesso computer, con tastiere e controller, oppure ognuno dal suo, in una stanza privata. Qui
+            trovi i tasti di ogni posto e i passi per invitare gli amici.
+          </p>
+          <div class="hero__actions">
+            <a class="button button--primary" href="%GAME_URL%">Gioca nel browser</a>
+            <a class="link" href="#online">Come si gioca online</a>
+          </div>
+          <p class="page-head__back">Torna a <a class="link" href="./">Miccia Corta</a></p>
         </div>
       </div>
     </header>
@@ -74,17 +75,17 @@
 
           <ul class="seats" aria-label="Esempio di sala d'attesa">
             <li class="seat" data-seat="0">
-              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__portrait" aria-hidden="true"></span>
               <span class="seat__who"><span class="tag">G1</span> Rosso</span>
               <span class="seat__device">Tastiera · WASD</span>
             </li>
             <li class="seat" data-seat="1">
-              <span class="seat__portrait" data-portrait="human"></span>
+              <span class="seat__portrait" aria-hidden="true"></span>
               <span class="seat__who"><span class="tag">G2</span> Blu</span>
               <span class="seat__device">Controller 1</span>
             </li>
             <li class="seat" data-seat="2">
-              <span class="seat__portrait" data-portrait="cpu"></span>
+              <span class="seat__portrait" aria-hidden="true"></span>
               <span class="seat__who"><span class="tag">CPU</span> Giallo</span>
               <span class="seat__device">Automa del paese</span>
             </li>
@@ -182,26 +183,26 @@
               </div>
               <ul class="room__seats" aria-label="Posti della stanza">
                 <li class="seat" data-seat="0">
-                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__portrait" aria-hidden="true"></span>
                   <span class="seat__who"><span class="tag">G1</span> Rosso</span>
                   <span class="seat__device">Tastiera · WASD</span>
                 </li>
                 <li class="seat" data-seat="1">
-                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__portrait" aria-hidden="true"></span>
                   <span class="seat__who"><span class="tag">G2</span> Blu</span>
                   <span class="seat__device seat__device--remote"
                     ><span class="seat__icon" data-icon="online"></span>In rete · 38 ms</span
                   >
                 </li>
                 <li class="seat" data-seat="2">
-                  <span class="seat__portrait" data-portrait="human"></span>
+                  <span class="seat__portrait" aria-hidden="true"></span>
                   <span class="seat__who"><span class="tag">G3</span> Giallo</span>
                   <span class="seat__device seat__device--remote"
                     ><span class="seat__icon" data-icon="online"></span>In rete · 61 ms</span
                   >
                 </li>
                 <li class="seat" data-seat="3">
-                  <span class="seat__portrait" data-portrait="cpu"></span>
+                  <span class="seat__portrait" aria-hidden="true"></span>
                   <span class="seat__who"><span class="tag">CPU</span> Verde</span>
                   <span class="seat__device">Automa del paese</span>
                 </li>
@@ -256,7 +257,6 @@
       </section>
 
       <section class="section closing" id="gioca" aria-labelledby="gioca-titolo">
-        <div class="garland closing__garland" aria-hidden="true"></div>
         <div class="wrap closing__body">
           <h2 class="title closing__title" id="gioca-titolo">Accendi la miccia</h2>
           <p class="lead closing__lead">
