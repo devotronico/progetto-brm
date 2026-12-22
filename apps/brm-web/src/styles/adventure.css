@@ -26,16 +26,20 @@
   --enemy: #5fe3f0;
 }
 
+[data-enemy='vampire'] {
+  --enemy: #f0415c;
+}
+
 [data-enemy='robot'] {
   --enemy: #ff9a3c;
 }
 
-/* ───────────── the route: the seven worlds in order, strung on a fuse ───────────── */
+/* ───────────── the route: the eight worlds in order, strung on a fuse ───────────── */
 
 .route {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 0.6rem;
   margin: 0;
   padding: 0;
@@ -47,8 +51,8 @@
   content: '';
   position: absolute;
   top: 1.45rem;
-  left: 10%;
-  right: 10%;
+  left: 7%;
+  right: 7%;
   border-top: 0.2rem dashed var(--spark-deep);
 }
 
@@ -97,7 +101,7 @@
 }
 
 /* Narrow: one stop under the other, the fuse down the left. */
-@media (max-width: 40rem) {
+@media (max-width: 52rem) {
   .route {
     grid-template-columns: none;
     gap: 0.7rem;
@@ -222,7 +226,7 @@
   margin: clamp(2.8rem, 2rem + 3vw, 4rem) auto 0;
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 52rem) {
   .page-head__route {
     width: fit-content;
   }
@@ -310,7 +314,7 @@
   color: var(--spark);
 }
 
-/* ───────────── the seven worlds ───────────── */
+/* ───────────── the eight worlds ───────────── */
 
 .worlds {
   display: grid;

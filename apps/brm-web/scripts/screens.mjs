@@ -11,7 +11,7 @@
  *   enemy-<kind>.webp   800x600    every enemy of the custom maps (kinds of ENEMY_KINDS in
  *                                  apps/brm-game/src/config.ts) in close-up, with what it
  *                                  leaves behind on the floor next to it
- *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-7, worlds of
+ *   world-<n>.webp      1600x900   a map of every world of the adventure (n = 1-8, worlds of
  *                                  apps/brm-game/src/sim/adventure.ts) from the game camera,
  *                                  with its enemy generator, its enemies and its traps
  *
@@ -75,7 +75,7 @@ const arenaShot = (arena, seed, tick) => ({
 });
 
 /**
- * A map of the adventure from the game camera: `world` 1-7 and `map` 1-3 of that world,
+ * A map of the adventure from the game camera: `world` 1-8 and `map` 1-3 of that world,
  * at the tick `tick` of the round played with `seed`. `warn` and `strike` list the traps
  * (indices in the map) shown warning and striking in the picture.
  */
@@ -111,7 +111,7 @@ const enemyShot = (kind, cast, focus, zoom = 2.3) => ({
  * tick: the moment; camera: 'game' or 'attract', the latter with the orbit angle
  * (radians, 0 = from the south side) and a zoom; quality: of the WebP; enemy: a
  * staged close-up instead of a moment of the round (enemyShot); adventure: a stage of
- * the adventure (0-20) played instead of the arena, with `traps` (worldShot).
+ * the adventure (0-23) played instead of the arena, with `traps` (worldShot).
  */
 const SHOTS = [
   {
@@ -148,7 +148,8 @@ const SHOTS = [
   worldShot(4, 1, 7, 900, [0, 3], [1]),
   worldShot(5, 1, 7, 900, [0, 3], [1]),
   worldShot(6, 1, 7, 900, [0, 3], [1]),
-  worldShot(7, 1, 7, 900, [0, 3], [1]),
+  worldShot(7, 1, 59, 1277, [0, 3], [1]),
+  worldShot(8, 1, 7, 900, [0, 3], [1]),
   // Headings: 0 up, 1 right, 2 down (towards the camera), 3 left.
   enemyShot(
     'zombie',
@@ -203,6 +204,17 @@ const SHOTS = [
       ['portal', 8, 4],
     ],
     [7.5, 3.5],
+  ),
+  // Flesh, its eyes lit by the power of the mist; mist; and the bat a blast turns it into.
+  enemyShot(
+    'vampire',
+    [
+      ['vampire', 7, 3, { dir: 2, moving: true }],
+      ['vampire', 8, 3, { dir: 2, moving: true, mistTicks: 200, powerTicks: 800 }],
+      ['vampire', 6, 3, { dir: 2, moving: true, bat: true, bats: 0 }],
+    ],
+    [7, 3.2],
+    2.1,
   ),
   enemyShot(
     'robot',

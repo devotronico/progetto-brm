@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di sette mondi</title>
+    <title>Avventura — Miccia Corta: da 1 a 4 giocatori insieme contro i nemici di otto mondi</title>
     <meta
       name="description"
-      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso sette mondi da tre mappe, tra generatori di nemici e trappole."
+      content="La modalità Avventura di Miccia Corta: da 1 a 4 automi di latta dalla stessa parte, sullo stesso schermo o online, attraverso otto mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <meta name="theme-color" content="#141b3a" />
     <meta name="color-scheme" content="dark" />
@@ -16,7 +16,7 @@
     <meta property="og:title" content="Miccia Corta — Avventura" />
     <meta
       property="og:description"
-      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso sette mondi da tre mappe, tra generatori di nemici e trappole."
+      content="Da 1 a 4 automi di latta dalla stessa parte, attraverso otto mondi da tre mappe, tra generatori di nemici e trappole."
     />
     <link
       rel="icon"
@@ -48,18 +48,18 @@
       <div class="page-head__body">
         <p class="page-head__back"><a class="link" href="./">Miccia Corta</a> · modalità</p>
         <h1 class="page-head__title">Avventura</h1>
-        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di sette mondi.</p>
+        <p class="hero__motto">Tutti dalla stessa parte, contro i nemici di otto mondi.</p>
         <p class="hero__text">
-          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: sette mondi da tre mappe, ognuno
+          Da 1 a 4 giocatori, sullo stesso schermo o online, senza automi del computer: otto mondi da tre mappe, ognuno
           con il suo nemico, le sue trappole e la sua musica. Si sbloccano uno dopo l'altro.
         </p>
         <div class="hero__actions">
           <a class="button button--primary" href="%GAME_URL%" data-hero-cta>Gioca nel browser</a>
-          <a class="link" href="#mondi">I sette mondi</a>
+          <a class="link" href="#mondi">Gli otto mondi</a>
         </div>
       </div>
 
-      <ol class="route page-head__route" aria-label="I sette mondi, in ordine">
+      <ol class="route page-head__route" aria-label="Gli otto mondi, in ordine">
         <li class="route__stop" data-enemy="zombie">
           <a href="#mondo-1"><span class="route__number">1</span> <span class="route__name">Il Cimitero</span></a>
         </li>
@@ -84,8 +84,13 @@
         <li class="route__stop" data-enemy="alien">
           <a href="#mondo-6"><span class="route__number">6</span> <span class="route__name">Il Pianeta Alieno</span></a>
         </li>
+        <li class="route__stop" data-enemy="vampire">
+          <a href="#mondo-7"
+            ><span class="route__number">7</span> <span class="route__name">Il Castello del Vampiro</span></a
+          >
+        </li>
         <li class="route__stop" data-enemy="robot">
-          <a href="#mondo-7"><span class="route__number">7</span> <span class="route__name">Il Laboratorio</span></a>
+          <a href="#mondo-8"><span class="route__number">8</span> <span class="route__name">Il Laboratorio</span></a>
         </li>
       </ol>
     </header>
@@ -123,7 +128,7 @@
                 </p>
               </li>
               <li>
-                <h3 class="quest__title">Liberate i sette mondi</h3>
+                <h3 class="quest__title">Liberate gli otto mondi</h3>
                 <p>
                   Superata l'ultima mappa di un mondo si sblocca il successivo, e il browser se lo ricorda: la prossima
                   volta potete partire da lì.
@@ -157,7 +162,7 @@
 
       <section class="section" id="mondi" aria-labelledby="mondi-titolo">
         <div class="wrap">
-          <h2 class="title" id="mondi-titolo">I sette mondi</h2>
+          <h2 class="title" id="mondi-titolo">Gli otto mondi</h2>
           <p class="lead">
             Tre mappe per mondo, tutte di 21 × 17 caselle, la misura più grande. Il generatore sta in alto, al centro;
             voi partite affiancati in basso.
@@ -532,10 +537,73 @@
                 </table>
               </div>
             </li>
-            <li class="world" id="mondo-7" data-enemy="robot">
+            <li class="world" id="mondo-7" data-enemy="vampire">
               <div class="world__shot">
                 <img
                   src="./src/assets/screens/world-7.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Il cortile del castello, la prima mappa del Castello del Vampiro, dall'alto: cappelle di pietra con le vetrate accese e bare di mogano su un pavimento a rosoni, la bara aperta del generatore in alto con i vampiri attorno, uno dei quali è nebbia, una lancia affondata lungo una fila, altre due file segnate dall'avviso e gli scoppi di due automi, uno verde e uno giallo."
+                />
+              </div>
+              <div class="world__info">
+                <p class="world__number">Mondo 7</p>
+                <h3 class="world__name">Il Castello del Vampiro</h3>
+                <p class="world__blurb">Luna rossa, vetrate e vampiri: occhio alle lance delle armature.</p>
+                <dl class="world__facts">
+                  <div>
+                    <dt>Nemico</dt>
+                    <dd><a class="link" href="#nemico-vampire">Vampiro</a></dd>
+                  </div>
+                  <div>
+                    <dt>Trappola</dt>
+                    <dd>
+                      <strong>Lancia dell'armatura</strong>: un'armatura in un muro affonda la lancia lungo la fila
+                      davanti, fino a 6 caselle.
+                    </dd>
+                  </div>
+                </dl>
+                <table class="world__maps">
+                  <caption class="visually-hidden">
+                    Le mappe del Castello del Vampiro
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mappa</th>
+                      <th scope="col">Colpi al generatore</th>
+                      <th scope="col">Nemici al via</th>
+                      <th scope="col">Trappole</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-1</span> Il cortile del castello</th>
+                      <td>5</td>
+                      <td>3</td>
+                      <td>4</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-2</span> La sala delle armature</th>
+                      <td>6</td>
+                      <td>3</td>
+                      <td>6</td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="world__stage">7-3</span> Il sepolcro del Conte</th>
+                      <td>6</td>
+                      <td>5</td>
+                      <td>6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </li>
+            <li class="world" id="mondo-8" data-enemy="robot">
+              <div class="world__shot">
+                <img
+                  src="./src/assets/screens/world-8.webp"
                   width="1600"
                   height="900"
                   loading="lazy"
@@ -544,7 +612,7 @@
                 />
               </div>
               <div class="world__info">
-                <p class="world__number">Mondo 7</p>
+                <p class="world__number">Mondo 8</p>
                 <h3 class="world__name">Il Laboratorio</h3>
                 <p class="world__blurb">Fabbriche, server e robot: le barriere laser non perdonano.</p>
                 <dl class="world__facts">
@@ -574,19 +642,19 @@
                   </thead>
                   <tbody>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-1</span> La catena di montaggio</th>
+                      <th scope="row"><span class="world__stage">8-1</span> La catena di montaggio</th>
                       <td>5</td>
                       <td>3</td>
                       <td>6</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-2</span> Il deposito</th>
+                      <th scope="row"><span class="world__stage">8-2</span> Il deposito</th>
                       <td>6</td>
                       <td>4</td>
                       <td>4</td>
                     </tr>
                     <tr>
-                      <th scope="row"><span class="world__stage">7-3</span> Il nucleo dell’IA</th>
+                      <th scope="row"><span class="world__stage">8-3</span> Il nucleo dell’IA</th>
                       <td>7</td>
                       <td>5</td>
                       <td>4</td>
@@ -604,7 +672,7 @@
           <h2 class="title" id="nemici-titolo">I nemici</h2>
           <p class="lead">
             Ogni mondo ha il suo nemico. Attaccano tutti gli automi, e un morso ti mette fuori; uno scoppio li elimina,
-            ma quello che lasciano resta in campo. Gli stessi nemici, fino a 12, si mettono anche nelle mappe che
+            ma quasi tutti lasciano qualcosa in campo. Gli stessi nemici, fino a 12, si mettono anche nelle mappe che
             disegni con l'Editor di mappe del gioco.
           </p>
 
@@ -748,10 +816,35 @@
                 Lascia un portale fino a fine round: chi ci passa finisce su una casella libera a caso.
               </p>
             </li>
+            <li class="enemy" id="nemico-vampire" data-enemy="vampire">
+              <h3 class="enemy__name">Vampiro</h3>
+              <p class="enemy__motto">Ti insegue, si fa nebbia e pipistrello.</p>
+              <p class="enemy__world"><a class="link" href="#mondo-7">Mondo 7 · Il Castello del Vampiro</a></p>
+              <div class="enemy__shot">
+                <img
+                  src="./src/assets/screens/enemy-vampire.webp"
+                  width="800"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Tre vampiri in primo piano tra i pilastri di Piazza Grande: al centro uno con il mantello nero dal collo rosso e gli occhi accesi; a destra lo stesso fatto di nebbia, trasparente; a sinistra il suo pipistrello, viola con le ali rosse."
+                />
+              </div>
+              <p class="enemy__text">
+                Cammina dritto, gira quando trova un muro e, se ti vede fino a sei caselle, ti insegue. Con un
+                mortaretto a una o due caselle diventa nebbia per 5 secondi: gli scoppi non le fanno niente, ti segue
+                anche quando non ti vede e ti elimina se ti tocca. Il potere torna dopo 15 secondi, e finché ce l'ha ha
+                gli occhi accesi.
+              </p>
+              <p class="enemy__leaves">
+                Il primo scoppio che lo prende lo trasforma in pipistrello: veloce, non morde, ma se ti tocca ti toglie
+                tutti i potenziamenti e torna vampiro. Il secondo lo elimina, e non lascia niente.
+              </p>
+            </li>
             <li class="enemy" id="nemico-robot" data-enemy="robot">
               <h3 class="enemy__name">Robot</h3>
               <p class="enemy__motto">Spara missili, calcia, lascia una mina.</p>
-              <p class="enemy__world"><a class="link" href="#mondo-7">Mondo 7 · Il Laboratorio</a></p>
+              <p class="enemy__world"><a class="link" href="#mondo-8">Mondo 8 · Il Laboratorio</a></p>
               <div class="enemy__shot">
                 <img
                   src="./src/assets/screens/enemy-robot.webp"
