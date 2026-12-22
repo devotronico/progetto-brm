@@ -29,7 +29,7 @@ Le versioni dichiarate con un intervallo sono riportate come major.minor. La ver
 | Vite (bundler Rolldown)                                                               | 8.4                    | catalog; `apps/brm-game` e `apps/brm-web`                            |
 | Vitest                                                                                | 5.1                    | catalog; `apps/brm-game` e `apps/brm-web`                            |
 | three.js, `@types/three`                                                              | 0.187, 0.187           | `apps/brm-game`                                                      |
-| TypeScript, compilatore `tsc`                                                         | 7.0                    | catalog, voce `@typescript/native`; `apps/brm-game` e `apps/brm-web` |
+| TypeScript, compilatore `tsc`                                                         | 7.1                    | catalog, voce `@typescript/native`; `apps/brm-game` e `apps/brm-web` |
 | TypeScript, API JavaScript                                                            | 6.0                    | catalog, voce `typescript`; root e `packages/eslint-config`          |
 | ESLint                                                                                | 10.16                  | catalog; `apps/brm-game`, `apps/brm-web` e `packages/eslint-config`  |
 | typescript-eslint, `@eslint/js`                                                       | 8.76, 10.0             | `packages/eslint-config`                                             |
@@ -210,13 +210,13 @@ Nessun alias: `paths` non è definito. Il codice importa con percorsi relativi. 
 
 | Dipendenza           | Risolve a                                               | Fornisce                         | Chi la dichiara                 |
 | -------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------- |
-| `@typescript/native` | `npm:typescript@^7.0.2` (installata 7.0.2)              | Il comando `tsc`, TypeScript 7   | `apps/brm-game`, `apps/brm-web` |
+| `@typescript/native` | `npm:typescript@^7.1.2` (installata 7.1.2)              | Il comando `tsc`, TypeScript 7   | `apps/brm-game`, `apps/brm-web` |
 | `typescript`         | `npm:@typescript/typescript6@^6.0.2` (installata 6.0.2) | L'API JavaScript di TypeScript 6 | root, `packages/eslint-config`  |
 
 - `@typescript/typescript6` è un involucro: il suo `lib/` contiene solo moduli che riesportano `@typescript/old`, cioè `typescript@6.0.3`.
 - `pnpm check-types` e lo script `build` eseguono `tsc --noEmit` con TypeScript 7.
 - typescript-eslint, in `packages/eslint-config`, usa l'API di TypeScript 6.
-- `@typescript/native` la dichiarano le app, che eseguono `tsc`, e mai la root: a root pnpm la userebbe per la peer facoltativa `@typescript/native` di typescript-eslint 8.75, che chiede TypeScript 7.1 o successivo, e segnalerebbe una peer non soddisfatta. È nel catalog perché la dichiarano due workspace, `brm-game` e `brm-web`.
+- `@typescript/native` la dichiarano le app, che eseguono `tsc`, e mai la root: a root pnpm la collegherebbe alla peer facoltativa `@typescript/native` di typescript-eslint, che qui lavora con l'API di TypeScript 6. Quella peer chiede TypeScript 7.1 o successivo: con la 7.0 risultava anche non soddisfatta. È nel catalog perché la dichiarano due workspace, `brm-game` e `brm-web`.
 - Vite e Vitest traspilano il TypeScript senza controllare i tipi: per questo lo script `build` esegue prima `tsc --noEmit`. `pnpm test` non controlla i tipi.
 - VS Code: `.vscode/settings.json` punta a `node_modules\typescript\lib`, che non contiene `tsserver.js`; l'editor ripiega sul TypeScript incluso (PN-06).
 

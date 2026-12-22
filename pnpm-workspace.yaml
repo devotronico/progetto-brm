@@ -17,11 +17,11 @@ catalog:
   # TypeScript 7 e 6 affiancati: "@typescript/native" fornisce il binario `tsc`
   # (TS 7), "typescript" l'API JS di TS 6 per typescript-eslint e per l'SDK di
   # VS Code (vedi TSD.md, §8.4).
-  # "@typescript/native" la dichiarano le app (brm-game, brm-web), mai la root:
-  # pnpm la userebbe per la peer facoltativa "@typescript/native" di
-  # typescript-eslint, che chiede TS >= 7.1, e segnalerebbe una peer non
-  # soddisfatta.
-  '@typescript/native': npm:typescript@^7.0.2
+  # "@typescript/native" la dichiarano solo le app (brm-game, brm-web), che
+  # eseguono `tsc`, mai la root: pnpm la collegherebbe alla peer facoltativa
+  # "@typescript/native" di typescript-eslint, che lavora con l'API di TS 6.
+  # Quella peer chiede TS >= 7.1: con TS 7.0 risultava anche non soddisfatta.
+  '@typescript/native': npm:typescript@^7.1.2
   eslint: ^10.16.0
   # API TS 6, vedi "@typescript/native".
   typescript: npm:@typescript/typescript6@^6.0.2

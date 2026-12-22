@@ -105,7 +105,7 @@ Ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la
 - **`catalogMode: strict`**: `pnpm add <pacchetto>@<versione>` fuori dal range del catalog fallisce con `ERR_PNPM_CATALOG_VERSION_MISMATCH`; una dipendenza nuova aggiunta con `pnpm add` entra nel catalog, anche se la usa un solo workspace.
 - **Aggiornare**: cambia la riga del catalog e lancia `pnpm install`, oppure `pnpm up -r --latest <pacchetto>` passando solo pacchetti del catalog, che aggiorna il catalog e non tocca i `package.json`.
 - **Dipendenze di un solo workspace** (fuori dal catalog, es. `turbo`, `three`, `@types/three`, `playwright-core`): versione a mano nel loro `package.json`, poi `pnpm install`. Con `catalogMode: strict`, `pnpm up -r --latest <pacchetto>` le sposta nel catalog e scrive `"catalog:"` nel `package.json`: se succede, rimetti la versione nel `package.json` e togli la riga dal catalog. Per lo stesso motivo non lanciare `pnpm up -r --latest` senza elencare i pacchetti.
-- **`@typescript/native` solo nelle app**: la dichiarano `brm-game` e `brm-web`, mai la root. Nella root pnpm la userebbe per la peer facoltativa `@typescript/native` di typescript-eslint, che chiede TypeScript 7.1 o successivo, e `pnpm install` segnalerebbe una peer non soddisfatta.
+- **`@typescript/native` solo nelle app**: la dichiarano `brm-game` e `brm-web`, mai la root. Nella root, che non esegue `tsc`, pnpm la collegherebbe alla peer facoltativa `@typescript/native` di typescript-eslint, che qui lavora con l'API di TypeScript 6. Quella peer chiede TypeScript 7.1 o successivo: con la 7.0 risultava anche non soddisfatta.
 - **`@types/three` segue `three`**: stessa minor, da aggiornare insieme.
 - **Verifica**: `pnpm why -r <pacchetto>` deve mostrare una sola versione.
 
