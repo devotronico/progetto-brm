@@ -166,6 +166,20 @@ export default async function menus({ page, shot, wait, log }) {
   assertEqual((await renderLog(page)).screenShake, false, 'stored screen shake handed to the renderer at start-up');
   assertEqual((await lastVolumes(page)).master, 0.5, 'stored volume handed to the audio manager at start-up');
 
+  // ── the reset button, with the mouse: everything applied at once ──
+  await press(page, 'Space');
+  await expectScreen(page, 'menu');
+  await wait(SCREEN_GUARD_MS);
+  await page.click('.mc-menu .mc-button:last-child');
+  await expectScreen(page, 'settings');
+  await wait(SCREEN_GUARD_MS);
+  await page.click('.mc-settings .mc-button-row .mc-button:first-child');
+  assertEqual((await renderLog(page)).quality, 'high', 'default quality handed to the renderer');
+  assertEqual((await renderLog(page)).screenShake, true, 'default screen shake handed to the renderer');
+  assertEqual(await lastVolumes(page), { master: 0.8, music: 0.6, sfx: 0.9 }, 'default volumes handed to the audio');
+  assertEqual(await rowValue(page, 3), '100', 'the voices at full volume again');
+  await expectScreen(page, 'settings');
+
   // ── corrupt storage falls back to the defaults ──
   await page.evaluate(
     (key) => localStorage.setItem(key, '{"version":1,"masterVolume":"molto","quality":7'),

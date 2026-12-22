@@ -1,5 +1,6 @@
 import type { MenuAction } from '../../contracts';
 import {
+  DEFAULT_SETTINGS,
   VOLUME_MAX,
   VOLUME_STEP,
   QUALITY_LEVELS,
@@ -19,6 +20,8 @@ export interface SettingsScreenOptions {
   onChange(settings: Settings): void;
   /** Asks the browser to enter or leave full screen; the answer comes back through setFullscreen(). */
   onToggleFullscreen(): void;
+  /** The default settings are back (onChange has already had them, if anything differed): tell the player. */
+  onReset(): void;
   onBack(): void;
 }
 
@@ -63,6 +66,12 @@ export function createSettingsScreen(options: SettingsScreenOptions): SettingsSc
     settings !== null && change({ quality: stepQuality(settings.quality, delta) });
   const toggleShake = (): boolean => settings !== null && change({ screenShake: !settings.screenShake });
 
+  /** Everything that is stored goes back to its default; full screen is not, and stays as it is. */
+  const reset = (): void => {
+    change(DEFAULT_SETTINGS);
+    options.onReset();
+  };
+
   /** Mouse arrows report through the same feedback as the cursor. */
   const audible = (changed: boolean): void => {
     if (changed) options.feedback.move();
@@ -75,8 +84,15 @@ export function createSettingsScreen(options: SettingsScreenOptions): SettingsSc
   const quality = valueRow(T.settings.quality, (delta) => audible(adjustQuality(delta)));
   const shake = valueRow(T.settings.screenShake, () => audible(toggleShake()));
   const full = valueRow(T.settings.fullscreen, () => options.onToggleFullscreen());
+  const defaults = button(T.settings.reset);
   const back = button(T.common.back);
   const notice = h('p', { class: 'mc-settings__notice', hidden: true });
+
+  /** The two buttons share a line: left / right go from one to the other, like up / down. */
+  const focusOn = (target: HTMLElement): boolean => {
+    group.reset(items.findIndex((item) => item.el === target));
+    return true;
+  };
 
   const items: FocusItem[] = [
     ...volumes.map(({ key, row }): FocusItem => ({ el: row.el, adjust: (delta) => adjustVolume(key, delta) })),
@@ -91,7 +107,8 @@ export function createSettingsScreen(options: SettingsScreenOptions): SettingsSc
       },
       activate: options.onToggleFullscreen,
     },
-    { el: back, activate: options.onBack },
+    { el: defaults, activate: reset, adjust: (delta) => delta > 0 && focusOn(back) },
+    { el: back, activate: options.onBack, adjust: (delta) => delta < 0 && focusOn(defaults) },
   ];
   const group = createFocusGroup({
     items,
@@ -127,7 +144,12 @@ export function createSettingsScreen(options: SettingsScreenOptions): SettingsSc
       h('h2', { class: 'mc-heading' }, T.settings.title),
       h('div', { class: 'mc-rows' }, ...volumes.map(({ row }) => row.el), quality.el, shake.el, full.el),
       notice,
-      h('div', { class: 'mc-sheet__foot' }, back, h('p', { class: 'mc-hint mc-hint--ink' }, T.settings.hint)),
+      h(
+        'div',
+        { class: 'mc-sheet__foot' },
+        h('div', { class: 'mc-button-row' }, defaults, back),
+        h('p', { class: 'mc-hint mc-hint--ink' }, T.settings.hint),
+      ),
     ),
   );
 

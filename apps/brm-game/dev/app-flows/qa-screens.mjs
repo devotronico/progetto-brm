@@ -166,7 +166,8 @@ export default async function screens({ page, shot, wait, log }) {
   await press(page, 'Space');
   await expectScreen(page, 'settings');
   await check('settings');
-  for (let row = 0; row < 6; row++) {
+  // The other six rows, then the two buttons.
+  for (let row = 0; row < 8; row++) {
     await press(page, 'KeyS', 220);
     await expectFocus(page, `settings row ${row + 2}`);
   }

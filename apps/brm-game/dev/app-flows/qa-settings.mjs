@@ -1,13 +1,14 @@
 /**
  * QA on the REAL page: the settings. Changed by keyboard, stored at once, back after a
- * reload; corrupt, outdated or nonsensical stored data falls back field by field; a browser
+ * reload; the button that puts the defaults back, which leaves the maps and the adventure
+ * alone; corrupt, outdated or nonsensical stored data falls back field by field; a browser
  * that denies the storage, or whose storage is full, still runs the game and the settings.
  * (That volumes and quality reach the audio manager and the renderer at once is asserted on
  * the recording fakes of the sandbox: dev/app-flows/menus.mjs.)
  *
  *   node scripts/shot.mjs --url "?debug=1" --script dev/app-flows/qa-settings.mjs --out .shots/qa-shell/settings
  */
-import { assertEqual, expectScreen, press, pressTimes, ready, waitForScreen, watchConsole } from './lib.mjs';
+import { assertEqual, expectScreen, press, pressTimes, ready, textOf, waitForScreen, watchConsole } from './lib.mjs';
 
 const KEY = 'miccia-corta.settings.v1';
 const DEFAULTS = ['80', '60', '90', '100', 'Alta', 'Sì'];
@@ -79,6 +80,42 @@ export default async function settings({ page, shot, wait, baseUrl, log }) {
   await page.reload();
   await openSettings(page);
   assertEqual(await values(page), ['60', '40', '100', '60', 'Media', 'No'], 'the settings survive a reload');
+
+  // ── the defaults back with the button, and nothing else touched ──
+  const others = { 'miccia-corta.adventure.v5': '{"worlds":4,"completed":false}', 'miccia-corta.maps.v1': 'mappe' };
+  await page.evaluate((entries) => Object.assign(localStorage, entries), others);
+  const focused = () => textOf(page, '.mc-settings .mc-button.is-focused');
+  await pressTimes(page, 'KeyS', 7);
+  assertEqual(await focused(), 'Ripristina impostazioni', 'the reset button under the rows');
+  await press(page, 'KeyD');
+  assertEqual(await focused(), 'Indietro', 'right goes to the button beside');
+  await press(page, 'KeyA');
+  assertEqual(await focused(), 'Ripristina impostazioni', 'and left comes back');
+  await press(page, 'Space');
+  assertEqual(await values(page), DEFAULTS, 'the defaults are back');
+  assertEqual(
+    await stored(page),
+    {
+      version: 1,
+      masterVolume: 80,
+      musicVolume: 60,
+      sfxVolume: 90,
+      voiceVolume: 100,
+      quality: 'high',
+      screenShake: true,
+    },
+    'the defaults stored at once',
+  );
+  assertEqual(await textOf(page, '.mc-toast'), 'Impostazioni predefinite ripristinate', 'a notice says so');
+  await expectScreen(page, 'settings');
+  assertEqual(
+    await page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), Object.keys(others)),
+    Object.values(others),
+    'maps and adventure untouched',
+  );
+  await wait(300);
+  await shot('02-reset');
+  await page.evaluate((keys) => keys.forEach((key) => localStorage.removeItem(key)), Object.keys(others));
 
   // ── broken data ──
   await reloadWith(page, '{"version":1,"masterVol');

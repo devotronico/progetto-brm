@@ -430,6 +430,8 @@ export const T = {
     screenShake: 'Scuotimento schermo',
     fullscreen: 'Schermo intero',
     fullscreenDenied: 'Il browser non ha concesso lo schermo intero: prova con F11.',
+    reset: 'Ripristina impostazioni',
+    resetDone: 'Impostazioni predefinite ripristinate',
     hint: 'Sinistra / destra per cambiare · le modifiche valgono subito',
   },
 

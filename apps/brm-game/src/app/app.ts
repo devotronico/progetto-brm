@@ -286,6 +286,7 @@ function build(context: AppContext, cleanup: Cleanup): DebugApi {
     feedback,
     onChange: applySettings,
     onToggleFullscreen: toggleFullscreen,
+    onReset: () => toasts.show(T.settings.resetDone, 'gear'),
     onBack: () => {
       setVisible(settingsScreen.el, false);
       const done = onSettingsClosed;
