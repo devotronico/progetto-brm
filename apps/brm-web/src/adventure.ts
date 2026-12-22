@@ -1,5 +1,5 @@
 /**
- * Entry of the adventure page (avventura.html): the path of the nine worlds under the name,
+ * Entry of the adventure page (avventura.html): the path of the ten worlds under the name,
  * then the sections of the adventure, which need no script.
  */
 import { mountPath } from './adventure/path';
