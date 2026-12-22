@@ -130,8 +130,8 @@ class VampirePuppet {
       depthWrite: false,
     });
     this.halo = new Sprite(this.haloMaterial);
-    this.halo.scale.set(0.5, 0.3, 1);
-    this.halo.position.set(0, VAMPIRE.eyeY - VAMPIRE.neckY, VAMPIRE.eyeZ + 0.06);
+    this.halo.scale.set(0.56, 0.34, 1);
+    this.halo.position.set(0, VAMPIRE.eyeY, VAMPIRE.eyeZ + 0.06);
     this.halo.renderOrder = 6;
     this.head.position.y = VAMPIRE.neckY;
     this.head.add(skull, eyes, this.halo);

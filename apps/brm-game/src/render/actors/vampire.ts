@@ -36,6 +36,9 @@ const BONE = 0x35243e;
 const CAPE_GAP = 0.84;
 const COLLAR_GAP = 0.95;
 
+/** How much bigger than its first drawing the head is, from the neck; the collar widens with it. */
+const HEAD_SCALE = 1.3;
+
 /** Where the moving parts of the vampire hang from. */
 export const VAMPIRE = {
   hipX: 0.075,
@@ -46,8 +49,9 @@ export const VAMPIRE = {
   capeY: 0.8,
   /** The head turns and nods on the neck. */
   neckY: 0.82,
-  eyeY: 0.955,
-  eyeZ: 0.155,
+  /** Relative to the neck. */
+  eyeY: 0.135 * HEAD_SCALE,
+  eyeZ: 0.155 * HEAD_SCALE,
   centerY: 0.62,
 } as const;
 
@@ -146,10 +150,10 @@ function buildCape(): BufferGeometry {
   );
   // The collar: it stands behind the head and ends in two high points in front.
   const collar: [number, number][] = [
-    [0.11, 0],
-    [0.17, 0.08],
-    [0.225, 0.2],
-    [0.255, 0.3],
+    [0.12, 0],
+    [0.17 * HEAD_SCALE, 0.08],
+    [0.225 * HEAD_SCALE, 0.22],
+    [0.255 * HEAD_SCALE, 0.36],
   ];
   const points = (phi: number, v: number): number => {
     const front = 1 - Math.min(1, Math.abs(Math.abs(phi) - COLLAR_GAP) / 0.75);
@@ -259,16 +263,14 @@ function buildHead(): BufferGeometry {
     part(cyl(0.013, 0, 0.05, 5), TOOTH, xf(0.028, Y(0.857), 0.15)),
   ];
   for (const side of [-1, 1]) {
-    parts.push(
-      part(ball(0.05, 10, 8), SOCKET, xf(side * 0.068, Y(VAMPIRE.eyeY), 0.124, 0, 0, side * 0.25, 1.12, 0.85, 0.5)),
-    );
+    parts.push(part(ball(0.05, 10, 8), SOCKET, xf(side * 0.068, 0.135, 0.124, 0, 0, side * 0.25, 1.12, 0.85, 0.5)));
     parts.push(
       part(rbox(0.09, 0.018, 0.028, 0.007), HAIR, xf(side * 0.072, Y(1.012), 0.138, 0, side * 0.3, side * 0.42)),
     );
     // A streak of silver at the temples.
     parts.push(part(rbox(0.018, 0.05, 0.11, 0.008), 0x9a8ea8, xf(side * 0.158, Y(1.03), 0.02, -0.4, 0, side * -0.4)));
   }
-  return mergeParts(parts);
+  return mergeParts(parts).scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE);
 }
 
 function buildArm(): BufferGeometry {
@@ -336,7 +338,6 @@ function buildWing(
 }
 
 export function buildVampire(): VampireModel {
-  const Y = VAMPIRE.eyeY - VAMPIRE.neckY;
   const F = BAT.foldX;
   return {
     body: buildBody(),
@@ -347,10 +348,10 @@ export function buildVampire(): VampireModel {
         part(
           ball(0.036, 10, 8),
           0xffffff,
-          xf(side * 0.068, Y, VAMPIRE.eyeZ - 0.014, 0, side * 0.35, side * 0.32, 1.25, 0.74, 0.6),
+          xf(side * 0.068, 0.135, 0.141, 0, side * 0.35, side * 0.32, 1.25, 0.74, 0.6),
         ),
       ),
-    ),
+    ).scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE),
     leg: buildLeg(),
     arm: buildArm(),
     bat: shadeVertical(buildBat(), -0.15, 0.2, 0.75),

@@ -33,6 +33,9 @@ export const SNOWMAN = {
   centerY: 0.62,
 } as const;
 
+/** How much bigger than its first drawing the head is, from the neck: a big scowl reads from the high camera. */
+const HEAD_SCALE = 1.3;
+
 /** Radius of a snowball. */
 export const SNOWBALL_RADIUS = 0.135;
 
@@ -86,7 +89,7 @@ function buildHead(): BufferGeometry {
   const parts = [
     part(snow(0.178, 18), SNOW, xf(0, 0.15, 0)),
     // The carrot, with a ring where it has dried.
-    part(cyl(0.004, 0.038, 0.22, 9), CARROT, xf(0, 0.142, 0.27, Math.PI / 2 + 0.06, 0, 0)),
+    part(cyl(0.004, 0.038, 0.17, 9), CARROT, xf(0, 0.142, 0.245, Math.PI / 2 + 0.06, 0, 0)),
     part(torus(0.029, 0.005, 5, 10), CARROT_DARK, xf(0, 0.145, 0.225, 0.06, 0, 0)),
     // The hat: ribbed wool over a cream cuff, a bobble on top, all a little askew.
     part(dome(0.168, 16, 7), WOOL, xf(0, 0.205, -0.01, -0.12, 0, 0.07, 1, 1.12, 1)),
@@ -119,7 +122,7 @@ function buildHead(): BufferGeometry {
       ),
     );
   }
-  return shadeVertical(mergeParts(parts), -0.03, 0.2, 0.8);
+  return shadeVertical(mergeParts(parts), -0.03, 0.2, 0.8).scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE);
 }
 
 function buildArm(): BufferGeometry {
@@ -148,7 +151,7 @@ export function buildSnowman(): SnowmanModel {
   ]);
   const eyes = mergeParts(
     [-1, 1].map((side) => part(ball(0.027, 8, 6), 0xffffff, xf(side * 0.063, 0.187, 0.166, 0, 0, 0, 1, 1, 0.55))),
-  );
+  ).scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE);
   return {
     base: shadeVertical(base, 0, 0.42, 0.66),
     torso: buildTorso(),

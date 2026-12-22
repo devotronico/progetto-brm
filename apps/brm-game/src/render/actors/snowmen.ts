@@ -46,6 +46,8 @@ const ARM_BACK = -3.75;
 const ARM_THROWN = -0.75;
 /** How far the arms stick out at rest. */
 const ARM_SPREAD = 1.05;
+/** The same for the throwing arm drawn back: enough for the snowball to clear the head. */
+const ARM_BACK_SPREAD = 0.62;
 
 const EYES_LIT = new Color(0.45, 1.5, 2.6);
 const EYES_DARK = new Color(0.1, 0.13, 0.2);
@@ -349,7 +351,11 @@ export class SnowmenView {
       -sway * 1.6,
     );
     arms[0].rotation.set(-0.15 - 0.7 * wind * (aiming ? 1 : 0), 0, -(ARM_SPREAD + flap));
-    arms[1].rotation.set(reach + tremble, 0, lerp(ARM_SPREAD + flap, 0.3, aiming ? wind : lunge));
+    arms[1].rotation.set(
+      reach + tremble,
+      0,
+      aiming ? lerp(ARM_SPREAD + flap, ARM_BACK_SPREAD, wind) : lerp(ARM_SPREAD + flap, 0.3, lunge),
+    );
     ball.visible = aiming && actor.wind > 0.05;
     if (ball.visible) ball.scale.setScalar(Math.max(0.05, Math.min(1, actor.wind * 1.4)));
 
