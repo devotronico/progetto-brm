@@ -5,7 +5,7 @@
  * set off; Pulcinella's firecracker only by its fuse) — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
  * about to collapse, acid puddles, the enemies walking about and the slimes about
- * to rise out of their puddles, the players
+ * to rise out of their puddles, the souls of the ghosts, the players
  * turned zombie and the robots' mines — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
@@ -44,6 +44,10 @@ const MAX_CHARGES = 48;
 const ENEMY_REACH_CELLS = 3;
 /** Two spans closer than this are stored as one: such a short lull is of no use to anybody. */
 const MIN_LULL = 5;
+/** What stops a hunter (addHunter): everything but bare floor, only crates, or neither crates nor charges. */
+const BLOCKED_BY_ALL = 0;
+const THROUGH_CHARGES = 1;
+const THROUGH_CRATES = 2;
 /** A robot's mine counts as about to go off when another automaton could walk into its circle within this many ticks. */
 const MINE_WATCH_TICKS = 60;
 
@@ -331,18 +335,22 @@ export class BlastForecast {
   /**
    * Acid is as bad as lethal, for good: a zombie lays no charges and dies unless
    * something cures it; so is the floor around a puddle yet to spread, from the
-   * moment it spreads. Spikes are lethal for good too (only a blast breaks them, which the bot does not count on). An enemy
-   * is lethal around itself: every cell it could walk to within ENEMY_REACH_CELLS
-   * steps, from the moment it could get there at its fastest pace until a while
-   * later - and further down the lane it is heading along, where a zombie runs
-   * once it has seen somebody. A cell it would reach "right away" still leaves the
+   * moment it spreads. Spikes are lethal for good too (only a blast
+   * breaks them, which the bot does not count on). An enemy is lethal around
+   * itself: every cell it could walk to within ENEMY_REACH_CELLS steps, from
+   * the moment it could get there at its fastest pace until a while later - and
+   * further down the lane it is heading along, where a zombie runs once it has
+   * seen somebody. A cell it would reach "right away" still leaves the
    * time it takes to close the gap to a bite. So is the slime that will rise out
    * of each slime puddle, from the moment its time is up. A player turned zombie is a hunter
    * too, for as long as it stays one; while the viewer is a zombie itself, acid,
    * zombies and zombie players leave it alone. Portals are kept off like spikes:
-   * nobody wants to land who knows where. An alien's laser is lethal down the
-   * line it aims along when it shoots, and down the lines it looks along once it
-   * may take aim again, for a while: the time to aim and shoot.
+   * nobody wants to land who knows where. A see-through ghost walks through crates
+   * and charges, one that can still turn so through charges; the soul of a dead one
+   * is a ghost to come, from when the nearest living ghost could touch it. An
+   * alien's laser is lethal down the line it aims along when it shoots, and down
+   * the lines it looks along once it may take aim again, for a while: the time to
+   * aim and shoot.
    */
   private addEnemies(state: GameState, viewer: number): void {
     const { cols } = state;
@@ -360,33 +368,28 @@ export class BlastForecast {
     for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
     for (const p of state.portals) this.addSpan(p.cy * cols + p.cx, 0, NEVER);
     for (const e of state.enemies) {
-      // Ticks per cell at its fastest: a zombie, a mummy or Pulcinella may break into a chase at any moment.
-      const fastest =
-        e.kind === 'slime'
-          ? ENEMY.slime.speed
-          : e.kind === 'mummy'
-            ? ENEMY.mummy.chaseSpeed
-            : e.kind === 'alien'
-              ? ENEMY.alien.speed
-              : e.kind === 'robot'
-                ? ENEMY.robot.speed
-                : e.kind === 'pulcinella'
-                  ? ENEMY.pulcinella.chaseSpeed
-                  : ENEMY.zombie.chaseSpeed;
-      // How far down the lane ahead it may run after somebody: an alien or a robot never does.
-      const sight =
-        e.kind === 'mummy'
-          ? ENEMY.mummy.sight
-          : e.kind === 'pulcinella'
-            ? ENEMY.pulcinella.sight
-            : e.kind === 'alien' || e.kind === 'robot'
-              ? 0
-              : ENEMY.zombie.sight;
+      // At its fastest, a kind that chases may break into a run at any moment, as far down the lane ahead as it sees.
+      const tuning = ENEMY[e.kind];
+      const chases = 'chaseSpeed' in tuning;
+      const fastest = chases ? tuning.chaseSpeed : tuning.speed;
+      const sight = chases ? tuning.sight : 0;
+      const through = e.fadeTicks > 0 ? THROUGH_CRATES : e.fades > 0 ? THROUGH_CHARGES : BLOCKED_BY_ALL;
       if (e.kind === 'alien') this.addLaser(state, e);
       if (e.kind === 'robot') this.addLaunches(state, e);
       // A pyramid is solid for as long as the bot can tell.
       if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
-      this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, e.kind === 'zombie' ? spared : 0, NEVER);
+      const floor = e.kind === 'zombie' ? spared : 0;
+      this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, floor, NEVER, 0, through);
+    }
+    for (const s of state.souls) {
+      let gap = Infinity;
+      for (const e of state.enemies) {
+        if (e.kind === 'ghost') gap = Math.min(gap, Math.abs(e.x - s.cx) + Math.abs(e.y - s.cy));
+      }
+      if (gap > ENEMY.ghost.soulSense) continue;
+      const perCell = TICK_RATE / ENEMY.ghost.chaseSpeed;
+      const delay = Math.max(0, Math.floor((gap - ENEMY.reach) * perCell));
+      this.addHunter(state, s.cx, s.cy, DIR.Down, perCell, 0, 0, NEVER, delay, s.fades > 0 ? THROUGH_CHARGES : 0);
     }
     // A whole slime rises out of every slime puddle once its time is up: a hunter from then on.
     for (const g of state.goo) {
@@ -485,7 +488,8 @@ export class BlastForecast {
   /**
    * Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative
    * ticks `floor` and `until`; one that shows up only `delay` ticks from now
-   * (a slime rising out of its puddle) bites that much later.
+   * (a slime rising out of its puddle) bites that much later. `through`: what it
+   * can walk through.
    */
   private addHunter(
     state: GameState,
@@ -497,9 +501,15 @@ export class BlastForecast {
     floor: number,
     until: number,
     delay = 0,
+    through = BLOCKED_BY_ALL,
   ): void {
     const { cols, grid } = state;
     const { enemyQueue: queue, enemySteps: steps, enemyFirst: first } = this;
+    const open = (cell: number): boolean => {
+      const g = grid[cell];
+      if (g !== CELL.Empty && (g !== CELL.Crate || through < THROUGH_CRATES)) return false;
+      return this.chargeAt[cell] < 0 || through >= THROUGH_CHARGES;
+    };
     const span = (cell: number, from: number, to: number): void => {
       this.addSpan(cell, Math.max(from + delay, floor), Math.min(to + delay, until));
     };
@@ -524,7 +534,7 @@ export class BlastForecast {
       if (steps[cell] >= ENEMY_REACH_CELLS) continue;
       for (let d = 0; d < 4; d++) {
         const next = cell + DIR_DX[d] + DIR_DY[d] * cols;
-        if (this.enemySeen[next] === stamp || grid[next] !== CELL.Empty || this.chargeAt[next] >= 0) continue;
+        if (this.enemySeen[next] === stamp || !open(next)) continue;
         this.enemySeen[next] = stamp;
         steps[next] = steps[cell] + 1;
         first[next] = cell === here ? d : first[cell];
@@ -537,7 +547,7 @@ export class BlastForecast {
     // Down the lane ahead, where it is heading.
     const stride = DIR_DX[dir] + DIR_DY[dir] * cols;
     let cell = here + stride;
-    for (let k = 1; k <= lane && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+    for (let k = 1; k <= lane && open(cell); k++) {
       if (k > ENEMY_REACH_CELLS) {
         const from = lethalFrom(k + (dir === leaning ? -offset : offset));
         span(cell, from, from + linger);
@@ -639,7 +649,7 @@ function restingCell(state: GameState, bomb: BombState): number {
       if (p.alive && overlapsCell(p.x, p.y, nx, ny)) occupied = true;
     }
     for (const e of state.enemies) {
-      if (overlapsCell(e.x, e.y, nx, ny)) occupied = true;
+      if (e.fadeTicks === 0 && overlapsCell(e.x, e.y, nx, ny)) occupied = true;
     }
     if (occupied) break;
     cx = nx;

@@ -15,6 +15,7 @@ import type {
 import { NO_OWNER, type GameEvent, type GameState, type ThemeId } from '../sim/types';
 import { ChargesView } from './actors/charges';
 import { AcidPuddles, EnemiesView } from './actors/enemies';
+import { GhostsView, SoulsView } from './actors/ghosts';
 import { GooPuddles, SlimesView } from './actors/slimes';
 import { MummiesView, SpikeFloors } from './actors/mummies';
 import { AliensView, PortalFloors } from './actors/aliens';
@@ -113,6 +114,8 @@ export interface StageProbe {
   pickups: ReturnType<PickupsView['probe']>;
   enemies: ReturnType<EnemiesView['probe']>;
   acid: ReturnType<AcidPuddles['probe']>;
+  ghosts: ReturnType<GhostsView['probe']>;
+  souls: ReturnType<SoulsView['probe']>;
   slimes: ReturnType<SlimesView['probe']>;
   goo: ReturnType<GooPuddles['probe']>;
   mummies: ReturnType<MummiesView['probe']>;
@@ -155,6 +158,8 @@ export class StageRenderer implements GameRenderer {
   private readonly pickups: PickupsView;
   private readonly enemies: EnemiesView;
   private readonly acid: AcidPuddles;
+  private readonly ghosts: GhostsView;
+  private readonly souls: SoulsView;
   private readonly slimes: SlimesView;
   private readonly goo: GooPuddles;
   private readonly mummies: MummiesView;
@@ -234,6 +239,8 @@ export class StageRenderer implements GameRenderer {
     this.pickups = new PickupsView(this.scene, this.effects, this.rng, anisotropy);
     this.enemies = new EnemiesView(this.scene, this.effects, this.rng);
     this.acid = new AcidPuddles(this.scene, this.effects, this.rng);
+    this.ghosts = new GhostsView(this.scene, this.effects, this.rng);
+    this.souls = new SoulsView(this.scene, this.effects, this.rng);
     this.slimes = new SlimesView(this.scene, this.effects, this.rng);
     this.goo = new GooPuddles(this.scene, this.effects, this.rng);
     this.mummies = new MummiesView(this.scene, this.effects, this.rng);
@@ -302,6 +309,7 @@ export class StageRenderer implements GameRenderer {
     this.generator.calm = this.calm;
     this.traps.calm = this.calm;
     this.mines.calm = this.calm;
+    this.ghosts.calm = this.calm;
     this.pulcinellas.calm = this.calm;
     if (this.arena) this.arena.calm = this.calm;
   }
@@ -314,6 +322,7 @@ export class StageRenderer implements GameRenderer {
     this.charges.setShadows(profile.shadows);
     this.pickups.setShadows(profile.shadows);
     this.enemies.setShadows(profile.shadows);
+    this.ghosts.setShadows(profile.shadows);
     this.slimes.setShadows(profile.shadows);
     this.mummies.setShadows(profile.shadows);
     this.spikes.setShadows(profile.shadows);
@@ -371,6 +380,8 @@ export class StageRenderer implements GameRenderer {
     this.charges.sync(state, NO_EVENTS, this.seats, arena);
     this.pickups.sync(state, NO_EVENTS, this.seats, arena);
     this.enemies.startRound(state);
+    this.ghosts.startRound(state);
+    this.souls.startRound(state);
     this.slimes.startRound(state);
     this.mummies.startRound(state);
     this.aliens.startRound(state);
@@ -393,7 +404,7 @@ export class StageRenderer implements GameRenderer {
   /**
    * Hands every shader the round can need to the driver now, while the round is
    * being set up: flames, sparks, smoke, debris, pickups, the shield bubble, the
-   * acid and goo puddles, the spikes, the portals, the generator (cracks and rubble
+   * acid and goo puddles, a soul, the spikes, the portals, the generator (cracks and rubble
    * too) and the traps of the adventure (strikes and hazard frames too), a spare
    * charge and a spare robot's mine (they join the scene only when laid). Compiled at first use
    * instead, they froze the frame of the first charge and of the first blast of
@@ -407,6 +418,7 @@ export class StageRenderer implements GameRenderer {
     this.scene.add(spareMine);
     const hideAcid = this.acid.prepare();
     const hideGoo = this.goo.prepare();
+    const hideSoul = this.souls.prepare();
     const hideSpikes = this.spikes.prepare();
     const hidePortals = this.portals.prepare();
     const hideGenerator = this.generator.prepare();
@@ -419,6 +431,7 @@ export class StageRenderer implements GameRenderer {
       this.scene.remove(spareMine);
       hideAcid();
       hideGoo();
+      hideSoul();
       hideSpikes();
       hidePortals();
       hideGenerator();
@@ -434,6 +447,8 @@ export class StageRenderer implements GameRenderer {
     this.charges.sync(state, events, this.seats, arena);
     this.pickups.sync(state, events, this.seats, arena);
     this.enemies.sync(state, events, arena);
+    this.ghosts.sync(state, events, arena);
+    this.souls.sync(state, events, arena);
     this.slimes.sync(state, events, arena);
     this.mummies.sync(state, events, arena);
     this.aliens.sync(state, events, arena);
@@ -506,6 +521,8 @@ export class StageRenderer implements GameRenderer {
       pickups: this.pickups.probe(),
       enemies: this.enemies.probe(),
       acid: this.acid.probe(),
+      ghosts: this.ghosts.probe(),
+      souls: this.souls.probe(),
       slimes: this.slimes.probe(),
       goo: this.goo.probe(),
       mummies: this.mummies.probe(),
@@ -561,7 +578,7 @@ export class StageRenderer implements GameRenderer {
         break;
       }
       case 'puddleCleared':
-        // Spikes and portals have their own (in mummies.ts and aliens.ts).
+        // Spikes, portals and souls have their own (in mummies.ts, aliens.ts and ghosts.ts).
         if (event.kind === 'acid' || event.kind === 'goo') {
           this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), event.kind === 'goo');
         }
@@ -609,6 +626,8 @@ export class StageRenderer implements GameRenderer {
       this.pickups.update(alpha, time, arena);
       this.enemies.update(alpha, dt, time, arena);
       this.acid.update(alpha, dt, time);
+      this.ghosts.update(alpha, dt, time, arena);
+      this.souls.update(dt, time);
       this.slimes.update(alpha, dt, time, arena);
       this.goo.update(alpha, dt, time);
       this.mummies.update(alpha, dt, time, arena);
@@ -705,6 +724,8 @@ export class StageRenderer implements GameRenderer {
     this.flames.dispose();
     this.pickups.dispose();
     this.enemies.dispose();
+    this.ghosts.dispose();
+    this.souls.dispose();
     this.slimes.dispose();
     this.goo.dispose();
     this.mummies.dispose();

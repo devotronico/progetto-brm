@@ -6,7 +6,7 @@
  * mummy under its pyramid and its spikes; the alien, its laser, its teleport and
  * its portal; the robot, its missiles, its kicks and the mine it leaves;
  * Pulcinella, who follows the automata, raises crates against the blasts and
- * leaves a firecracker.
+ * leaves a firecracker. The ghost has its own file, rules-ghost.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -118,6 +118,8 @@ describe('enemies · creation', () => {
         aimTicks: 0,
         reloadTicks: 0,
         crates: 0,
+        fadeTicks: 0,
+        fades: 0,
       },
       {
         id: 3,
@@ -136,6 +138,8 @@ describe('enemies · creation', () => {
         aimTicks: 0,
         reloadTicks: 0,
         crates: 0,
+        fadeTicks: 0,
+        fades: 0,
       },
     ]);
     expect(s.acid).toEqual([]);
@@ -623,16 +627,16 @@ describe('enemies · slime', () => {
     expect(player(s, 0).alive).toBe(true);
   });
 
-  it('waits while the map is full: twelve whole slimes, ENEMY.gooMaxLoad', () => {
+  it('waits while the map is full: twelve whole slimes, ENEMY.maxLoad', () => {
     const s = newGame(withEnemies(HALL, [slime(6, 4)]), { players: 2 });
     teleport(s, 0, 1, 1);
     teleport(s, 1, 1, 7);
-    for (let k = 1; k < ENEMY.gooMaxLoad / 2; k++) s.enemies.push({ ...enemy(s), id: s.nextId++ });
+    for (let k = 1; k < ENEMY.maxLoad / 2; k++) s.enemies.push({ ...enemy(s), id: s.nextId++ });
     s.goo.push(goo(10, 4, 1));
     expect(eventsOf(run(s, 5), 'slimeRisen')).toEqual([]);
     s.enemies.pop();
     expect(eventsOf(step(s), 'slimeRisen')).toHaveLength(1);
-    expect(s.enemies).toHaveLength(ENEMY.gooMaxLoad / 2);
+    expect(s.enemies).toHaveLength(ENEMY.maxLoad / 2);
   });
 
   it('a player on the next cell does not hold it back, and the slime bites one that comes too close', () => {
@@ -966,6 +970,8 @@ describe('enemies · alien', () => {
       aimTicks: 0,
       reloadTicks: 0,
       crates: 0,
+      fadeTicks: 0,
+      fades: 0,
     });
     stageFlame(s, 5, 1, 1, 900);
     teleport(s, 0, 2, 2);
@@ -1225,7 +1231,7 @@ describe('enemies · pulcinella', () => {
   it('starts with its crates, and only it has any', () => {
     const s = hall([pulcinella(4, 4), zombie(8, 4)]);
     expect(enemy(s, 0).crates).toBe(ENEMY.pulcinella.crates);
-    expect(ENEMY.pulcinella.crates).toBe(3);
+    expect(ENEMY.pulcinella.crates).toBeGreaterThan(0);
     expect(enemy(s, 1).crates).toBe(0);
   });
 
@@ -1331,7 +1337,7 @@ describe('enemies · pulcinella', () => {
     }
   });
 
-  it('raises no crate on a cell that is taken, and three at most in all', () => {
+  it('raises no crate on a cell that is taken, and ENEMY.pulcinella.crates at most in all', () => {
     const taken = hall([pulcinella(6, 4)]);
     dropPickup(taken, 'range', 7, 4);
     stageCharge(taken, 1, 9, 4, { timer: 10, range: 5 });
@@ -1339,7 +1345,7 @@ describe('enemies · pulcinella', () => {
     const s = hall([pulcinella(6, 4)]);
     const e = enemy(s);
     let raised = 0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i <= ENEMY.pulcinella.crates; i++) {
       Object.assign(e, { x: 6, y: 4 });
       setCell(s, 7, 4, CELL.Empty);
       const charge = stageCharge(s, 1, 9, 4, { timer: 10, range: 5 });
@@ -1347,7 +1353,7 @@ describe('enemies · pulcinella', () => {
       s.bombs = s.bombs.filter((b) => b !== charge);
       player(s, 1).activeBombs = 0;
     }
-    expect(raised).toBe(3);
+    expect(raised).toBe(ENEMY.pulcinella.crates);
     expect(e.crates).toBe(0);
   });
 

@@ -558,6 +558,226 @@ export function paintFlagstones(size: number, stones: readonly string[], soil: s
 }
 
 /**
+ * Villa: one slab of polished marble, veined and framed by a thin inlay of
+ * brass with a small diamond in every corner. The checker of the ballroom comes
+ * from the two tints of the floor.
+ */
+export function paintMarble(size: number, base: string, veins: readonly string[], inlay: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(271);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // Soft clouds in the stone.
+  for (let i = 0; i < 16; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const r = size * (0.1 + rng.next() * 0.2);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(40,16,60,0.14)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Veins: long wandering lines, thin and thinner.
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 9; i++) {
+    let x = rng.next() * size;
+    let y = -size * 0.05;
+    let a = Math.PI / 2 + rng.signed() * 0.7;
+    ctx.strokeStyle = rng.pick(veins);
+    ctx.globalAlpha = 0.35 + rng.next() * 0.35;
+    ctx.lineWidth = size * (0.003 + rng.next() * 0.007);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    while (y < size * 1.05 && x > -size * 0.1 && x < size * 1.1) {
+      a += rng.signed() * 0.45;
+      a = Math.min(Math.PI * 0.9, Math.max(Math.PI * 0.1, a));
+      x += Math.cos(a) * size * 0.07;
+      y += Math.sin(a) * size * 0.07;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const m = size * 0.075;
+  ctx.strokeStyle = inlay;
+  ctx.lineWidth = size * 0.012;
+  ctx.strokeRect(m, m, size - m * 2, size - m * 2);
+  ctx.fillStyle = inlay;
+  for (const [x, y] of [
+    [m, m],
+    [size - m, m],
+    [m, size - m],
+    [size - m, size - m],
+  ] as const) {
+    const r = size * 0.032;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // The shine of the wax, from the top left.
+  const shine = ctx.createLinearGradient(0, 0, size, size);
+  shine.addColorStop(0, 'rgba(255,255,255,0.16)');
+  shine.addColorStop(0.45, 'rgba(255,255,255,0)');
+  shine.addColorStop(1, 'rgba(20,6,40,0.16)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(0, 0, size, size);
+  return p;
+}
+
+/**
+ * Villa: a side of a room wall: damask paper with its bouquets above, a gold
+ * dado rail, panels of dark wood below (the top of the painting is the top of the wall).
+ */
+export function paintWainscot(size: number, paper: string, damask: string, wood: string, rail: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(277);
+  const dado = size * 0.52;
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, size, dado);
+  // The damask: bouquets in staggered rows, each a tall drop of petals with two curls.
+  ctx.fillStyle = damask;
+  ctx.strokeStyle = damask;
+  ctx.lineWidth = size * 0.012;
+  const step = size / 4;
+  for (let row = 0; row < 2; row++) {
+    for (let k = -1; k <= 4; k++) {
+      const x = k * step + (row % 2 ? step : step / 2);
+      const y = dado * (0.28 + row * 0.5);
+      const h = dado * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y - h);
+      ctx.bezierCurveTo(x + step * 0.26, y - h * 0.2, x + step * 0.16, y + h * 0.6, x, y + h);
+      ctx.bezierCurveTo(x - step * 0.16, y + h * 0.6, x - step * 0.26, y - h * 0.2, x, y - h);
+      ctx.fill();
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(x + side * step * 0.26, y + h * 0.45, step * 0.1, 0, TAU * 0.7);
+        ctx.stroke();
+      }
+    }
+  }
+  // Damp stains running down the paper.
+  for (let i = 0; i < 4; i++) {
+    const x = rng.next() * size;
+    const w = size * (0.04 + rng.next() * 0.06);
+    const g = ctx.createLinearGradient(0, 0, 0, dado);
+    g.addColorStop(0, 'rgba(12,6,20,0.4)');
+    g.addColorStop(1, 'rgba(12,6,20,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, w, dado * (0.5 + rng.next() * 0.5));
+  }
+  ctx.fillStyle = wood;
+  ctx.fillRect(0, dado, size, size - dado);
+  ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+  ctx.lineWidth = size * 0.005;
+  for (let i = 0; i < 22; i++) {
+    const x = rng.next() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, dado);
+    ctx.bezierCurveTo(x + 4, dado + size * 0.15, x - 4, dado + size * 0.3, x + 2, size);
+    ctx.stroke();
+  }
+  // Two raised panels.
+  for (const px of [0.07, 0.55]) {
+    const x = size * px;
+    const y = dado + size * 0.1;
+    const w = size * 0.38;
+    const h = size - y - size * 0.07;
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = size * 0.02;
+    ctx.strokeRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,220,190,0.28)';
+    ctx.lineWidth = size * 0.008;
+    ctx.strokeRect(x + size * 0.012, y + size * 0.012, w - size * 0.024, h - size * 0.024);
+  }
+  ctx.fillStyle = rail;
+  ctx.fillRect(0, dado - size * 0.02, size, size * 0.045);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(0, dado - size * 0.02, size, size * 0.012);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, dado + size * 0.025, size, size * 0.012);
+  return p;
+}
+
+/** Villa: a side of a steamer trunk: worn leather, wooden slats, brass corners, a strap with its lock. */
+export function paintTrunkSide(size: number, leather: string, slat: string, brass: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(281);
+  ctx.fillStyle = leather;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 60; i++) {
+    ctx.strokeStyle = rng.next() < 0.5 ? 'rgba(255,220,180,0.08)' : 'rgba(30,8,0,0.1)';
+    ctx.lineWidth = size * (0.004 + rng.next() * 0.008);
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const a = rng.next() * TAU;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * size * 0.12, y + Math.sin(a) * size * 0.12);
+    ctx.stroke();
+  }
+  for (const y of [0.2, 0.68]) {
+    const h = size * 0.12;
+    ctx.fillStyle = slat;
+    ctx.fillRect(0, size * y, size, h);
+    ctx.fillStyle = 'rgba(255,240,210,0.35)';
+    ctx.fillRect(0, size * y, size, h * 0.18);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, size * y + h, size, h * 0.2);
+    ctx.fillStyle = brass;
+    for (let k = 0; k < 6; k++) {
+      ctx.beginPath();
+      ctx.arc(size * (0.08 + k * 0.168), size * y + h / 2, size * 0.016, 0, TAU);
+      ctx.fill();
+    }
+  }
+  // The strap down the middle, with its lock.
+  ctx.fillStyle = 'rgba(24,10,16,0.75)';
+  ctx.fillRect(size * 0.44, 0, size * 0.12, size);
+  ctx.fillStyle = brass;
+  ctx.beginPath();
+  ctx.roundRect(size * 0.4, size * 0.38, size * 0.2, size * 0.2, size * 0.03);
+  ctx.fill();
+  ctx.fillStyle = '#2a1608';
+  ctx.beginPath();
+  ctx.arc(size * 0.5, size * 0.455, size * 0.025, 0, TAU);
+  ctx.fill();
+  ctx.fillRect(size * 0.488, size * 0.46, size * 0.024, size * 0.07);
+  // Brass corners.
+  const c = size * 0.2;
+  for (const [x, y, sx, sy] of [
+    [0, 0, 1, 1],
+    [size, 0, -1, 1],
+    [0, size, 1, -1],
+    [size, size, -1, -1],
+  ] as const) {
+    ctx.fillStyle = brass;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + sx * c, y);
+    ctx.quadraticCurveTo(x + sx * c * 0.55, y + sy * c * 0.55, x, y + sy * c);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(60,30,0,0.7)';
+    ctx.beginPath();
+    ctx.arc(x + sx * c * 0.32, y + sy * c * 0.32, size * 0.016, 0, TAU);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(20,8,4,0.55)';
+  ctx.lineWidth = size * 0.025;
+  ctx.strokeRect(0, 0, size, size);
+  return p;
+}
+
+/**
  * Dressed stone blocks of uneven lengths in running courses, with chipped
  * corners and, optionally, moss or sand gathered along the bottom of each block.
  */

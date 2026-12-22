@@ -60,6 +60,7 @@ const PICKUP_STYLE: Readonly<Record<PickupKind, { color: string; letter: string 
 
 const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
   hands: '134, 217, 74',
+  chandelier: '224, 176, 84',
   rocket: '255, 60, 206',
   fire: '255, 122, 32',
   sand: '224, 180, 106',
@@ -69,6 +70,7 @@ const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
 
 const GENERATOR_STYLE: Readonly<Record<string, string>> = {
   zombie: '#86d94a',
+  ghost: '#a3b4ff',
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
   mummy: '#e6c98a',

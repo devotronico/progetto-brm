@@ -10,6 +10,8 @@
  *
  *   cimitero     D harmonic minor, slow 4/4: dark organ, tolling bell, a heartbeat
  *                drum, a creaking low ostinato and a wavering theremin tune
+ *   villa        a waltz in an empty ballroom, 3/4 in G harmonic minor: harpsichord, a
+ *                ticking and chiming grandfather clock, a celesta tune and a choir of ghosts
  *   napoli       a tarantella for New Year's Eve, fast 6/8 in E harmonic minor turning
  *                to G major: a trembling mandolin, organetto bass and chords, tammorra,
  *                castanets and firecrackers at the end of the phrases
@@ -58,6 +60,10 @@ const CHORDS: Readonly<Record<string, Chord>> = {
   Caug: chord('C3', 'G#3', 'C4', 'E4'),
   Ab: chord('G#2', 'G#3', 'C4', 'D#4'),
   B7: chord('B2', 'A3', 'D#4', 'F#4'),
+  Cm: chord('C3', 'G3', 'C4', 'D#4'),
+  D7: chord('D3', 'A3', 'C4', 'F#4'),
+  Eb: chord('D#3', 'G3', 'A#3', 'D#4'),
+  Cdim: chord('C#3', 'G3', 'A#3', 'E4'),
 };
 
 interface Bar {
@@ -71,7 +77,7 @@ const bar = (chordName: string, lead: string): Bar => ({
   lead: lead.split(' ').map((token) => (token === '.' ? null : midi(token))),
 });
 
-type Style = 'evening' | 'dance' | 'graveyard' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'machine';
+type Style = 'evening' | 'dance' | 'graveyard' | 'waltz' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'machine';
 
 export interface TrackDef {
   style: Style;
@@ -140,6 +146,46 @@ const GRAVEYARD_BARS: readonly Bar[] = [
   bar('Gm', 'A5 . G5 . D5 . A#4 .'),
   bar('A', 'C#5 . E5 . G5 . F5 E5'),
   bar('Dm', 'D5 . . . . . . .'),
+];
+
+/**
+ * Villa: a waltz in G harmonic minor (the F#), with a flat second (A flat) and a
+ * diminished chord on C sharp for the shivers, six eighths to the bar of 3/4. Two
+ * phrases of the tune, then two of long notes for the choir.
+ */
+const WALTZ_BARS: readonly Bar[] = [
+  bar('Gm', 'D5 . G5 . A#5 .'),
+  bar('Gm', 'A5 . F#5 . G5 .'),
+  bar('Cm', 'D#5 . G5 . C6 .'),
+  bar('Gm', 'A#5 . . . G5 .'),
+  bar('Cdim', 'C#5 . E5 . A#5 .'),
+  bar('D7', 'A5 . F#5 . C5 .'),
+  bar('Eb', 'A#4 . D#5 . G5 .'),
+  bar('D7', 'F#5 . . . D5 .'),
+  bar('Gm', 'D5 . G5 . A#5 .'),
+  bar('Gm', 'D6 . C6 . A#5 .'),
+  bar('Cm', 'C6 . A#5 . G5 .'),
+  bar('Ab', 'G#5 . . . C6 .'),
+  bar('Gm', 'A#5 A5 A#5 . G5 .'),
+  bar('Cdim', 'E5 . G5 . C#5 .'),
+  bar('D7', 'D5 D#5 D5 C5 A4 F#4'),
+  bar('Gm', 'G4 . . . . .'),
+  bar('Eb', 'G5 . . . A#5 .'),
+  bar('Bb', 'F5 . . . D5 .'),
+  bar('Cm', 'D#5 . . . G5 .'),
+  bar('D7', 'F#5 . . . A5 .'),
+  bar('Gm', 'A#5 . . . D6 .'),
+  bar('Cm', 'C6 . A#5 . G5 .'),
+  bar('Ab', 'G#5 . . . D#5 .'),
+  bar('D7', 'F#5 . . . . .'),
+  bar('Eb', 'G5 . A#5 . D#6 .'),
+  bar('Bb', 'D6 . . . A#5 .'),
+  bar('Cm', 'C6 . G5 . D#5 .'),
+  bar('Cdim', 'E5 . . . A#5 .'),
+  bar('Gm', 'D6 . A#5 . G5 .'),
+  bar('Cm', 'D#5 . D5 . C5 .'),
+  bar('D7', 'D5 D#5 D5 C5 A4 F#4'),
+  bar('Gm', 'G4 . . . . .'),
 ];
 
 /**
@@ -266,6 +312,7 @@ export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   battle: { style: 'dance', stepSeconds: 0.19, stepsPerBar: 6, transpose: 0, drive: 0.6, bars: DANCE_BARS },
   finale: { style: 'dance', stepSeconds: 0.158, stepsPerBar: 6, transpose: 2, drive: 1, bars: DANCE_BARS },
   cimitero: { style: 'graveyard', stepSeconds: 0.3, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: GRAVEYARD_BARS },
+  villa: { style: 'waltz', stepSeconds: 0.21, stepsPerBar: 6, transpose: 0, drive: 0.4, bars: WALTZ_BARS },
   napoli: { style: 'tarantella', stepSeconds: 0.125, stepsPerBar: 6, transpose: 0, drive: 0.7, bars: TARANTELLA_BARS },
   fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
   deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
@@ -486,6 +533,28 @@ function oud(band: Band, pitch: number, at: number, gain: number): void {
   note(band, 'triangle', pitch + 12, at, 0.14, gain * 0.35, 0.003);
 }
 
+/** A harpsichord: a wiry pluck with the octave string along, no louder however hard it is struck. */
+function harpsichord(band: Band, pitch: number, at: number, gain: number, ring = 0.42): void {
+  note(band, 'sawtooth', pitch, at, ring, gain, 0.002, 0, 4200);
+  note(band, 'square', pitch + 12, at, ring * 0.45, gain * 0.35, 0.002, 4, 5200);
+}
+
+/** A celesta: a pure tone struck by a felt hammer, its overtone two octaves up gone at once. */
+function celesta(band: Band, pitch: number, at: number, duration: number, gain: number): void {
+  note(band, 'sine', pitch, at, Math.max(0.5, duration), gain, 0.004);
+  note(band, 'sine', pitch + 24, at, 0.16, gain * 0.3, 0.002);
+}
+
+/** A voice of the choir of ghosts: a dark "ooh" that swells in, slides from its last note and wavers. */
+const ghostVoice = (band: Band, pitch: number, from: number, at: number, duration: number, gain: number): void =>
+  glide(band, 'sawtooth', pitch, from, at, duration, gain, {
+    glide: 0.18,
+    vibratoHz: 4.8,
+    vibratoCents: 26,
+    attack: 0.14,
+    lowpass: 760,
+  });
+
 /** A mandolin pick: a bright saw that fades fast; `detune` tells the two strings of the course apart. */
 const mandolin = (band: Band, pitch: number, at: number, gain: number, detune: number): void =>
   note(band, 'sawtooth', pitch, at, 0.2, gain, 0.002, detune, 3400);
@@ -571,6 +640,9 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
       return;
     case 'graveyard':
       scheduleGraveyard(band, def, place, at);
+      return;
+    case 'waltz':
+      scheduleWaltz(band, def, place, at);
       return;
     case 'tarantella':
       scheduleTarantella(band, def, place, at);
@@ -672,6 +744,67 @@ function scheduleGraveyard(band: Band, def: TrackDef, place: StepPlace, at: numb
     attack: 0.06,
   });
   if (secondPass) note(band, 'triangle', leadPitch - 12 + t, at, s * held, 0.035, 0.08);
+}
+
+/**
+ * Villa, a waltz in 3/4. A plucked bass falls on the first beat and the
+ * harpsichord answers on the other two, running through the chord in between; a
+ * grandfather clock ticks on every beat and chimes at the end of the phrases; now
+ * and then the wind blows through a broken pane. A celesta plays the first half
+ * of the tune, a choir of ghosts sings the second in two parts. On the second pass
+ * the harpsichord takes the first half with a trill on the long notes, over the
+ * choir humming the chord, the celesta joins the choir in the second, and a door
+ * creaks on the last bar.
+ */
+function scheduleWaltz(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step === 0) {
+    bassNote(band, c.bass + t, at, s * 2.6, 0.24);
+    if (barIndex % 2 === 0) thump(band, at, 0.16, 84, 48, 0.2);
+    if (barIndex % 8 === 7) toll(band, c.bass + 24 + t, at, 0.05);
+    if (barIndex % 4 === 2) hiss(band, at, 'bandpass', 520, 3, 0.035, s * 8, s * 3);
+  }
+  if (step === 2 || step === 4) {
+    for (const tone of [c.tones[1], c.tones[2]]) note(band, 'sawtooth', tone + t, at, 0.24, 0.03, 0.002, 0, 3600);
+  } else if (step % 2 === 1) {
+    harpsichord(band, c.tones[(step >> 1) % 3]! + 12 + t, at, 0.02);
+  }
+  // Tick, tock: the pendulum swings on across the bars.
+  if (step % 2 === 0) {
+    const tock = (barIndex * 3 + step / 2) % 2 === 1;
+    hiss(band, at, 'bandpass', tock ? 1500 : 2300, 9, tock ? 0.16 : 0.2, 0.035);
+  }
+  if (secondPass && barIndex === def.bars.length - 1 && step === 1) {
+    const creak = { glide: s * 4, vibratoHz: 19, vibratoCents: 110, attack: 0.25, lowpass: 1100 };
+    glide(band, 'sawtooth', 57, 45, at, s * 5, 0.03, creak);
+  }
+
+  if (secondPass && firstHalf) {
+    if (step === 0) {
+      for (const tone of [c.tones[0], c.tones[2]]) ghostVoice(band, tone + t, tone + t, at, s * 6, 0.03);
+    }
+    const pitch = soundingPitch(lead, step);
+    if (pitch === null) return;
+    // A long note does not ring on a harpsichord: it trills with the note above.
+    if (leadPitch !== null) harpsichord(band, pitch + t, at, 0.06);
+    else if (heldSteps(lead, step - 1, 2) > 1 && step >= 2) harpsichord(band, pitch + (step % 2) + t, at, 0.034, 0.2);
+    return;
+  }
+  if (leadPitch === null) return;
+  const held = heldSteps(lead, step, 6);
+  if (firstHalf || secondPass) celesta(band, leadPitch + 12 + t, at, s * held * 1.5, firstHalf ? 0.08 : 0.05);
+  if (firstHalf) return;
+  const from = previousPitch(def, barIndex, step) ?? leadPitch;
+  ghostVoice(band, leadPitch + t, from + t, at, s * held * 1.1, 0.075);
+  if (!secondPass) {
+    const low = harmonyBelow(c, leadPitch) + t;
+    ghostVoice(band, low, low, at, s * held * 1.1, 0.045);
+  }
 }
 
 /**

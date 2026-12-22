@@ -1,5 +1,5 @@
 /**
- * The adventure: six worlds of three maps each, played in order by up to four
+ * The adventure: seven worlds of three maps each, played in order by up to four
  * players on the same side. Every world has its enemy, its theme, its trap and
  * its music (the music track is named after the theme); every map is 21 × 17
  * cells and has an enemy generator (see ADVENTURE in types.ts).
@@ -7,7 +7,7 @@
  * The maps are written with the characters of `ArenaDef.layout` plus these:
  *   'G'  the enemy generator (on floor)
  *   'e'  an enemy of the world, at the start
- *   'T'  a cell trap of the world (hands, sand, beam), on floor
+ *   'T'  a cell trap of the world (hands, chandelier, sand, beam), on floor
  *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, laser) on a wall, striking
  *        towards the arrow
  * and turned into plain ArenaDefs here. Plain data and pure functions: the relay
@@ -182,6 +182,87 @@ const WORLD_SOURCES: readonly WorldSource[] = [
           '#..T.............T..#',
           '#.#.#.#.#.#.#.#.#.#.#',
           '#.......T...T.......#',
+          '#.#.#.#.#.#.#.#.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+    ],
+  },
+  {
+    theme: 'villa',
+    name: 'La Villa Stregata',
+    blurb: 'Specchi, ritratti e fantasmi che svaniscono: occhio ai lampadari.',
+    enemy: 'ghost',
+    trap: 'chandelier',
+    maps: [
+      {
+        name: 'Il salone da ballo',
+        hp: 3,
+        crateDensity: 0.55,
+        rows: [
+          '#####################',
+          '#.........-.........#',
+          '#.#.###.#-G-#.###.#.#',
+          '#.e.......-.......e.#',
+          '#.#.#...........#.#.#',
+          '#.....T.......T.....#',
+          '#.#.#...#...#...#.#.#',
+          '#.........e.........#',
+          '#.#.#...#...#...#.#.#',
+          '#.....T.......T.....#',
+          '#.#.#...........#.#.#',
+          '#.........T.........#',
+          '#.#.###.#.#.#.###.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'La biblioteca',
+        hp: 3,
+        crateDensity: 0.6,
+        rows: [
+          '#####################',
+          '#...................#',
+          '#.####.#.-G-.#.####.#',
+          '#.....e...-...e.....#',
+          '#.####.#.....#.####.#',
+          '#...T.....e.....T...#',
+          '#.####.###.###.####.#',
+          '#...................#',
+          '#.####.#..T..#.####.#',
+          '#...................#',
+          '#.####.###.###.####.#',
+          '#...T...........T...#',
+          '#.####.#.#.#.#.####.#',
+          '#.....---------.....#',
+          '#.###.#-#-#-#-#.###.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'La sala degli specchi',
+        hp: 4,
+        crateDensity: 0.6,
+        rows: [
+          '#####################',
+          '#....e....-....e....#',
+          '#.#.#.##.-G-.##.#.#.#',
+          '#.........-.........#',
+          '#.##.#.##.#.##.#.##.#',
+          '#....T.........T....#',
+          '#.#.##.#.#.#.#.##.#.#',
+          '#.#....#.e.e.#....#.#',
+          '#.#.##.#..T..#.##.#.#',
+          '#...................#',
+          '#.##.#.##.#.##.#.##.#',
+          '#..T....T...T....T..#',
           '#.#.#.#.#.#.#.#.#.#.#',
           '#.....---------.....#',
           '#.#.#.#-#-#-#-#.#.#.#',

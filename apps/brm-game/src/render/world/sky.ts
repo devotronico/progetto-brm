@@ -257,6 +257,53 @@ void main() {
 }
 `;
 
+/**
+ * The gardens of the haunted villa: a hedge maze by moonlight, pale gravel
+ * between dark hedges, a cold lantern at some of the crossings, fog creeping in.
+ */
+const MAZE_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+// 1 inside a hedge: every cell has one on its north or on its west side (a binary-tree maze).
+float hedge(vec2 p, float w) {
+  vec2 id = floor(p);
+  vec2 f = fract(p);
+  float north = step(0.5, hash21(id));
+  float own = mix(1.0 - smoothstep(w, w + 0.05, f.x), 1.0 - smoothstep(w, w + 0.05, f.y), north);
+  // The corner post, and the end of the hedges of the cells to the west and to the north.
+  float corner = (1.0 - smoothstep(w, w + 0.05, f.x)) * (1.0 - smoothstep(w, w + 0.05, f.y));
+  return max(own, corner);
+}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  vec2 g = p / 2.1;
+  float leaves = vnoise(p * 5.0) * 0.6 + vnoise(p * 11.0) * 0.4;
+  float top = hedge(g + 0.03 * (leaves - 0.5), 0.3);
+  // The moon comes from one side: the hedges throw their shadow on the gravel.
+  float shade = hedge(g - vec2(0.14, -0.1), 0.3) * (1.0 - top);
+  vec3 gravel = mix(uNadir * 1.7, uHaze * 0.72, 0.5 + 0.35 * vnoise(p * 7.0)) * (1.0 - 0.55 * shade);
+  vec3 green = mix(vec3(0.01, 0.045, 0.05), vec3(0.045, 0.15, 0.13), leaves);
+  vec3 col = mix(gravel, green, top);
+
+  vec2 c = floor(g / 2.0);
+  float rnd = hash21(c + 4.7);
+  vec2 lamp = (c + 0.5) * 2.0 + vec2(0.65);
+  float d = length((g - lamp) * vec2(1.0, 1.0));
+  float on = step(0.72, rnd);
+  float flick = 0.8 + 0.2 * sin(uTime * (1.4 + rnd * 2.0) + rnd * 40.0);
+  float halo = smoothstep(1.05, 0.0, d);
+  col += vec3(0.55, 0.62, 1.0) * on * flick * (smoothstep(0.1, 0.03, d) * 1.4 + halo * halo * 0.22);
+
+  float fog = vnoise(p * 0.045 + vec2(uTime * 0.03, 0.0)) * 0.6 + vnoise(p * 0.14 - vec2(uTime * 0.02, uTime * 0.045)) * 0.4;
+  fog = smoothstep(0.38, 0.85, fog);
+  col = mix(col, uHaze * 1.15, fog * 0.72);
+  col = mix(col, uHaze, smoothstep(45.0, 210.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 /** A slow sea of pastel clouds, their tops lit by the sunset, sparkles drifting over them. */
 const CLOUDS_FRAGMENT = /* glsl */ `
 ${GROUND_COMMON}
@@ -636,6 +683,7 @@ const VILLAGE_DEPTH = 46;
 const GROUND_DEPTH: Readonly<Record<Exclude<GroundKind, 'water'>, number>> = {
   village: VILLAGE_DEPTH,
   mist: 6,
+  maze: 7,
   clouds: 8,
   dunes: 4.5,
   crater: 11,
@@ -646,6 +694,7 @@ const GROUND_FRAGMENTS: Readonly<Record<GroundKind, string>> = {
   village: VILLAGE_FRAGMENT,
   water: WATER_FRAGMENT,
   mist: MIST_FRAGMENT,
+  maze: MAZE_FRAGMENT,
   clouds: CLOUDS_FRAGMENT,
   dunes: DUNES_FRAGMENT,
   crater: CRATER_FRAGMENT,

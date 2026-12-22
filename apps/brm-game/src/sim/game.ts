@@ -46,6 +46,7 @@ import {
   type GameState,
   type PickupState,
   type PortalState,
+  type SoulState,
   type SpikesState,
   type PlayerInput,
   type PlayerState,
@@ -131,6 +132,14 @@ export function gooAtCell(state: GameState, cx: number, cy: number): GooState | 
   return null;
 }
 
+/** The first soul of a dead ghost lying on cell (cx, cy), if any. */
+export function soulAtCell(state: GameState, cx: number, cy: number): SoulState | null {
+  for (const s of state.souls) {
+    if (s.cx === cx && s.cy === cy) return s;
+  }
+  return null;
+}
+
 /** Is (cx, cy) the cell of an enemy generator still standing? (Its cell is Wall meanwhile.) */
 export function isGeneratorCell(state: GameState, cx: number, cy: number): boolean {
   const generator = state.adventure?.generator;
@@ -143,6 +152,9 @@ export function enemyLoad(state: GameState): number {
   for (const e of state.enemies) load += e.kind === 'slime' && !e.split ? 2 : 1;
   return load;
 }
+
+/** The most a map holds (enemyLoad) when an enemy comes out of a slime puddle or a soul. */
+const enemyRoom = (state: GameState): number => (state.adventure === null ? ENEMY.maxLoad : ADVENTURE.maxEnemies);
 
 export function isCrateBurning(state: GameState, cx: number, cy: number): boolean {
   for (const b of state.burning) {
@@ -221,7 +233,8 @@ export function canBombEnter(state: GameState, bomb: BombState, cx: number, cy: 
     if (p.alive && overlapsCell(p.x, p.y, cx, cy)) return false;
   }
   for (const e of state.enemies) {
-    if (overlapsCell(e.x, e.y, cx, cy)) return false;
+    // It goes through a see-through ghost.
+    if (e.fadeTicks === 0 && overlapsCell(e.x, e.y, cx, cy)) return false;
   }
   return true;
 }
@@ -233,14 +246,30 @@ export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean
   return bombAtCell(state, cx, cy) === null && pyramidAtCell(state, cx, cy) === null;
 }
 
-/** Walking speed of an enemy in tiles per second. */
+/** Is (cx, cy) floor with no charge on it? */
+const bareFloor = (state: GameState, cx: number, cy: number): boolean =>
+  getCell(state, cx, cy) === CELL.Empty && bombAtCell(state, cx, cy) === null;
+
+/**
+ * Does this enemy walk through crates and charges right now (see Ghost in
+ * types.ts)? A see-through ghost does; once its time is up, only while it is still in one.
+ */
+export function walksThrough(state: GameState, e: EnemyState): boolean {
+  if (e.fadeTicks === 0) return false;
+  return e.fadeTicks > 1 || !bareFloor(state, Math.round(e.x), Math.round(e.y));
+}
+
+/** May this enemy advance towards the centre of cell (cx, cy)? As canEnemyEnter, but for a see-through ghost. */
+export function mayEnter(state: GameState, e: EnemyState, cx: number, cy: number): boolean {
+  if (!walksThrough(state, e)) return canEnemyEnter(state, cx, cy);
+  const cell = getCell(state, cx, cy);
+  return (cell === CELL.Empty || cell === CELL.Crate) && pyramidAtCell(state, cx, cy) === null;
+}
+
+/** Walking speed of an enemy in tiles per second: some kinds run while they chase. */
 export function enemySpeed(e: EnemyState): number {
-  if (e.kind === 'slime') return ENEMY.slime.speed;
-  if (e.kind === 'alien') return ENEMY.alien.speed;
-  if (e.kind === 'robot') return ENEMY.robot.speed;
-  if (e.kind === 'mummy') return e.chasing ? ENEMY.mummy.chaseSpeed : ENEMY.mummy.speed;
-  if (e.kind === 'pulcinella') return e.chasing ? ENEMY.pulcinella.chaseSpeed : ENEMY.pulcinella.speed;
-  return e.chasing ? ENEMY.zombie.chaseSpeed : ENEMY.zombie.speed;
+  const tuning = ENEMY[e.kind];
+  return e.chasing && 'chaseSpeed' in tuning ? tuning.chaseSpeed : tuning.speed;
 }
 
 /** Ring index of an interior cell (0 touches the border wall); -1 for border cells and outside. */
@@ -498,6 +527,7 @@ export function createGame(config: GameConfig): GameState {
     goo: [],
     spikes: [],
     portals: [],
+    souls: [],
     missiles: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
@@ -531,6 +561,8 @@ function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir)
     aimTicks: 0,
     reloadTicks: 0,
     crates: kind === 'pulcinella' ? ENEMY.pulcinella.crates : 0,
+    fadeTicks: 0,
+    fades: kind === 'ghost' ? ENEMY.ghost.fades : 0,
   };
 }
 
@@ -775,33 +807,28 @@ interface Sighting {
   distance: number;
 }
 
+/** Where an enemy heading `dir` looks: ahead, then to the right, then to the left. Never behind. */
+const viewOf = (dir: Dir): Dir[] => [dir, ((dir + 1) % 4) as Dir, ((dir + 3) % 4) as Dir];
+
 /**
  * What an enemy on a cell centre sees: the nearest living player in a straight
  * line ahead or to its sides, within its sight, before the view is stopped by a
- * cell that is not floor or holds a charge. Zombies do not see zombie players.
+ * cell it could not enter: one that is not floor or holds a charge (a see-through
+ * ghost looks through crates and charges). Zombies do not see zombie players.
  */
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
+  if (e.kind === 'slime') return null;
   let best: Sighting | null = null;
-  // Ahead, then to the right, then to the left: never behind.
-  const sight =
-    e.kind === 'mummy'
-      ? ENEMY.mummy.sight
-      : e.kind === 'alien'
-        ? ENEMY.alien.sight
-        : e.kind === 'robot'
-          ? ENEMY.robot.sight
-          : e.kind === 'pulcinella'
-            ? ENEMY.pulcinella.sight
-            : ENEMY.zombie.sight;
+  const sight = ENEMY[e.kind].sight;
   const blind = e.kind === 'zombie';
-  for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir]) {
+  for (const dir of viewOf(e.dir)) {
     let cx = e.x;
     let cy = e.y;
     for (let distance = 1; distance <= sight; distance++) {
       if (best !== null && distance >= best.distance) break;
       cx += DIR_DX[dir]!;
       cy += DIR_DY[dir]!;
-      if (!canEnemyEnter(state, cx, cy)) break;
+      if (!mayEnter(state, e, cx, cy)) break;
       const player = state.players.find(
         (p) => p.alive && (!blind || p.zombieTicks === 0) && Math.round(p.x) === cx && Math.round(p.y) === cy,
       );
@@ -814,9 +841,33 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
   return best;
 }
 
+/** Does this ghost, solid and on a cell centre, see a charge: on its own cell, or where its view stops? */
+function seesCharge(state: GameState, e: EnemyState): boolean {
+  if (bombAtCell(state, e.x, e.y) !== null) return true;
+  return viewOf(e.dir).some((dir) => {
+    for (let k = 1; k <= ENEMY.ghost.sight; k++) {
+      const cx = e.x + DIR_DX[dir]! * k;
+      const cy = e.y + DIR_DY[dir]! * k;
+      if (canEnemyEnter(state, cx, cy)) continue;
+      return getCell(state, cx, cy) === CELL.Empty && bombAtCell(state, cx, cy) !== null;
+    }
+    return false;
+  });
+}
+
 /** The heading of an enemy standing on a cell centre (see ENEMIES in types.ts); null when it has to wait. */
 function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null {
-  const open = (dir: Dir): boolean => canEnemyEnter(state, e.x + DIR_DX[dir]!, e.y + DIR_DY[dir]!);
+  const open = (dir: Dir): boolean => mayEnter(state, e, e.x + DIR_DX[dir]!, e.y + DIR_DY[dir]!);
+  if (e.fadeTicks === 1 && !bareFloor(state, e.x, e.y)) {
+    // A ghost whose time ran out in a crate or on a charge: out of there, it can turn solid on bare floor only.
+    e.chasing = false;
+    return firstStep(
+      state,
+      e,
+      (cx, cy) => bareFloor(state, cx, cy),
+      (cx, cy) => mayEnter(state, e, cx, cy),
+    );
+  }
   if (e.kind === 'alien') {
     // It does not chase: it stops and takes aim.
     const target = e.reloadTicks === 0 ? lookAround(state, e) : null;
@@ -829,7 +880,12 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
     }
   }
   if (e.kind === 'robot' && robotActs(state, e, events)) return null;
-  const seen = e.kind === 'slime' || e.kind === 'alien' || e.kind === 'robot' ? null : lookAround(state, e);
+  const seen = e.kind === 'alien' || e.kind === 'robot' ? null : lookAround(state, e);
+  if (e.fades > 0 && e.fadeTicks === 0 && (seen !== null || seesCharge(state, e))) {
+    e.fades -= 1;
+    e.fadeTicks = ENEMY.ghost.fadeTicks;
+    events.push({ type: 'ghostFaded', enemyId: e.id, x: e.x, y: e.y });
+  }
   if (seen !== null) {
     if (!e.chasing) {
       events.push({ type: 'enemySpotted', enemyId: e.id, kind: e.kind, player: seen.player.index, x: e.x, y: e.y });
@@ -852,6 +908,10 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
     if ((e.x !== e.targetX || e.y !== e.targetY) && open(e.dir)) return e.dir;
     e.chasing = false;
   }
+  if (e.kind === 'ghost' && state.souls.length > 0) {
+    const way = wayToSoul(state, e);
+    if (way !== null) return way;
+  }
   if (open(e.dir)) return e.dir;
   const back = oppositeDir(e.dir);
   const turns = ALL_DIRS.filter((dir) => dir !== e.dir && dir !== back && open(dir));
@@ -860,41 +920,120 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
 }
 
 /**
- * Pulcinella's way to the nearest living automaton (see Pulcinella in types.ts):
- * the first step of a shortest walk, over the cells an enemy may enter, to the
- * cell (rounded position) of a living player. At every step the heading comes
- * first, then right, left and back. Null when none can be reached, or one stands
- * on its own cell.
+ * The first step of a shortest walk from the centre `e` stands on to a cell that is
+ * `wanted`, over the cells that are `open`, at most `reach` steps long. At every
+ * step the heading comes first, then right, left and back. Null when there is none.
  */
-function wayToNearest(state: GameState, e: EnemyState): Dir | null {
+function firstStep(
+  state: GameState,
+  e: EnemyState,
+  wanted: (cx: number, cy: number) => boolean,
+  open: (cx: number, cy: number) => boolean,
+  reach = Infinity,
+): Dir | null {
   const { cols, rows } = state;
-  const targets = new Set<number>();
-  for (const p of state.players) {
-    if (p.alive) targets.add(Math.round(p.y) * cols + Math.round(p.x));
-  }
   const start = e.y * cols + e.x;
-  if (targets.size === 0 || targets.has(start)) return null;
-  // The first step of the way to each cell reached; -1 = not reached yet.
+  // The first step of the way to each cell reached (-1 = not reached yet), and how many steps it takes.
   const first = new Int8Array(cols * rows).fill(-1);
+  const steps = new Int16Array(cols * rows);
   first[start] = 4;
-  const order: readonly Dir[] = [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir, oppositeDir(e.dir)];
+  const order: readonly Dir[] = [...viewOf(e.dir), oppositeDir(e.dir)];
   const queue: number[] = [start];
   for (let head = 0; head < queue.length; head++) {
     const cell = queue[head]!;
+    if (steps[cell]! >= reach) break;
     const x = cell % cols;
     const y = (cell - x) / cols;
     for (const d of order) {
       const nx = x + DIR_DX[d]!;
       const ny = y + DIR_DY[d]!;
-      if (!canEnemyEnter(state, nx, ny)) continue;
+      if (!open(nx, ny)) continue;
       const next = ny * cols + nx;
       if (first[next] !== -1) continue;
       first[next] = cell === start ? d : first[cell]!;
-      if (targets.has(next)) return first[next] as Dir;
+      steps[next] = steps[cell]! + 1;
+      if (wanted(nx, ny)) return first[next] as Dir;
       queue.push(next);
     }
   }
   return null;
+}
+
+/**
+ * Pulcinella's way to the nearest living automaton (see Pulcinella in types.ts):
+ * the first step of a shortest walk to the cell (rounded position) of a living
+ * player. Null when none can be reached, or one stands on its own cell.
+ */
+function wayToNearest(state: GameState, e: EnemyState): Dir | null {
+  const { cols } = state;
+  const targets = new Set<number>();
+  for (const p of state.players) {
+    if (p.alive) targets.add(Math.round(p.y) * cols + Math.round(p.x));
+  }
+  if (targets.size === 0 || targets.has(e.y * cols + e.x)) return null;
+  return firstStep(
+    state,
+    e,
+    (cx, cy) => targets.has(cy * cols + cx),
+    (cx, cy) => canEnemyEnter(state, cx, cy),
+  );
+}
+
+/** Can this soul come back to life where it lies (see Souls in types.ts), room on the map apart? */
+function soulCanRise(state: GameState, s: SoulState): boolean {
+  if (!bareFloor(state, s.cx, s.cy) || flameAtCell(state, s.cx, s.cy)) return false;
+  return !state.players.some((p) => p.alive && overlapsCell(p.x, p.y, s.cx, s.cy));
+}
+
+/** A ghost's way to the soul of another one close by, clear of the flames (see Ghost in types.ts); null when there is none. */
+function wayToSoul(state: GameState, e: EnemyState): Dir | null {
+  if (enemyLoad(state) >= enemyRoom(state)) return null;
+  const { cols } = state;
+  const targets = new Set<number>();
+  for (const s of state.souls) if (soulCanRise(state, s)) targets.add(s.cy * cols + s.cx);
+  if (targets.size === 0 || targets.has(e.y * cols + e.x)) return null;
+  return firstStep(
+    state,
+    e,
+    (cx, cy) => targets.has(cy * cols + cx),
+    (cx, cy) => mayEnter(state, e, cx, cy) && flameAtCell(state, cx, cy) === null,
+    ENEMY.ghost.soulSense,
+  );
+}
+
+/** Step 3, after the bites: the souls a living ghost touches come back to life (see Souls in types.ts). */
+function reviveGhosts(state: GameState, events: GameEvent[]): void {
+  const ghosts = state.enemies.filter((e) => e.kind === 'ghost');
+  if (ghosts.length === 0) return;
+  const room = enemyRoom(state);
+  let load = enemyLoad(state);
+  state.souls = state.souls.filter((s) => {
+    const by = ghosts.find((e) => Math.abs(e.x - s.cx) < ENEMY.reach && Math.abs(e.y - s.cy) < ENEMY.reach);
+    if (!by || load + 1 > room || !soulCanRise(state, s)) return true;
+    const ghost = newEnemy(state.nextId++, 'ghost', s.cx, s.cy, oppositeDir(by.dir));
+    ghost.fades = s.fades;
+    state.enemies.push(ghost);
+    load += 1;
+    events.push({ type: 'ghostRevived', enemyId: ghost.id, soul: s.id, by: by.id, cx: s.cx, cy: s.cy });
+    return false;
+  });
+}
+
+/**
+ * Step 5 for a see-through ghost: its time runs, and at the end it is solid again
+ * - once it stands wholly on bare floor, out of every crate and charge.
+ */
+function tickFade(state: GameState, e: EnemyState, events: GameEvent[]): void {
+  e.fadeTicks -= 1;
+  if (e.fadeTicks > 0) return;
+  for (const cx of [Math.floor(e.x), Math.ceil(e.x)]) {
+    for (const cy of [Math.floor(e.y), Math.ceil(e.y)]) {
+      if (bareFloor(state, cx, cy)) continue;
+      e.fadeTicks = 1;
+      return;
+    }
+  }
+  events.push({ type: 'ghostSolid', enemyId: e.id, x: e.x, y: e.y });
 }
 
 /**
@@ -903,7 +1042,7 @@ function wayToNearest(state: GameState, e: EnemyState): Dir | null {
  * way. Returns true when it did either (it stays put on that tick).
  */
 function robotActs(state: GameState, e: EnemyState, events: GameEvent[]): boolean {
-  for (const dir of [e.dir, ((e.dir + 1) % 4) as Dir, ((e.dir + 3) % 4) as Dir, oppositeDir(e.dir)]) {
+  for (const dir of [...viewOf(e.dir), oppositeDir(e.dir)]) {
     const cx = e.x + DIR_DX[dir]!;
     const cy = e.y + DIR_DY[dir]!;
     const bomb = bombAtCell(state, cx, cy);
@@ -982,7 +1121,7 @@ function moveEnemy(state: GameState, e: EnemyState, events: GameEvent[]): void {
     const sign = horizontal ? DIR_DX[e.dir]! : DIR_DY[e.dir]!;
     const pos = horizontal ? e.x : e.y;
     const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
-    if (!canEnemyEnter(state, horizontal ? next : e.x, horizontal ? e.y : next)) {
+    if (!mayEnter(state, e, horizontal ? next : e.x, horizontal ? e.y : next)) {
       // On a centre, steer() only picks open ways; between two, the way ahead was just closed: back it goes.
       if (Number.isInteger(pos) || turnedBack) break;
       e.dir = oppositeDir(e.dir);
@@ -1169,7 +1308,7 @@ function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boo
   if (getCell(state, cx, cy) !== CELL.Empty) return false;
   if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
   if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
-  if (portalAtCell(state, cx, cy)) return false;
+  if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) return false;
   for (const b of state.bombs) {
     if (b.slideDir === null) continue;
     const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
@@ -1224,7 +1363,7 @@ function portalLanding(state: GameState): number | null {
       if (warning >= 0 && ringOf(cols, rows, cx, cy) === warning) continue;
       if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
       if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
-      if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy)) continue;
+      if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) continue;
       if (mines.some((m) => inMineCircle(m, cx, cy))) continue;
       // Neither on an enemy nor right next to one.
       if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
@@ -1235,11 +1374,16 @@ function portalLanding(state: GameState): number | null {
 }
 
 /**
- * What an enemy leaves where it dies: a zombie acid, a slime goo, a mummy spikes,
- * an alien a portal, a robot a mine, Pulcinella a firecracker (neither of the two
- * when its cell already holds a charge).
+ * What an enemy leaves where it dies: a zombie acid, a ghost its soul, a slime goo,
+ * a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
+ * (neither of the last two when its cell already holds a charge).
  */
-function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy: number): Leftover | null {
+function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): Leftover | null {
+  const { kind } = e;
+  if (kind === 'ghost') {
+    state.souls.push({ id: e.id, cx, cy, fades: e.fades });
+    return 'soul';
+  }
   if (kind === 'pulcinella') {
     if (bombAtCell(state, cx, cy)) return null;
     const firecracker: BombState = {
@@ -1340,7 +1484,7 @@ function spreadAcid(state: GameState, events: GameEvent[]): void {
  * puddle is gone, as soon as its cell is free and the map has room for the slime.
  */
 function raiseSlimes(state: GameState, events: GameEvent[]): void {
-  const room = state.adventure === null ? ENEMY.gooMaxLoad : ADVENTURE.maxEnemies;
+  const room = enemyRoom(state);
   let load = -1;
   let kept = 0;
   const goo = state.goo;
@@ -1384,7 +1528,7 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
   for (const e of state.enemies) {
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    const flame = e.guardTicks > 0 || e.sheltered ? null : flameAtCell(state, cx, cy);
+    const flame = e.guardTicks > 0 || e.sheltered || e.fadeTicks > 0 ? null : flameAtCell(state, cx, cy);
     if (!flame) {
       still.push(e);
       continue;
@@ -1398,7 +1542,7 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
       events.push({ type: 'enemySplit', enemyId: e.id, newId: half.id, kind: e.kind, x: e.x, y: e.y });
       continue;
     }
-    const puddle = spillPuddle(state, e.kind, cx, cy);
+    const puddle = spillPuddle(state, e, cx, cy);
     events.push({
       type: 'enemyDied',
       enemyId: e.id,
@@ -1583,7 +1727,7 @@ function runTraps(state: GameState, adventure: AdventureState, events: GameEvent
   }
 }
 
-/** An explosion wipes the acid, the goo, the spikes and the portal on a cell it reaches. */
+/** An explosion wipes the acid, the goo, the spikes, the portal and the souls on a cell it reaches. */
 function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
   if (state.acid.length > 0) {
     const acid = acidAtCell(state, cx, cy);
@@ -1612,6 +1756,13 @@ function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEv
       state.portals.splice(state.portals.indexOf(portal), 1);
       events.push({ type: 'puddleCleared', kind: 'portal', cx, cy });
     }
+  }
+  if (state.souls.length > 0) {
+    state.souls = state.souls.filter((s) => {
+      if (s.cx !== cx || s.cy !== cy) return true;
+      events.push({ type: 'puddleCleared', kind: 'soul', cx, cy });
+      return false;
+    });
   }
 }
 
@@ -1691,6 +1842,7 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.goo = state.goo.filter((g) => !inRing(g.cx, g.cy));
   state.spikes = state.spikes.filter((s) => !inRing(s.cx, s.cy));
   state.portals = state.portals.filter((p) => !inRing(p.cx, p.cy));
+  state.souls = state.souls.filter((s) => !inRing(s.cx, s.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -1798,6 +1950,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
         else hurtPlayer(state, p, 'enemy', null, events);
       }
     }
+    if (state.souls.length > 0) reviveGhosts(state, events);
   }
 
   // 3c. the enemy generator
@@ -1825,6 +1978,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (e.guardTicks > 0) e.guardTicks -= 1;
     if (e.powerTicks > 0) e.powerTicks -= 1;
     if (e.reloadTicks > 0) e.reloadTicks -= 1;
+    if (e.fadeTicks > 0) tickFade(state, e, events);
   }
   if (state.burning.length > 0) {
     const still: typeof state.burning = [];
@@ -1986,7 +2140,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
 
   // 10. round end
   if (state.phase === 'playing' && adventure !== null) {
-    // A slime puddle left is a slime to come.
+    // A slime puddle left is a slime to come; a soul is not, with no ghost left to touch it.
     const cleared = adventure.generator.hp <= 0 && state.enemies.length === 0 && state.goo.length === 0;
     if (cleared || !state.players.some((p) => p.alive)) {
       adventure.outcome = cleared ? 'cleared' : 'failed';

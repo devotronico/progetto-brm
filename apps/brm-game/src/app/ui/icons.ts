@@ -41,6 +41,7 @@ export const PICKUP_COLORS: Readonly<Record<PickupKind, string>> = {
 /** Signature colour of each enemy kind: the editor tokens, the mini map. */
 export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   zombie: '#86d94a',
+  ghost: '#a3b4ff',
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
   mummy: '#e6c98a',
@@ -59,6 +60,16 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="14.6" cy="11" r="1.2" fill="${INK}"/>
     <path d="M8.4 16.9h7.2" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>
     <path d="M10.2 15.6v2.6M12 15.6v2.6M13.8 15.6v2.6" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // A sheet with a wavy hem and two stubby arms, hollow eyes and an open mouth, a shine on its brow.
+  ghost: `
+    <path d="M4.9 21.6V10.4C4.9 5.9 8 2.3 12 2.3s7.1 3.6 7.1 8.1v1.2c1.5-.5 2.9.3 2.9 1.6 0 1.5-1.4 2.4-2.9 2.5v5.9l-2.4-1.9-2.3 1.9-2.4-1.9-2.4 1.9-2.3-1.9zM5.2 11.6c-1.5-.5-3.2.3-3.2 1.6 0 1.5 1.6 2.4 3.2 2.5z" fill="currentColor"/>
+    <path d="M7.4 8.1c.5-1.5 1.4-2.6 2.6-3.2" fill="none" stroke="${CREAM}" stroke-width="1.4" stroke-linecap="round" opacity=".85"/>
+    <ellipse cx="9.3" cy="10.7" rx="1.5" ry="2.1" fill="${INK}"/>
+    <ellipse cx="14.7" cy="10.7" rx="1.5" ry="2.1" fill="${INK}"/>
+    <circle cx="9.8" cy="9.9" r=".55" fill="${CREAM}"/>
+    <circle cx="15.2" cy="9.9" r=".55" fill="${CREAM}"/>
+    <ellipse cx="12" cy="15.5" rx="1.5" ry="1.9" fill="${INK}"/>`,
 
   // Pulcinella: the tall floppy white hat, the black half mask with its hooked nose, a grin.
   pulcinella: `

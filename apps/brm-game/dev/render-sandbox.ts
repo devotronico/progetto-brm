@@ -7,7 +7,7 @@
  *   arena=<n>      index into ARENAS (default 0)
  *   theme=<id>     overrides the theme of the arena (THEME_IDS: piazza, giardino, molo,
  *                  tetti and the five worlds of the adventure)
- *   adventure=<n>  plays stage n (0-14) of the adventure instead of a catalogue arena:
+ *   adventure=<n>  plays stage n (0-20) of the adventure instead of a catalogue arena:
  *                  its map, generator, traps and enemies (theme= still overrides)
  *   size=<c>x<r>   replaces the layout with a generated one of that size (odd numbers)
  *   seed=<n>       round seed (default 7)
@@ -95,6 +95,10 @@ interface StageTools {
   player(index: number, patch: Partial<PlayerState>): void;
   /** Puts a zombie on (cx, cy); `patch` sets its heading, chase and so on. */
   zombie(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** Puts a ghost on (cx, cy); `patch` sets its heading, chase, ticks left see-through and so on. */
+  ghost(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
+  /** The soul of a dead ghost on (cx, cy), with its transparency still to use. */
+  soul(cx: number, cy: number): void;
   /** Puts a slime on (cx, cy); `patch` sets its heading, `split` and so on. */
   slime(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A slime puddle on (cx, cy) whose slime rises in `timer` ticks (default: just spilled). */
@@ -502,6 +506,7 @@ function boot(): void {
       target.enemies = target.enemies.filter((e) => !inside(Math.round(e.x), Math.round(e.y)));
       target.acid = target.acid.filter((a) => !inside(a.cx, a.cy));
       target.goo = target.goo.filter((g) => !inside(g.cx, g.cy));
+      target.souls = target.souls.filter((g) => !inside(g.cx, g.cy));
       target.spikes = target.spikes.filter((g) => !inside(g.cx, g.cy));
       target.portals = target.portals.filter((g) => !inside(g.cx, g.cy));
       target.missiles = target.missiles.filter((m) => !inside(Math.round(m.x), Math.round(m.y)));
@@ -543,6 +548,12 @@ function boot(): void {
     zombie(cx, cy, patch = {}) {
       return this.slime(cx, cy, { kind: 'zombie', ...patch });
     },
+    ghost(cx, cy, patch = {}) {
+      return this.slime(cx, cy, { kind: 'ghost', fades: ENEMY.ghost.fades, ...patch });
+    },
+    soul(cx, cy) {
+      target.souls.push({ id: target.nextId++, cx, cy, fades: ENEMY.ghost.fades });
+    },
     slime(cx, cy, patch = {}) {
       const enemy: EnemyState = {
         id: target.nextId++,
@@ -561,6 +572,8 @@ function boot(): void {
         aimTicks: 0,
         reloadTicks: 0,
         crates: 0,
+        fadeTicks: 0,
+        fades: 0,
         ...patch,
       };
       target.enemies.push(enemy);

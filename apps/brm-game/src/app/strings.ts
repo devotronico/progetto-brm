@@ -101,7 +101,7 @@ export const T = {
     failedDetail: (tries: number): string => `La mappa ricomincia da capo: tentativo n. ${tries}.`,
     defeated: (count: number): string => (count === 1 ? '1 nemico sconfitto' : `${count} nemici sconfitti`),
     completeTitle: 'Avventura completata!',
-    completeSubtitle: 'Sei mondi liberati',
+    completeSubtitle: 'Sette mondi liberati',
     statsEnemies: 'Nemici sconfitti',
     statsStrikes: 'Colpi al generatore',
     restart: 'Ricomincia',
@@ -110,6 +110,7 @@ export const T = {
     quitDetail: 'Uscirai dalla stanza: gli altri continuano senza di te.',
     traps: {
       hands: 'Mani dalla tomba',
+      chandelier: 'Lampadario pericolante',
       rocket: 'Razzo di Capodanno',
       fire: 'Drago di pietra',
       sand: 'Sabbie mobili',
@@ -270,6 +271,7 @@ export const T = {
       molo: 'Molo',
       tetti: 'Tetti',
       cimitero: 'Cimitero',
+      villa: 'Villa',
       napoli: 'Napoli',
       fiaba: 'Fiaba',
       deserto: 'Deserto',
@@ -379,6 +381,10 @@ export const T = {
     zombie: {
       name: 'Zombie',
       effect: 'Ti insegue; il suo acido ti trasforma.',
+    },
+    ghost: {
+      name: 'Fantasma',
+      effect: 'Ti insegue, svanisce, lascia un’anima.',
     },
     pulcinella: {
       name: 'Pulcinella',

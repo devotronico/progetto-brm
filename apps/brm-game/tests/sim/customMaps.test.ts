@@ -280,7 +280,7 @@ describe('enemies placed by hand', () => {
 
   it('make the map unreadable when they are off: unknown kind, too many, on a wall, on a spawn, two on a cell', () => {
     expect(
-      readCustomMap(raw({ ...BASE, enemies: [{ cx: 5, cy: 3, kind: 'ghost' }] } as unknown as ArenaDef)),
+      readCustomMap(raw({ ...BASE, enemies: [{ cx: 5, cy: 3, kind: 'dragon' }] } as unknown as ArenaDef)),
     ).toBeNull();
     const many = Array.from({ length: MAP_LIMITS.maxEnemies + 1 }, (_, i) => zombie(1 + (i % 9), 3 + 2 * (i % 2)));
     expect(readCustomMap(raw({ ...BASE, enemies: many }))).toBeNull();

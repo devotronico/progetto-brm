@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WORLD_TRACKS, type MusicTrack } from '../../src/contracts';
 import { TRACKS, cycleSteps, scheduleStep, totalSteps } from '../../src/audio/music';
+import { ADVENTURE_WORLDS } from '../../src/sim/adventure';
 import { createNoiseBuffer } from '../../src/audio/synth';
 import { FakeAudioContext, installFakeAudio } from './fakeAudio';
 
@@ -14,9 +15,20 @@ afterEach(() => {
 describe('music tracks', () => {
   it('has the tracks of the contract: the festival three and one per world of the adventure', () => {
     expect([...TRACK_NAMES].sort()).toEqual(
-      ['astronave', 'battle', 'cimitero', 'deserto', 'fiaba', 'finale', 'laboratorio', 'menu', 'napoli'].sort(),
+      [
+        'astronave',
+        'battle',
+        'cimitero',
+        'deserto',
+        'fiaba',
+        'finale',
+        'laboratorio',
+        'menu',
+        'napoli',
+        'villa',
+      ].sort(),
     );
-    expect([...WORLD_TRACKS].sort()).toEqual(['astronave', 'cimitero', 'deserto', 'fiaba', 'laboratorio', 'napoli']);
+    expect([...WORLD_TRACKS]).toEqual(ADVENTURE_WORLDS.map((world) => world.theme));
   });
 
   it.each(TRACK_NAMES)('%s: every bar fills its steps with playable notes', (name) => {
@@ -68,6 +80,17 @@ describe('music tracks', () => {
     expect(last.lead[0]! % 12).toBe(4);
     expect(last.chord.bass % 12).toBe(4);
     expect(last.chord.tones.map((tone) => tone % 12)).toContain(7);
+  });
+
+  it('the waltz of the haunted villa is in 3/4 and lands on its minor tonic', () => {
+    const def = TRACKS.villa;
+    expect(def.stepsPerBar).toBe(6);
+    expect(def.stepSeconds).toBeGreaterThan(TRACKS.battle.stepSeconds);
+    const last = def.bars[def.bars.length - 1]!;
+    // G minor: the tune and the bass end on G, over a chord with the minor third (B flat).
+    expect(last.lead[0]! % 12).toBe(7);
+    expect(last.chord.bass % 12).toBe(7);
+    expect(last.chord.tones.map((tone) => tone % 12)).toContain(10);
   });
 
   it.each(TRACK_NAMES)(

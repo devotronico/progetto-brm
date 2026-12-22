@@ -92,10 +92,54 @@ function swazzle(v: Voice, pan: number, at: number, from: number, to: number, du
 }
 
 /**
- * An enemy has seen somebody: a low, wobbling groan from a zombie, a squeaky
- * "ih-ih-ih" giggle rising through Pulcinella's swazzle, a dry, hollow moan from a mummy.
+ * A ghost's voice: a hollow "ooh" - a pure tone and its fifth, a hair apart in
+ * tune, over a breath of cold air - that slides from `from` over `peak` to `to`.
+ */
+function ghostCry(
+  v: Voice,
+  pan: number,
+  at: number,
+  [from, peak, to]: readonly [number, number, number],
+  duration: number,
+  gain: number,
+): void {
+  const wobble: [number, number] = [5.5, peak * 0.035];
+  tone(v, { type: 'sine', from, via: [peak, 0.45], to, duration, gain, pan, at, attack: 0.09, vibrato: wobble });
+  tone(v, {
+    type: 'triangle',
+    from: from * 1.503,
+    via: [peak * 1.503, 0.45],
+    to: to * 1.503,
+    duration,
+    gain: gain * 0.3,
+    pan,
+    at,
+    attack: 0.12,
+    vibrato: wobble,
+  });
+  noise(v, {
+    filter: 'bandpass',
+    from: peak * 1.6,
+    to: to * 1.6,
+    q: 5,
+    duration,
+    gain: gain * 0.7,
+    pan,
+    at,
+    attack: 0.1,
+  });
+}
+
+/**
+ * An enemy has seen somebody: a low, wobbling groan from a zombie, a wail that
+ * swells and falls from a ghost, a squeaky "ih-ih-ih" giggle rising through
+ * Pulcinella's swazzle, a dry, hollow moan from a mummy.
  */
 export function enemySpotted(v: Voice, pan: number, kind: EnemyKind): void {
+  if (kind === 'ghost') {
+    ghostCry(v, pan, 0, [330, 620, 280], 0.85, 0.15);
+    return;
+  }
   if (kind === 'pulcinella') {
     swazzle(v, pan, 0, 620, 720, 0.08, 0.095);
     swazzle(v, pan, 0.11, 720, 830, 0.08, 0.095);
@@ -178,6 +222,27 @@ export function crateRaised(v: Voice, pan: number): void {
   noise(v, { filter: 'lowpass', from: 1800, to: 400, duration: 0.3, gain: 0.07, pan, at: 0.16, attack: 0.03 });
 }
 
+/** A ghost fading: its body thins out into a cold shimmer that rises and is gone. */
+export function ghostFaded(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 700, to: 5200, q: 3, duration: 0.5, gain: 0.13, pan, attack: 0.12 });
+  tone(v, { type: 'sine', from: 420, to: 1650, duration: 0.45, gain: 0.09, pan, attack: 0.08, vibrato: [11, 50] });
+  arpeggio(v, [86, 90, 93, 98], 0.07, { type: 'sine', gain: 0.045, duration: 0.2, pan, at: 0.12 });
+}
+
+/** A ghost solid again: the shimmer runs backwards and stops with a soft, clammy thump. */
+export function ghostSolid(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 4200, to: 500, q: 3, duration: 0.3, gain: 0.1, pan, attack: 0.08 });
+  tone(v, { type: 'sine', from: 1300, to: 260, duration: 0.3, gain: 0.08, pan, vibrato: [11, 40] });
+  tone(v, { type: 'triangle', from: 150, to: 80, duration: 0.16, gain: 0.2, pan, at: 0.27 });
+}
+
+/** A ghost back from its soul: a music-box chord climbs out of the light, then a short, glad wail. */
+export function ghostRevived(v: Voice, pan: number): void {
+  noise(v, { filter: 'highpass', from: 2400, to: 6500, duration: 0.5, gain: 0.06, pan, attack: 0.2 });
+  arpeggio(v, [67, 70, 74, 79, 82], 0.065, { type: 'sine', gain: 0.1, duration: 0.24, pan });
+  ghostCry(v, pan, 0.34, [300, 760, 520], 0.5, 0.12);
+}
+
 /** A mummy coming out of its pyramid: the stone sinking back with a soft hiss of sand. */
 export function mummyUncovered(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 1600, to: 600, q: 1.2, duration: 0.35, gain: 0.1, pan });
@@ -186,9 +251,17 @@ export function mummyUncovered(v: Voice, pan: number): void {
 /**
  * An enemy bursting: a wet splat, then what it leaves behind - the hiss of acid, the
  * glop of goo, a mine arming, a portal humming, spikes springing up, the fuse of a
- * firecracker catching.
+ * firecracker catching. A ghost has nothing wet to splat: its sheet tears, and its
+ * soul comes out ringing.
  */
 export function enemyDied(v: Voice, pan: number, puddle: Leftover | null): void {
+  if (puddle === 'soul') {
+    noise(v, { filter: 'bandpass', from: 2600, to: 500, q: 1.2, duration: 0.24, gain: 0.32, pan });
+    ghostCry(v, pan, 0.03, [700, 820, 190], 0.6, 0.17);
+    tone(v, { type: 'sine', from: 988, duration: 0.7, gain: 0.08, pan, at: 0.3, attack: 0.06, vibrato: [4, 9] });
+    tone(v, { type: 'sine', from: 1480, duration: 0.6, gain: 0.045, pan, at: 0.38, attack: 0.08, vibrato: [5, 14] });
+    return;
+  }
   noise(v, { filter: 'lowpass', from: 900, to: 140, duration: 0.3, gain: 0.4, pan });
   tone(v, { type: 'triangle', from: 320, to: 70, duration: 0.28, gain: 0.3, pan });
   if (puddle === 'acid')
@@ -248,10 +321,16 @@ export function enemySplit(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 300, to: 220, duration: 0.18, gain: 0.16, pan: pan + 0.25, at: 0.22 });
 }
 
-/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap, a portal implodes. */
+/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap, a portal implodes, a soul shatters like glass and sighs away. */
 export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   if (kind === 'acid') {
     noise(v, { filter: 'highpass', from: 5000, to: 2500, duration: 0.4, gain: 0.08, pan, at: 0.05, attack: 0.04 });
+    return;
+  }
+  if (kind === 'soul') {
+    noise(v, { filter: 'highpass', from: 5200, duration: 0.09, gain: 0.16, pan, at: 0.04 });
+    arpeggio(v, [98, 94, 91, 86], 0.045, { type: 'sine', gain: 0.075, duration: 0.14, pan, at: 0.04 });
+    ghostCry(v, pan, 0.14, [520, 440, 150], 0.6, 0.09);
     return;
   }
   if (kind === 'portal') {
@@ -347,7 +426,8 @@ export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
 
 /**
  * The generator sends out an enemy: a swirl rising out of it, then the newcomer's
- * own touch - earth crumbling for a zombie, a jingle and a squeak for Pulcinella,
+ * own touch - earth crumbling for a zombie, a cold gust and a far-off wail for a
+ * ghost, a jingle and a squeak for Pulcinella,
  * a wet blorp for a slime, a hiss of sand for a mummy, a warble for an alien, a
  * servo and a beep for a robot.
  */
@@ -358,6 +438,20 @@ export function enemySpawned(v: Voice, pan: number, kind: EnemyKind): void {
     case 'zombie':
       noise(v, { filter: 'lowpass', from: 700, to: 150, duration: 0.35, gain: 0.14, pan, at: 0.25 });
       tone(v, { type: 'sawtooth', from: 120, to: 85, duration: 0.4, gain: 0.06, pan, at: 0.3, vibrato: [7, 10] });
+      break;
+    case 'ghost':
+      noise(v, {
+        filter: 'bandpass',
+        from: 500,
+        to: 1900,
+        q: 6,
+        duration: 0.55,
+        gain: 0.12,
+        pan,
+        at: 0.2,
+        attack: 0.2,
+      });
+      ghostCry(v, pan, 0.3, [240, 430, 300], 0.55, 0.06);
       break;
     case 'pulcinella':
       noise(v, { filter: 'bandpass', from: 6500, q: 1.5, duration: 0.08, gain: 0.07, pan, at: 0.25 });
@@ -426,7 +520,7 @@ export function generatorDestroyed(v: Voice, pan: number): void {
 
 /**
  * A trap about to strike (short and soft: traps come round often): the earth
- * rumbles over a grave, the fuse of a rocket sizzles in its launcher, a stone
+ * rumbles over a grave, the chain of a chandelier creaks and its crystals tinkle, the fuse of a rocket sizzles in its launcher, a stone
  * dragon breathes in, quicksand starts to swirl, a tractor beam hums up, a laser charges.
  */
 export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
@@ -434,6 +528,23 @@ export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
     case 'hands':
       noise(v, { filter: 'lowpass', from: 180, to: 420, duration: 0.7, gain: 0.16, pan, attack: 0.25 });
       tone(v, { type: 'sine', from: 46, to: 58, duration: 0.7, gain: 0.12, pan, attack: 0.25 });
+      break;
+    case 'chandelier':
+      tone(v, {
+        type: 'sawtooth',
+        from: 170,
+        via: [250, 0.5],
+        to: 150,
+        duration: 0.5,
+        gain: 0.08,
+        pan,
+        vibrato: [23, 45],
+      });
+      noise(v, { filter: 'bandpass', from: 1100, to: 800, q: 9, duration: 0.5, gain: 0.22, pan, attack: 0.1 });
+      for (let i = 0; i < 5; i++) {
+        const from = 2700 + ((i * 7) % 5) * 330;
+        tone(v, { type: 'sine', from, duration: 0.09, gain: 0.07, pan, at: 0.12 + i * 0.12 + (i % 2) * 0.03 });
+      }
       break;
     case 'rocket':
       noise(v, { filter: 'bandpass', from: 2200, to: 6500, q: 1.4, duration: 0.7, gain: 0.12, pan, attack: 0.35 });
@@ -467,7 +578,8 @@ export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
 }
 
 /**
- * A trap strikes: bony hands burst out of the earth with a rattle, the rocket
+ * A trap strikes: bony hands burst out of the earth with a rattle, the chandelier
+ * crashes down in a shower of crystal, the rocket
  * whistles off and bursts into crackling sparks, the dragon roars fire, the
  * quicksand gulps, the beam whooshes up, the laser zaps and buzzes.
  */
@@ -486,6 +598,17 @@ export function trapStruck(v: Voice, pan: number, kind: TrapKind): void {
           pan,
           at: 0.05 + i * 0.055,
         });
+      }
+      break;
+    case 'chandelier':
+      tone(v, { from: 150, to: 46, duration: 0.3, gain: 0.23, pan, attack: 0.002 });
+      noise(v, { filter: 'bandpass', from: 2400, to: 700, q: 1, duration: 0.22, gain: 0.19, pan });
+      tone(v, { type: 'square', from: 415, to: 390, duration: 0.25, gain: 0.04, pan });
+      for (let i = 0; i < 9; i++) {
+        const at = 0.02 + i * 0.05 + ((i * 37) % 11) * 0.005;
+        const side = pan + ((i % 3) - 1) * 0.2;
+        tone(v, { type: 'sine', from: 2300 + ((i * 53) % 9) * 310, duration: 0.12, gain: 0.05, pan: side, at });
+        if (i % 2 === 0) noise(v, { filter: 'highpass', from: 6200, duration: 0.05, gain: 0.08, pan: side, at });
       }
       break;
     case 'rocket':

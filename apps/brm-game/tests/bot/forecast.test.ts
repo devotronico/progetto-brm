@@ -2,14 +2,15 @@
  * The blast forecast of the CPU players (src/sim/bot-forecast.ts) around a
  * robot's mine: its circle is kept off for as long as it lies there, and its
  * blast is expected down its cross as soon as another automaton could walk into
- * that circle, or right after a flame that sets it off; and around Pulcinella's
- * firecracker, which only its own fuse sets off.
+ * that circle, or right after a flame that sets it off; around Pulcinella's
+ * firecracker, which only its own fuse sets off; around a ghost, which may walk
+ * through crates and charges, and around the soul of a dead one.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
 import { BlastForecast, type ForecastView } from '../../src/sim/bot-forecast';
-import { NO_OWNER, type BombState, type GameState } from '../../src/sim/types';
-import { FIELD, newGame, stageFlame, teleport } from '../sim/helpers';
+import { NO_OWNER, type BombState, type EnemyState, type GameState } from '../../src/sim/types';
+import { FIELD, newGame, setCrate, stageCharge, stageFlame, teleport } from '../sim/helpers';
 
 const VIEW: ForecastView = { viewer: 0, reactionTicks: 0, chainBlindness: 0, salt: 0, collapseLead: 0 };
 
@@ -120,5 +121,68 @@ describe("bot forecast · Pulcinella's firecracker", () => {
     expect(forecast(chained).firstThreat(cell(chained, 6, 3))).toBeLessThan(due);
     const firecracker = near(false);
     expect(forecast(firecracker).firstThreat(cell(firecracker, 6, 3))).toBe(due);
+  });
+});
+
+describe('bot forecast · ghosts and their souls', () => {
+  /** FIELD with a ghost on (cx, cy) heading right, the players in two corners. */
+  function haunted(cx: number, cy: number, patch: Partial<EnemyState> = {}): GameState {
+    const state = newGame({ ...FIELD, enemies: [{ cx, cy, kind: 'ghost' }] }, { players: 2 });
+    teleport(state, 0, 1, 1);
+    teleport(state, 1, 1, 9);
+    Object.assign(state.enemies[0]!, { dir: 1, ...patch });
+    return state;
+  }
+
+  it('expects a see-through ghost beyond the crates around it, a solid one not', () => {
+    const boxed = (patch: Partial<EnemyState>): BlastForecast => {
+      const state = haunted(6, 5, patch);
+      for (const [cx, cy] of [
+        [5, 5],
+        [7, 5],
+        [6, 4],
+        [6, 6],
+      ] as const) {
+        setCrate(state, cx, cy);
+      }
+      return forecast(state);
+    };
+    const at = 5 * 13 + 8;
+    expect(boxed({ fades: 1 }).isThreatened(at)).toBe(false);
+    expect(boxed({ fades: 0 }).isThreatened(at)).toBe(false);
+    const perCell = TICK_RATE / ENEMY.ghost.chaseSpeed;
+    expect(boxed({ fades: 0, fadeTicks: 100 }).firstThreat(at)).toBe(Math.floor((2 - ENEMY.reach) * perCell));
+  });
+
+  it('expects one that can still turn see-through beyond a charge, which it only has to see', () => {
+    const behindCharge = (fades: number): BlastForecast => {
+      const state = haunted(6, 5, { fades });
+      for (const cx of [5, 6, 7, 8]) {
+        setCrate(state, cx, 4);
+        setCrate(state, cx, 6);
+      }
+      setCrate(state, 5, 5);
+      stageCharge(state, 0, 7, 5, { timer: SIM.bombFuseTicks, range: 1 });
+      return forecast(state);
+    };
+    const at = 5 * 13 + 9;
+    expect(behindCharge(0).isThreatened(at)).toBe(false);
+    expect(behindCharge(1).isThreatened(at)).toBe(true);
+  });
+
+  it('takes a soul for a ghost to come, from when the nearest ghost could touch it', () => {
+    const withSoul = (cx: number, cy: number): GameState => {
+      const state = haunted(cx, cy, { fades: 0 });
+      state.souls.push({ id: state.nextId++, cx: 4, cy: 4, fades: 0 });
+      return state;
+    };
+    const near = withSoul(8, 4);
+    const perCell = TICK_RATE / ENEMY.ghost.chaseSpeed;
+    expect(forecast(near).firstThreat(cell(near, 4, 2))).toBe(
+      Math.floor((4 - ENEMY.reach) * perCell) + Math.floor((2 - ENEMY.reach) * perCell),
+    );
+    // Too far for the ghost to feel it: a sphere of light and nothing more.
+    const far = withSoul(10, 8);
+    expect(forecast(far).isThreatened(cell(far, 4, 2))).toBe(false);
   });
 });

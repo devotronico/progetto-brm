@@ -57,22 +57,39 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'pulcinella', 'slime', 'mummy', 'alien', 'robot'] as const;
+export const ENEMY_KINDS = ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'robot'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
 export const ENEMY = {
   zombie: {
     /** Tiles per second while it wanders. */
-    speed: 1.5,
+    speed: 1.3,
     /** Tiles per second while it chases a player it has seen: faster, still slower than a player. */
     chaseSpeed: 2.5,
     /** How many cells far it sees, in a straight line ahead and to its sides. */
     sight: 6,
   },
+  ghost: {
+    /** Tiles per second while it wanders. */
+    speed: 1.3,
+    /** Tiles per second while it chases a player it has seen. */
+    chaseSpeed: 2.4,
+    /** How many cells far it sees automata and charges, ahead and to its sides. */
+    sight: 5,
+    /**
+     * Ticks it stays see-through once it has seen an automaton or a charge (5 s):
+     * it walks through charges and crates, and nothing burns it.
+     */
+    fadeTicks: 300,
+    /** Times it can turn see-through in its whole life: a ghost brought back to life does not get them back. */
+    fades: 1,
+    /** With nobody in sight it goes for the soul of another ghost at most this many steps away. */
+    soulSense: 6,
+  },
   mummy: {
     /** Tiles per second while it wanders. */
-    speed: 1.4,
+    speed: 1.3,
     /** Tiles per second while it chases a player it has seen. */
     chaseSpeed: 2.4,
     /** How many cells far it sees, ahead and to its sides, like a zombie. */
@@ -133,7 +150,7 @@ export const ENEMY = {
      */
     guardReach: 4,
     /** Crates it can raise in its whole life. */
-    crates: 3,
+    crates: 1,
     /** Reach of the blast of the firecracker it leaves when it dies: as far as gunpowder gets. */
     firecrackerRange: SIM.maxRange,
   },
@@ -170,11 +187,12 @@ export const ENEMY = {
    */
   gooRiseTicks: 600,
   /**
-   * Outside the adventure no slime rises out of a puddle while the map holds this
-   * much (enemyLoad, a whole slime counting for two): twelve whole slimes, as many
-   * enemies as a custom map can place. In the adventure the limit is ADVENTURE.maxEnemies.
+   * Outside the adventure no slime rises out of a puddle and no ghost comes back to
+   * life while the map holds this much (enemyLoad, a whole slime counting for two):
+   * twelve whole slimes, as many enemies as a custom map can place. In the adventure
+   * the limit is ADVENTURE.maxEnemies.
    */
-  gooMaxLoad: 24,
+  maxLoad: 24,
   /** No enemy may start closer than this many steps (walking over floor and crates) to a spawn point. */
   spawnDistance: 4,
 } as const;
@@ -198,7 +216,7 @@ export const MATCH_DEFAULTS = {
 // ───────────────────────────── adventure ─────────────────────────────
 
 /** The traps of the adventure, one kind per world (see ADVENTURE in sim/types.ts). */
-export const TRAP_KINDS = ['hands', 'rocket', 'fire', 'sand', 'beam', 'laser'] as const;
+export const TRAP_KINDS = ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'laser'] as const;
 export type TrapKind = (typeof TRAP_KINDS)[number];
 
 /** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
@@ -211,6 +229,8 @@ export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'laser'];
 export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; active: number }>> = {
   /** Cimitero: hands that burst out of a grave. */
   hands: { idle: 150, warn: 60, active: 50 },
+  /** Villa: a chandelier that comes down with a crash, then gets hauled up again. */
+  chandelier: { idle: 160, warn: 70, active: 45 },
   /** Napoli: a New Year's rocket shot from a launcher in a wall, its sparks raining down the line. */
   rocket: { idle: 165, warn: 60, active: 40 },
   /** Fiaba: a stone dragon that breathes fire from a wall. */

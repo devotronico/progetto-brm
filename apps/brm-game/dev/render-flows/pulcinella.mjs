@@ -23,6 +23,7 @@ const THEMES = [
   'molo',
   'tetti',
   'cimitero',
+  'villa',
   'napoli',
   'fiaba',
   'deserto',
@@ -98,7 +99,7 @@ export default async function (ctx) {
       t.player(1, { x: 9, y: 7 });
       t.player(2, { x: 1, y: 1 });
       t.player(3, { x: 9, y: 1 });
-      t.pulcinella(4, 3, { dir: 2 });
+      t.pulcinella(4, 3, { dir: 2, crates: 3 });
       t.bomb(0, 7, 3, { timer: 55, range: 3 });
     });
     const before = s.probe().arena.crateSlots;
@@ -243,7 +244,7 @@ export default async function (ctx) {
   }
 
   // The puppet booth of Napoli: standing, cracked, in ruins; the map with its Pulcinellas.
-  await open(ctx, 'adventure=3&driver=0&players=4&seed=7');
+  await open(ctx, 'adventure=6&driver=0&players=4&seed=7');
   const booth = await run(ctx, (s) => {
     s.stage((state, t) => t.generator({ cooldown: 30 }));
     s.settle(0.8);

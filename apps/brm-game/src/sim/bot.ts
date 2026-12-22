@@ -710,6 +710,12 @@ class Brain {
       if (!blast.cells.some((c) => c.cx === ex && c.cy === ey)) continue;
       rating += e.chasing || Math.abs(ex - cx) + Math.abs(ey - cy) <= 2 ? CORNER : PRESSURE;
     }
+    // A soul in the blast is a ghost less, as long as there is another one that could bring it back.
+    if (state.souls.length > 0 && state.enemies.some((e) => e.kind === 'ghost')) {
+      for (const s of state.souls) {
+        if (blast.cells.some((c) => c.cx === s.cx && c.cy === s.cy)) rating += PRESSURE;
+      }
+    }
     return rating;
   }
 
@@ -1180,9 +1186,15 @@ class Brain {
 /**
  * Could a charge laid now on (cx, cy) take this enemy out? Not a mummy that will
  * be under its pyramid by then, nor an alien that will have teleported away, nor
- * a Pulcinella with crates left that is not right next to the charge.
+ * a Pulcinella with crates left that is not right next to the charge, nor a ghost
+ * that will be see-through: it already is, or it can still turn so and would see the
+ * charge, which is not behind it.
  */
 function blastable(e: EnemyState, cx: number, cy: number): boolean {
+  if (e.kind === 'ghost') {
+    if (e.fadeTicks > SIM.bombFuseTicks) return false;
+    return e.fades === 0 || (cx - e.x) * DIR_DX[e.dir]! + (cy - e.y) * DIR_DY[e.dir]! < 0;
+  }
   if (e.kind === 'pulcinella') return e.crates === 0 || Math.abs(e.x - cx) + Math.abs(e.y - cy) <= 1;
   if (e.kind !== 'mummy' && e.kind !== 'alien') return true;
   return !e.sheltered && e.powerTicks > SIM.bombFuseTicks;

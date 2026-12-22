@@ -165,6 +165,10 @@ const COSTUME = new Color(0.95, 0.93, 0.88);
 const COSTUME_SHADE = new Color(0.74, 0.7, 0.62);
 const MASK_BLACK = new Color(0.07, 0.065, 0.08);
 const GOLD = new Color(1, 0.76, 0.28);
+const SHEET = new Color(0.9, 0.93, 1);
+const SHEET_FOLD = new Color(0.66, 0.71, 0.9);
+const GHOST_MIST = new Color(0.62, 0.7, 0.98);
+const GHOST_LIGHT = new Color(0.5, 0.68, 1);
 const FESTIVE_RED = new Color(1, 0.18, 0.16);
 /** The colours of New Year's confetti. */
 const CONFETTI_COLORS: readonly Color[] = [
@@ -1158,6 +1162,155 @@ export class Effects {
       );
     }
     this.lights.flash(x, 0.8, z, SLIME_GLOW, 4 * this.flashScale, 0.3);
+  }
+
+  /** A ghost taken out by a blast: its sheet torn to rags, cold mist, stars drawn up into the light of its soul. */
+  ghostBurst(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 11; i++) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2.6;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.14,
+        0.3 + r.next() * 0.6,
+        z + Math.sin(a) * 0.14,
+        Math.cos(a) * speed,
+        2.8 + r.next() * 3,
+        Math.sin(a) * speed,
+        i % 3 === 0 ? SHEET_FOLD : SHEET,
+        1.1 + r.next() * 0.7,
+        1.3 + r.next() * 0.8,
+      );
+    }
+    for (let i = this.n(9); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.25,
+        0.3 + r.next() * 0.5,
+        z + r.signed() * 0.25,
+        r.signed() * 1.1,
+        0.5 + r.next() * 0.9,
+        r.signed() * 1.1,
+        GHOST_MIST,
+        1.1,
+      );
+    }
+    for (let i = this.n(14); i > 0; i--) {
+      const a = r.next() * TAU;
+      this.sparks.emit(
+        STAR,
+        x + Math.cos(a) * 0.55,
+        0.2 + r.next() * 0.5,
+        z + Math.sin(a) * 0.55,
+        -Math.cos(a) * 1.4,
+        1.6 + r.next() * 1.6,
+        -Math.sin(a) * 1.4,
+        GHOST_LIGHT,
+        0.8,
+      );
+    }
+    this.lights.flash(x, 0.8, z, GHOST_LIGHT, 7 * this.flashScale, 0.45);
+  }
+
+  /** A ghost turning see-through (`fading`), its outline blown away in mist and glints, or solid again. */
+  ghostFade(x: number, z: number, fading: boolean): void {
+    const r = this.rng;
+    for (let i = this.n(fading ? 7 : 4); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = fading ? 0.5 + r.next() * 0.9 : -0.3;
+      this.smoke.emit(
+        SMOKE,
+        x + Math.cos(a) * 0.3,
+        0.2 + r.next() * 0.7,
+        z + Math.sin(a) * 0.3,
+        Math.cos(a) * speed,
+        0.2 + r.next() * 0.5,
+        Math.sin(a) * speed,
+        GHOST_MIST,
+        0.75,
+      );
+    }
+    const count = this.n(fading ? 14 : 7);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU;
+      this.sparks.emit(
+        GLINT,
+        x + Math.cos(a) * 0.32,
+        0.15 + r.next() * 0.9,
+        z + Math.sin(a) * 0.32,
+        Math.cos(a) * 1.1,
+        0.8 + r.next() * 1.4,
+        Math.sin(a) * 1.1,
+        i % 3 === 0 ? SHEET : GHOST_LIGHT,
+        1,
+      );
+    }
+    this.lights.flash(x, 0.7, z, GHOST_LIGHT, (fading ? 4 : 2.5) * this.flashScale, 0.3);
+  }
+
+  /** A wisp of cold light trailing from a see-through ghost, or rising from a soul. */
+  ghostWisp(x: number, y: number, z: number): void {
+    const r = this.rng;
+    this.sparks.emit(
+      EMBER,
+      x + r.signed() * 0.24,
+      y + r.signed() * 0.3,
+      z + r.signed() * 0.24,
+      r.signed() * 0.15,
+      0.2 + r.next() * 0.4,
+      r.signed() * 0.15,
+      GHOST_LIGHT,
+      0.7,
+    );
+  }
+
+  /** A soul destroyed by a blast: the ball of light shatters into splinters of glass that rain down. */
+  soulBurst(x: number, y: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(18); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 1.2 + r.next() * 2.6;
+      this.sparks.emit(
+        i % 3 === 0 ? STAR : GLINT,
+        x,
+        y,
+        z,
+        Math.cos(a) * speed,
+        1 + r.next() * 3,
+        Math.sin(a) * speed,
+        r.next() < 0.4 ? SHEET : GHOST_LIGHT,
+        1,
+      );
+    }
+    for (let i = this.n(4); i > 0; i--) {
+      this.smoke.emit(SMOKE, x, y, z, r.signed() * 0.4, 0.9 + r.next() * 0.6, r.signed() * 0.4, GHOST_MIST, 0.8);
+    }
+    this.sparks.emit(FLASH, x, y, z, 0, 0, 0, GHOST_LIGHT, 0.4 * this.flashScale);
+    this.lights.flash(x, 0.8, z, GHOST_LIGHT, 6 * this.flashScale, 0.3);
+  }
+
+  /** A ghost brought back to life: a spiral of light climbs around the sheet as it swells out of its soul. */
+  ghostRise(x: number, z: number): void {
+    const r = this.rng;
+    const count = Math.max(10, this.n(26));
+    for (let i = 0; i < count; i++) {
+      const u = i / count;
+      const a = u * TAU * 2.5;
+      const radius = 0.5 - 0.25 * u;
+      this.sparks.emit(
+        i % 4 === 0 ? STAR : EMBER,
+        x + Math.cos(a) * radius,
+        0.05 + u * 0.9,
+        z + Math.sin(a) * radius,
+        -Math.sin(a) * 1.3,
+        1 + r.next() * 1.2,
+        Math.cos(a) * 1.3,
+        i % 4 === 0 ? SHEET : GHOST_LIGHT,
+        0.9,
+      );
+    }
+    this.lights.flash(x, 0.9, z, GHOST_LIGHT, 8 * this.flashScale, 0.5);
   }
 
   /** A bubble popping on an acid puddle. */

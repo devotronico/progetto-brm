@@ -17,6 +17,7 @@ const THEME_TINTS: Readonly<Record<string, MapTint>> = {
   molo: { floor: '#c9d9e4', wall: '#33506b', crate: '#b88a55' },
   tetti: { floor: '#e9c4a8', wall: '#6b3b34', crate: '#a8703f' },
   cimitero: { floor: '#7e7972', wall: '#2e3140', crate: '#6b5a48' },
+  villa: { floor: '#8a6f86', wall: '#3a2b4e', crate: '#a8713f' },
   napoli: { floor: '#857f7a', wall: '#a8663a', crate: '#c79a52' },
   fiaba: { floor: '#ecdcf4', wall: '#6a5a8c', crate: '#c08a5a' },
   deserto: { floor: '#f2dcae', wall: '#a8743c', crate: '#8a5a32' },

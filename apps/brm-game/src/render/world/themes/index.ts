@@ -10,14 +10,16 @@ import { createMoloKit } from './molo';
 import { createNapoliKit } from './napoli';
 import { createPiazzaKit } from './piazza';
 import { createTettiKit } from './tetti';
+import { createVillaKit } from './villa';
 
 const FACTORIES: Readonly<Record<ThemeId, (env: KitEnv) => ThemeKit>> = {
   piazza: createPiazzaKit,
   giardino: createGiardinoKit,
   molo: createMoloKit,
   tetti: createTettiKit,
-  // The six worlds of the adventure.
+  // The seven worlds of the adventure.
   cimitero: createCimiteroKit,
+  villa: createVillaKit,
   napoli: createNapoliKit,
   fiaba: createFiabaKit,
   deserto: createDesertoKit,

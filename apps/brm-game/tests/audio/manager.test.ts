@@ -72,7 +72,11 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemySpotted', enemyId: 3, kind: 'zombie', player: 0, x: 4, y: 2 },
     { type: 'enemySpotted', enemyId: 7, kind: 'mummy', player: 1, x: 6, y: 2 },
     { type: 'enemySpotted', enemyId: 11, kind: 'pulcinella', player: 2, x: 4, y: 6 },
+    { type: 'enemySpotted', enemyId: 13, kind: 'ghost', player: 0, x: 8, y: 6 },
   ],
+  ghostFaded: [{ type: 'ghostFaded', enemyId: 13, x: 8, y: 6 }],
+  ghostSolid: [{ type: 'ghostSolid', enemyId: 13, x: 5.2, y: 6 }],
+  ghostRevived: [{ type: 'ghostRevived', enemyId: 15, soul: 14, by: 13, cx: 3, cy: 6 }],
   mummySheltered: [{ type: 'mummySheltered', enemyId: 7, cx: 6, cy: 2 }],
   mummyUncovered: [{ type: 'mummyUncovered', enemyId: 7, cx: 6, cy: 2 }],
   crateRaised: [{ type: 'crateRaised', enemyId: 11, cx: 5, cy: 6 }],
@@ -103,6 +107,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
       y: 6,
       puddle: 'firecracker',
     },
+    { type: 'enemyDied', enemyId: 13, kind: 'ghost', cause: 'blast', killedBy: 0, x: 5, y: 6, puddle: 'soul' },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
@@ -124,6 +129,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'puddleCleared', kind: 'goo', cx: 5, cy: 4 },
     { type: 'puddleCleared', kind: 'spikes', cx: 6, cy: 2 },
     { type: 'puddleCleared', kind: 'portal', cx: 2, cy: 5 },
+    { type: 'puddleCleared', kind: 'soul', cx: 5, cy: 6 },
   ],
   playerDied: [
     { type: 'playerDied', player: 2, cause: 'blast', killedBy: 0, x: 3.2, y: 4 },
@@ -520,6 +526,7 @@ describe('sound effects', () => {
     portal: true,
     mine: true,
     firecracker: true,
+    soul: true,
   };
 
   it('gives every enemy kind its own touch when the generator sends it out', () => {
@@ -528,7 +535,7 @@ describe('sound effects', () => {
   });
 
   it('gives the enemies that chase their own voice when they spot somebody', () => {
-    const recipes = (['zombie', 'pulcinella', 'mummy'] as const).map((kind) =>
+    const recipes = (['zombie', 'ghost', 'pulcinella', 'mummy'] as const).map((kind) =>
       recipeOf((v) => sfx.enemySpotted(v, 0, kind)),
     );
     expect(new Set(recipes).size).toBe(recipes.length);

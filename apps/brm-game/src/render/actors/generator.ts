@@ -146,7 +146,7 @@ function buildRubble(palette: readonly number[]): BufferGeometry {
 const crackAt = (x: number, y: number, z: number, ry: number, rz: number, size = 1): Matrix4 =>
   xf(x, y, z, 0, ry, rz, size);
 
-// ───────────────────────────── the five looks ─────────────────────────────
+// ───────────────────────────── the looks ─────────────────────────────
 
 /** Cimitero: a little stone crypt whose doorway is a portal of green mist. */
 function buildCrypt(): GeneratorLook {
@@ -198,6 +198,92 @@ function buildCrypt(): GeneratorLook {
       crackAt(-0.33, 0.78, 0.09, 0, 3.4),
     ],
     rubble: buildRubble([STONE, STONE_DARK, STONE, MOSS]),
+  };
+}
+
+/**
+ * Villa: a haunted looking glass, taller than the automata: an oval mirror in a
+ * carved gold frame on a dark wooden stand, a crest with a skull on top, a
+ * candelabrum on each side. The glass is a pool of cold violet light with a
+ * hollow, wailing face behind it: that is where the ghosts come from.
+ */
+function buildMirror(): GeneratorLook {
+  const WOOD = 0x4a2c3a;
+  const WOOD_DARK = 0x2e1b28;
+  const GOLD = 0xd8a648;
+  const GOLD_DARK = 0x94682c;
+  const BRASS = 0xb8863c;
+  const WAX = 0xf0e8d4;
+  const BONE = 0xe6dcc4;
+  const VOID = 0x1a1230;
+  const GLASS_Y = 0.8;
+  const parts: BufferGeometry[] = [
+    // The stand: a stepped base, two feet and the board behind the glass.
+    part(rbox(0.94, 0.1, 0.9, 0.03), WOOD_DARK, xf(0, 0.05, 0)),
+    part(rbox(0.74, 0.1, 0.46, 0.03), WOOD, xf(0, 0.14, -0.04)),
+    part(rbox(0.46, 0.14, 0.2, 0.03), WOOD, xf(0, 0.25, -0.05)),
+    part(cyl(0.36, 0.36, 0.07, 28), WOOD_DARK, xf(0, GLASS_Y, -0.08, Math.PI / 2, 0, 0, 1, 1, 1.4)),
+    // The frame: a thick gold oval with a thinner, darker one inside.
+    part(torus(0.36, 0.055, 8, 32), GOLD, xf(0, GLASS_Y, -0.02, 0, 0, 0, 1, 1.4, 1)),
+    part(torus(0.31, 0.022, 6, 32), GOLD_DARK, xf(0, GLASS_Y, 0.01, 0, 0, 0, 1, 1.42, 1)),
+    // The crest: two scrolls and a little skull.
+    part(torus(0.075, 0.026, 6, 14), GOLD, xf(-0.12, GLASS_Y + 0.56, -0.02)),
+    part(torus(0.075, 0.026, 6, 14), GOLD, xf(0.12, GLASS_Y + 0.56, -0.02)),
+    part(ball(0.085, 12, 9), BONE, xf(0, GLASS_Y + 0.6, 0.02, 0, 0, 0, 1, 1, 0.85)),
+    part(rbox(0.09, 0.06, 0.07, 0.02), BONE, xf(0, GLASS_Y + 0.53, 0.035)),
+    part(ball(0.024, 8, 6), VOID, xf(-0.032, GLASS_Y + 0.605, 0.082)),
+    part(ball(0.024, 8, 6), VOID, xf(0.032, GLASS_Y + 0.605, 0.082)),
+    // The face in the glass: hollow eyes, slanting down, and a mouth wide open.
+    part(ball(0.06, 12, 8), VOID, xf(-0.105, GLASS_Y + 0.1, 0.025, 0, 0, 0.35, 0.85, 1.5, 0.2)),
+    part(ball(0.06, 12, 8), VOID, xf(0.105, GLASS_Y + 0.1, 0.025, 0, 0, -0.35, 0.85, 1.5, 0.2)),
+    part(ball(0.075, 12, 8), VOID, xf(0, GLASS_Y - 0.15, 0.025, 0, 0, 0, 0.85, 1.7, 0.2)),
+  ];
+  const flames: BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    // Four gold leaves around the oval, and a candelabrum of three on the front corner.
+    for (const angle of [0.55, -0.55]) {
+      const lx = side * Math.cos(angle) * 0.4;
+      const ly = GLASS_Y + Math.sin(angle) * 0.56;
+      parts.push(part(ball(0.06, 8, 6), GOLD, xf(lx, ly, 0, 0, 0, side * angle, 1.5, 0.7, 0.7)));
+    }
+    const cx = side * 0.36;
+    const cz = 0.28;
+    parts.push(part(cyl(0.05, 0.09, 0.05, 10), BRASS, xf(cx, 0.12, cz)));
+    parts.push(part(cyl(0.02, 0.026, 0.34, 8), BRASS, xf(cx, 0.3, cz)));
+    parts.push(part(rbox(0.2, 0.025, 0.03, 0.01), BRASS, xf(cx, 0.43, cz)));
+    for (const [dx, h] of [
+      [-0.085, 0.09],
+      [0, 0.15],
+      [0.085, 0.09],
+    ] as const) {
+      parts.push(part(cyl(0.024, 0.026, h, 8), WAX, xf(cx + dx, 0.44 + h / 2, cz)));
+      flames.push(part(ball(0.025, 8, 6), 0xffffff, xf(cx + dx, 0.475 + h, cz, 0, 0, 0, 1, 1.8, 1)));
+    }
+  }
+  const core = mergeParts([
+    part(cyl(0.32, 0.32, 0.02, 28), 0xffffff, xf(0, GLASS_Y, -0.02, Math.PI / 2, 0, 0, 1, 1, 1.42)),
+    ...flames,
+  ]);
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 1.1, 0.6),
+    core,
+    orb: null,
+    orbY: 0,
+    coreY: GLASS_Y,
+    height: 1.5,
+    glow: new Color(1.0, 1.05, 2.5),
+    spark: new Color(0.66, 0.72, 1),
+    crack: new Color(1.9, 2.0, 2.8),
+    palette: [new Color(GOLD), new Color(WOOD), new Color(0xb8c4ff), new Color(WOOD_DARK)],
+    cracks: [
+      crackAt(-0.17, GLASS_Y - 0.14, 0.03, 0, 0.5),
+      crackAt(0.2, GLASS_Y + 0.26, 0.03, 0, -0.4),
+      crackAt(0.18, GLASS_Y - 0.2, 0.03, 0, 1.2),
+      crackAt(-0.2, GLASS_Y + 0.28, 0.03, 0, 2.3),
+      crackAt(0, GLASS_Y + 0.34, 0.03, 0, -1.2),
+      crackAt(-0.1, 0.25, 0.06, 0, 1.4, 0.9),
+    ],
+    rubble: buildRubble([GOLD, WOOD, 0xb8c4ff, WOOD_DARK]),
   };
 }
 
@@ -519,6 +605,7 @@ function buildAiCore(): GeneratorLook {
 
 const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
   zombie: buildCrypt,
+  ghost: buildMirror,
   pulcinella: buildTeatrino,
   slime: buildCauldron,
   mummy: buildObelisk,

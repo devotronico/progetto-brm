@@ -29,12 +29,14 @@
  *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
  *      alien counts down and shoots, or a robot kicks a charge or fires a
  *      missile (see ENEMIES); then every living enemy that touches a player
- *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS).
+ *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS);
+ *      then every soul a ghost touches comes back to life (see Souls).
  *   4. Pass-through bookkeeping (a player that no longer overlaps a charge
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
  *   5. Flames, burning crates, the flame guard of split slimes, the power of
- *      mummies and aliens and the reload of aliens and robots: timers tick down,
+ *      mummies and aliens, the reload of aliens and robots and the time a ghost
+ *      stays see-through: timers tick down,
  *      expired ones are removed (a crate that finishes burning becomes Empty and
  *      reveals its loot). Acid puddles count down to their spread, slime
  *      puddles to the slime that rises out of them (see Puddles).
@@ -44,7 +46,7 @@
  *      every timer ticks down, except the one of a mine no flame has set off,
  *      which goes off at once with an automaton in its circle; charges at 0
  *      (and those mines) explode in ascending id order; an explosion wipes the acid and goo on every cell it
- *      reaches (event puddleCleared): acid, goo, spikes and portals. Then the
+ *      reaches (event puddleCleared): acid, goo, spikes, portals and souls. Then the
  *      missiles fly, in id order, and one that hits explodes (see Robot).
  *      (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
@@ -126,7 +128,8 @@
  *  - Each placed enemy starts on the centre of its cell, heading Down. An enemy
  *    cell never receives a crate. Enemies never collide with players nor with
  *    each other; charges, crates, walls and pits block them, and a sliding
- *    charge stops before a cell a living enemy overlaps.
+ *    charge stops before a cell a living enemy overlaps (see-through ghosts
+ *    are the exception to both, see Ghost).
  *  - Every enemy moves from cell centre to cell centre and decides where to go on
  *    centres only. Wandering (the slime always wanders): it keeps its heading
  *    while the next cell is enterable; when it is not ("hits a wall") it turns to
@@ -137,14 +140,48 @@
  *    ENEMY.zombie.chaseSpeed while it chases, a mummy at ENEMY.mummy.speed and
  *    ENEMY.mummy.chaseSpeed. On every cell centre:
  *      · it looks ahead and to its sides (never behind), up to its sight
- *        (ENEMY.zombie.sight, ENEMY.mummy.sight) cells; the view stops at the first cell that is not Empty or holds a
- *        charge. A living player whose cell (rounded position) is in view is
+ *        (ENEMY.zombie.sight, ENEMY.mummy.sight) cells; the view stops at the first
+ *        cell that is not Empty or holds a charge. A living player whose cell (rounded position) is in view is
  *        seen (a zombie does not see zombie players); the nearest one wins
  *        (ties: ahead, then right, then left). It turns that way and chases,
  *        with the player's cell as target;
  *      · nobody in view but still chasing: it keeps heading for the target cell,
  *        and stops chasing once there or when the way ahead is blocked;
  *      · otherwise it wanders.
+ *  - Ghost: wanders at ENEMY.ghost.speed and chases at ENEMY.ghost.chaseSpeed,
+ *    looking around like a zombie (ENEMY.ghost.sight, zombie players included).
+ *      · See-through: a ghost with `fades` > 0 that is not see-through already
+ *        turns so on a cell centre when it sees a living player, or a charge (of
+ *        any sort): one on its own cell, or the one its view stops at, within its
+ *        sight. `fades` goes down by one and `fadeTicks` = ENEMY.ghost.fadeTicks
+ *        (event ghostFaded). A newborn ghost has ENEMY.ghost.fades.
+ *      · While `fadeTicks` > 0 it enters the cells of crates (burning ones too)
+ *        and of charges as if they were bare floor, and its view goes through
+ *        them as well; walls, the generator, pits and pyramids still stop it.
+ *        Flames do not hurt it and sliding charges go through it. It still bites.
+ *      · `fadeTicks` ticks down in step 5; at 0 it is solid again (event
+ *        ghostSolid), but only standing wholly on free floor: while it overlaps a
+ *        cell that is not Empty or holds a charge it stays see-through with
+ *        `fadeTicks` 1. Its time up, on the centre of such a cell it makes for the
+ *        nearest cell that is Empty with no charge, by the shortest walk over the
+ *        cells it may enter (heading first, then right, left, back), whoever it
+ *        sees; on free floor it enters crates and charges no more.
+ *      · Nobody in view and not chasing, it goes for the nearest soul that can come
+ *        back to life (see Souls) at most ENEMY.ghost.soulSense steps away, over
+ *        the cells it may enter that hold no flame (same order of directions);
+ *        otherwise it wanders.
+ *  - Souls: a ghost that dies in a blast leaves its soul on its cell, with the
+ *    `fades` it had left (more than one can lie on a cell). A soul blocks nobody
+ *    and no blast and stays until an explosion reaches its cell (event
+ *    puddleCleared; as for the puddles, not the blast that left it), its cell
+ *    collapses or the round ends. It can come back to life while its cell is Empty
+ *    with no charge nor flame, no living player overlaps that cell and the map has
+ *    room: enemyLoad + 1 at most ADVENTURE.maxEnemies in the adventure,
+ *    ENEMY.maxLoad elsewhere. At the end of step 3, in list order, such a soul
+ *    closer than ENEMY.reach along both axes to a living ghost does: a ghost (next
+ *    id, appended to the list) stands on the centre of its cell, heading opposite
+ *    to the first ghost that touches it, with the `fades` of the soul, which is
+ *    gone (event ghostRevived).
  *  - Slime: wanders at ENEMY.slime.speed and never looks for anyone.
  *  - Mummy's pyramid. A cell is "threatened" when a charge whose timer is at
  *    most ENEMY.mummy.shelterLeadTicks, or which stands on a flame, would reach
@@ -187,7 +224,7 @@
  *    it off; not a mine no flame has set off) is coming. For the nearest one
  *    (ties: Up, Right, Down, Left), if the cell next to it that way is Empty with
  *    no charge (resting or sliding into it), flame, pickup, puddle (acid, goo,
- *    spikes, portal) or missile, and no living player nor other enemy overlaps
+ *    spikes, portal, soul) or missile, and no living player nor other enemy overlaps
  *    it, it snaps to the centre of its cell, that cell becomes a Crate hiding
  *    nothing, `crates` goes down by one (event crateRaised) and it does not move
  *    on that tick. The crate burns like any other. A newborn Pulcinella has
@@ -254,9 +291,10 @@
  *        (next id, appended to the list) starts from the same spot heading the
  *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
  *        enemySplit).
- *      · Any other enemy (a sheltered mummy is not hit) dies (killedBy = owner of
- *        the flame; it does not count as a kill) and leaves a puddle on its cell
- *        (a robot its mine, a Pulcinella its firecracker).
+ *      · Any other enemy (a sheltered mummy and a see-through ghost are not hit)
+ *        dies (killedBy = owner of the flame; it does not count as a kill) and
+ *        leaves a puddle on its cell (a robot its mine, a Pulcinella its
+ *        firecracker, a ghost its soul).
  *  - Puddles: a zombie leaves acid, one per cell, with `timer` =
  *    ENEMY.acidSpreadTicks; a newer puddle on the same cell restarts the timer.
  *    In step 5 every puddle with `timer` > 0 ticks down; at 0 it spreads, once:
@@ -274,12 +312,12 @@
  *    - as soon as the cell is free (Empty, with no charge, flame or enemy on it
  *    and no living player overlapping it, as for the generator) and the map has
  *    room: enemyLoad + 2 at most ADVENTURE.maxEnemies in the adventure,
- *    ENEMY.gooMaxLoad elsewhere. Until then it waits with `timer` 0. A mummy leaves spikes, one per cell,
- *    until the round ends: they hurt players like a flame (cause 'spikes',
- *    killedBy null). An alien leaves a portal, one per cell, until the round
+ *    ENEMY.maxLoad elsewhere. Until then it waits with `timer` 0. A mummy leaves
+ *    spikes, one per cell, until the round ends: they hurt players like a flame
+ *    (cause 'spikes', killedBy null). An alien leaves a portal, one per cell, until the round
  *    ends: a living player on it is moved to the centre of a free floor cell
  *    picked with the round's random generator (event playerTeleported): Empty,
- *    with no charge, flame, puddle, portal, pyramid or pickup, not threatened
+ *    with no charge, flame, puddle, portal, soul, pyramid or pickup, not threatened
  *    (ENEMY.alien.dodgeLeadTicks), not on the ring flashing its warning, with no
  *    enemy on it or next to it, its centre out of the circle of every robot's
  *    mine no flame has set off. With no such cell nothing happens. Puddles block nobody and no blast,
@@ -287,8 +325,8 @@
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
  *    wipe nothing.
- *  - Sudden death: an enemy on a collapsing ring falls (no puddle); puddles on it
- *    are removed.
+ *  - Sudden death: an enemy on a collapsing ring falls (no puddle), a see-through
+ *    ghost and a sheltered mummy too; puddles and souls on it are removed.
  *  - Enemies do not count for the end of the round: only players do (except
  *    on the maps of the adventure, see ADVENTURE).
  *
@@ -356,10 +394,10 @@
  *    it sends out. The enemy stands on the centre of that cell heading away from
  *    the generator (event enemySpawned) and `cooldown` = ADVENTURE.spawnTicks.
  *    Without room, or at the limit, it waits with `cooldown` 0.
- *  - Traps (TRAP in config.ts): a cell trap (hands, sand, beam) strikes its own
- *    floor cell; a line trap (fire, laser) sits in a wall and strikes the cells
- *    in its direction, up to ADVENTURE.lineLength, stopping before the first
- *    cell that is Wall or Crate (the generator is Wall). In step 7, after the
+ *  - Traps (TRAP in config.ts): a cell trap (hands, chandelier, sand, beam)
+ *    strikes its own floor cell; a line trap (rocket, fire, laser) sits in a wall
+ *    and strikes the cells in its direction, up to ADVENTURE.lineLength, stopping
+ *    before the first cell that is Wall or Crate (the generator is Wall). In step 7, after the
  *    portals, every trap's `timer` ticks down; at 0 it goes idle → warning
  *    (its cells are fixed now: event trapWarning) → active (event trapStruck) →
  *    idle, with the timers of TRAP. While active, every living, non-invulnerable
@@ -368,9 +406,9 @@
  *    The first warning of trap k comes after ADVENTURE.trapLeadTicks +
  *    (k · ADVENTURE.trapStaggerTicks) mod TRAP.idle ticks.
  *  - Round end: no time limit and no sudden death. While 'playing', as soon as
- *    the generator is destroyed and no enemy nor slime puddle is left the map is cleared
- *    (outcome 'cleared'); otherwise, as soon as no player is alive it is lost
- *    (outcome 'failed'). Either way phase becomes 'ending' for SIM.roundEndTicks
+ *    the generator is destroyed and no enemy nor slime puddle is left the map is
+ *    cleared (outcome 'cleared'; with no ghost left to touch them, souls do not
+ *    count); otherwise, as soon as no player is alive it is lost (outcome 'failed'). Either way phase becomes 'ending' for SIM.roundEndTicks
  *    ticks, then 'over' with winner null.
  *
  * ROUND END
@@ -425,16 +463,27 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 /**
  * Visual theme of an arena (the renderer owns the actual look): the four of the
- * village, then the six worlds of the adventure (adventure.ts), in their order.
+ * village, then the seven worlds of the adventure (adventure.ts), in their order.
  */
 export type ThemeId =
-  'piazza' | 'giardino' | 'molo' | 'tetti' | 'cimitero' | 'napoli' | 'fiaba' | 'deserto' | 'astronave' | 'laboratorio';
+  | 'piazza'
+  | 'giardino'
+  | 'molo'
+  | 'tetti'
+  | 'cimitero'
+  | 'villa'
+  | 'napoli'
+  | 'fiaba'
+  | 'deserto'
+  | 'astronave'
+  | 'laboratorio';
 export const THEME_IDS: readonly ThemeId[] = [
   'piazza',
   'giardino',
   'molo',
   'tetti',
   'cimitero',
+  'villa',
   'napoli',
   'fiaba',
   'deserto',
@@ -694,6 +743,13 @@ export interface EnemyState {
   reloadTicks: number;
   /** Pulcinella: crates it may still raise against a blast (0 for the other kinds). */
   crates: number;
+  /**
+   * Ghost: ticks left see-through; 0 = solid. Flames do not hurt it meanwhile, and
+   * it walks through charges and crates. It stays 1 until it is out of them.
+   */
+  fadeTicks: number;
+  /** Ghost: times it may still turn see-through (0 for the other kinds). */
+  fades: number;
 }
 
 /** An acid puddle: it stays until a blast wipes it or its cell collapses. */
@@ -724,6 +780,19 @@ export interface PortalState {
   cy: number;
 }
 
+/**
+ * The soul of a dead ghost: another ghost that touches it brings it back to life.
+ * It stays until then, until a blast destroys it or its cell collapses, or the round ends.
+ */
+export interface SoulState {
+  /** The id the ghost had. */
+  id: number;
+  cx: number;
+  cy: number;
+  /** Times the ghost may still turn see-through once it is back. */
+  fades: number;
+}
+
 /** A robot's missile in flight. */
 export interface MissileState {
   id: number;
@@ -734,8 +803,8 @@ export interface MissileState {
 }
 
 /** What a dead enemy leaves on its cell and a blast can wipe. */
-export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal';
-/** What a dead enemy leaves on its cell: a puddle, a robot's mine or Pulcinella's firecracker. */
+export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal' | 'soul';
+/** What a dead enemy leaves on its cell: a puddle, a ghost's soul, a robot's mine or Pulcinella's firecracker. */
 export type Leftover = PuddleKind | 'mine' | 'firecracker';
 
 export interface CollapseState {
@@ -822,6 +891,8 @@ export interface GameState {
   goo: GooState[];
   spikes: SpikesState[];
   portals: PortalState[];
+  /** Souls of the dead ghosts, in the order they were left; a cell can hold more than one. */
+  souls: SoulState[];
   /** Robots' missiles in flight, ascending id. */
   missiles: MissileState[];
   collapse: CollapseState;
@@ -880,6 +951,12 @@ export type GameEvent =
   | { type: 'missileFired'; enemyId: number; missileId: number; dir: Dir; cx: number; cy: number }
   /** Pulcinella raised a crate on (cx, cy), between itself and the charge whose blast was coming. */
   | { type: 'crateRaised'; enemyId: number; cx: number; cy: number }
+  /** A ghost saw an automaton or a charge and turned see-through. */
+  | { type: 'ghostFaded'; enemyId: number; x: number; y: number }
+  /** A ghost's time is up: it is solid again and burns like any other enemy. */
+  | { type: 'ghostSolid'; enemyId: number; x: number; y: number }
+  /** The ghost `by` touched the soul `soul` on (cx, cy), which is gone: `enemyId` is that ghost, back to life. */
+  | { type: 'ghostRevived'; enemyId: number; soul: number; by: number; cx: number; cy: number }
   /** A robot kicked the charge on (cx, cy) away along `dir`. */
   | { type: 'robotKicked'; enemyId: number; bombId: number; dir: Dir; cx: number; cy: number }
   /** A player stepped into a portal and came out at the centre of (cx, cy). */
@@ -890,7 +967,7 @@ export type GameEvent =
   | { type: 'playerCured'; player: number }
   /** The acid puddle on (cx, cy) spread onto `cells`, the cells next to it. */
   | { type: 'acidSpread'; cx: number; cy: number; cells: CellPos[] }
-  /** An explosion wiped a puddle (one event per puddle). */
+  /** An explosion wiped a puddle, or a ghost's soul (one event each). */
   | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }
   /** An enemy saw a player it was not chasing yet. */

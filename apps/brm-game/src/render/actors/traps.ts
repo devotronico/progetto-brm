@@ -2,6 +2,8 @@
  * The traps of the adventure, one look per world:
  *
  *   hands  (cimitero)     a grave whose slab splits open for two skeletal hands
+ *   chandelier (villa)    a broken star of marble; the chandelier that hangs over it
+ *                         creaks, sways and crashes down, then is hauled up again
  *   rocket (napoli)       a rack of firework tubes on a wall: a rocket streaks down
  *                         the line and a shower of coloured stars rains on it
  *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
@@ -79,6 +81,10 @@ const FUSE_PATH: readonly (readonly [number, number, number])[] = [
 /** Where the saucer of a beam waits, and where it hovers to strike. */
 const SAUCER_HIGH = 3.4;
 const SAUCER_LOW = 1.7;
+/** Where the chandelier hangs out of sight, how far down (0..1) it comes while it creaks, and how fast it falls. */
+const CHANDELIER_HIGH = 3.5;
+const CHANDELIER_LOOSE = 0.32;
+const CHANDELIER_FALL = 0.13;
 /** The skeletal hands: their size, and their height hidden in the grave and risen. */
 const HANDS_SCALE = 1.6;
 const HANDS_LOW = -0.72;
@@ -87,6 +93,7 @@ const HANDS_HIGH = 0.02;
 /** Colour of each trap's hazard stripes and strike border (over 1 it blooms). */
 const HAZARD: Readonly<Record<TrapKind, Color>> = {
   hands: new Color(0.35, 1.15, 0.3),
+  chandelier: new Color(1.3, 0.92, 0.36),
   rocket: new Color(1.3, 0.3, 1.05),
   fire: new Color(1.35, 0.45, 0.08),
   sand: new Color(1.15, 0.72, 0.22),
@@ -96,6 +103,7 @@ const HAZARD: Readonly<Record<TrapKind, Color>> = {
 /** Height of the hazard frame over each kind's floor. */
 const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
   hands: 0.047,
+  chandelier: 0.018,
   rocket: 0.012,
   fire: 0.012,
   sand: 0.018,
@@ -105,6 +113,9 @@ const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
 
 const SOIL = new Color(0.36, 0.3, 0.26);
 const SAND = new Color(0.88, 0.72, 0.45);
+const PLASTER = new Color(0.7, 0.64, 0.74);
+const CANDLE_GLOW = new Color(1, 0.72, 0.32);
+const CRYSTAL_GLOW = new Color(0.72, 0.84, 1);
 const BEAM_GLOW = new Color(0.45, 1, 1);
 const FIRE_GLOW = new Color(1, 0.55, 0.15);
 const LASER_GLOW = new Color(1, 0.1, 0.16);
@@ -257,6 +268,57 @@ function paintPit(size: number): CanvasTexture {
   g.addColorStop(1, 'rgba(110, 80, 40, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
+  return paintingToTexture(p);
+}
+
+/** An inlaid star of pale and dark marble, cracked by everything that has crashed onto it. */
+function paintRosette(size: number): CanvasTexture {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const c = size / 2;
+  ctx.fillStyle = '#54405f';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#c9a25a';
+  ctx.beginPath();
+  ctx.arc(c, c, c * 0.97, 0, TAU);
+  ctx.arc(c, c, c * 0.88, 0, TAU, true);
+  ctx.fill();
+  // Two four-pointed stars, one over the other, each point half light and half dark.
+  for (const [turn, reach, light, dark] of [
+    [Math.PI / 4, 0.62, '#9c86a6', '#6f5a7c'],
+    [0, 0.84, '#e6dcea', '#a892b4'],
+  ] as const) {
+    for (let i = 0; i < 4; i++) {
+      const a = turn + (i / 4) * TAU;
+      const tip: [number, number] = [c + Math.cos(a) * c * reach, c + Math.sin(a) * c * reach];
+      for (const side of [-1, 1]) {
+        const b = a + side * (Math.PI / 4);
+        ctx.fillStyle = side < 0 ? light : dark;
+        ctx.beginPath();
+        ctx.moveTo(c, c);
+        ctx.lineTo(c + Math.cos(b) * c * reach * 0.3, c + Math.sin(b) * c * reach * 0.3);
+        ctx.lineTo(...tip);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+  // Cracks running out of the middle.
+  ctx.strokeStyle = 'rgba(30,16,40,0.8)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    let a = (i / 7) * TAU + 0.4 * hash2(i, 3);
+    let r = c * 0.06;
+    ctx.lineWidth = size * 0.014;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+    for (let k = 0; k < 4; k++) {
+      a += (hash2(i, k + 11) - 0.5) * 0.7;
+      r += c * (0.1 + 0.12 * hash2(k, i + 5));
+      ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+    }
+    ctx.stroke();
+  }
   return paintingToTexture(p);
 }
 
@@ -469,6 +531,11 @@ interface TrapModels {
   readonly slab: BufferGeometry;
   readonly gap: BufferGeometry;
   readonly hands: BufferGeometry;
+  // chandelier
+  readonly rosette: BufferGeometry;
+  readonly shards: BufferGeometry;
+  readonly chandelier: BufferGeometry;
+  readonly chandelierLights: BufferGeometry;
   // sand
   readonly sandDisc: BufferGeometry;
   readonly sandRim: BufferGeometry;
@@ -521,6 +588,57 @@ function buildHands(): BufferGeometry {
   return mergeParts([...hand(-0.14, 0.07, -0.15, 0.22, 0.4), ...hand(0.15, -0.09, 0.2, -0.28, -0.5)]);
 }
 
+/** A brass chandelier with eight candles and strings of crystal, on its chain; origin at its lowest point. */
+function buildChandelier(): { solid: BufferGeometry; lights: BufferGeometry } {
+  const BRASS = 0xd8a040;
+  const BRASS_DARK = 0x8a5e24;
+  const CRYSTAL = 0xcfe0ff;
+  const WAX = 0xf4ecd8;
+  const CHAIN = 0x6a5030;
+  const solid: BufferGeometry[] = [
+    part(ball(0.06, 10, 8), CRYSTAL, xf(0, 0.06, 0, 0, 0, 0, 1, 1.2, 1)),
+    part(
+      lathe(
+        [
+          [0, 0.1],
+          [0.05, 0.12],
+          [0.13, 0.2],
+          [0.06, 0.28],
+          [0.09, 0.36],
+          [0.035, 0.46],
+          [0.05, 0.54],
+          [0, 0.58],
+        ],
+        14,
+      ),
+      BRASS,
+    ),
+    part(torus(0.36, 0.024, 6, 32), BRASS, xf(0, 0.24, 0, Math.PI / 2, 0, 0)),
+    part(torus(0.19, 0.018, 6, 24), BRASS_DARK, xf(0, 0.4, 0, Math.PI / 2, 0, 0)),
+  ];
+  const lights: BufferGeometry[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    solid.push(rod([c * 0.1, 0.22, s * 0.1], [c * 0.36, 0.24, s * 0.36], 0.013, BRASS));
+    solid.push(part(cyl(0.045, 0.025, 0.035, 8), BRASS_DARK, xf(c * 0.36, 0.275, s * 0.36)));
+    solid.push(part(cyl(0.022, 0.024, 0.11, 7), WAX, xf(c * 0.36, 0.345, s * 0.36)));
+    lights.push(part(ball(0.026, 7, 5), 0xffffff, xf(c * 0.36, 0.43, s * 0.36, 0, 0, 0, 1, 1.7, 1)));
+    // Drops of crystal under the ring, between the candles, and a string of beads up to the small ring.
+    const b = a + TAU / 16;
+    const drop = part(cyl(0.026, 0, 0.09, 5), CRYSTAL, xf(Math.cos(b) * 0.36, 0.17, Math.sin(b) * 0.36));
+    solid.push(drop, part(cyl(0.02, 0, 0.07, 5), CRYSTAL, xf(c * 0.19, 0.345, s * 0.19)));
+    solid.push(part(ball(0.017, 5, 4), CRYSTAL, xf(c * 0.27, 0.31, s * 0.27)));
+  }
+  // The chain it hangs from, up and out of sight.
+  for (let i = 0; i < 36; i++) {
+    const turn = i % 2 === 0 ? 0 : Math.PI / 2;
+    solid.push(part(torus(0.034, 0.011, 4, 8), CHAIN, xf(0, 0.62 + i * 0.1, 0, 0, turn, 0, 0.75, 1.7, 1)));
+  }
+  return { solid: mergeParts(solid), lights: mergeParts(lights) };
+}
+
 function buildModels(): TrapModels {
   const STONE = 0x8a8696;
   const STONE_DARK = 0x5b5866;
@@ -553,6 +671,19 @@ function buildModels(): TrapModels {
     part(rbox(0.04, 0.012, 0.3, 0.004), STONE_DARK, xf(0.2, 0.052, -0.05)),
     part(rbox(0.12, 0.012, 0.04, 0.004), STONE_DARK, xf(0.2, 0.052, -0.12)),
   ]);
+
+  // Splinters of crystal and plaster left around the star by the falls before.
+  const shards: BufferGeometry[] = [];
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * TAU + hash2(i, 1) * 0.3;
+    const r = 0.36 + hash2(i, 2) * 0.09;
+    const size = 0.03 + hash2(i, 3) * 0.03;
+    const color = i % 3 === 0 ? 0xd8a040 : i % 3 === 1 ? 0xcfe0ff : 0xe8e0ee;
+    shards.push(
+      part(cyl(0, size * 0.6, size * 1.6, 4), color, xf(Math.cos(a) * r, 0.018, Math.sin(a) * r, 1.4, a * 3, 0.4)),
+    );
+  }
+  const chandelier = buildChandelier();
 
   const sandRim: BufferGeometry[] = [];
   for (let i = 0; i < 12; i++) {
@@ -686,6 +817,10 @@ function buildModels(): TrapModels {
     slab,
     gap: rbox(0.6, 0.01, 0.6, 0.004),
     hands: buildHands(),
+    rosette: new CircleGeometry(0.44, 36).rotateX(-Math.PI / 2),
+    shards: mergeParts(shards),
+    chandelier: shadeVertical(chandelier.solid, 0, 0.5, 0.7),
+    chandelierLights: chandelier.lights,
     sandDisc: new CircleGeometry(0.44, 36).rotateX(-Math.PI / 2),
     sandRim: mergeParts(sandRim),
     padDisc: new CircleGeometry(0.44, 36).rotateX(-Math.PI / 2),
@@ -762,6 +897,7 @@ export class TrapsView {
   private readonly sandTexture = paintQuicksand(256);
   private readonly pitTexture = paintPit(128);
   private readonly padTexture = paintPad(256);
+  private readonly rosetteTexture = paintRosette(256);
   private readonly flameTexture = paintFlame(64, 128, 0.25);
   private readonly flameBodyTexture = paintFlame(64, 128, 0.62);
   private readonly columnTexture = paintColumn(16, 128);
@@ -775,6 +911,11 @@ export class TrapsView {
   });
   private readonly sandMaterial = new MeshPhongMaterial({ map: this.sandTexture, shininess: 4 });
   private readonly padMaterial = new MeshPhongMaterial({ map: this.padTexture, shininess: 50, specular: 0x8088a0 });
+  private readonly rosetteMaterial = new MeshPhongMaterial({
+    map: this.rosetteTexture,
+    shininess: 60,
+    specular: 0x5a5068,
+  });
   private readonly pitMaterial = new MeshBasicMaterial({
     map: this.pitTexture,
     transparent: true,
@@ -834,7 +975,7 @@ export class TrapsView {
   }
 
   private applyShadows(actor: TrapActor): void {
-    for (const name of ['dragon', 'turret', 'launcher', 'rocket', 'saucer', 'hands', 'slabL', 'slabR']) {
+    for (const name of ['dragon', 'turret', 'launcher', 'rocket', 'saucer', 'chandelier', 'hands', 'slabL', 'slabR']) {
       const mesh = actor.meshes[name];
       if (mesh) mesh.castShadow = this.shadows;
     }
@@ -916,6 +1057,15 @@ export class TrapsView {
         hands.scale.setScalar(HANDS_SCALE);
         hands.position.y = HANDS_LOW;
         hands.visible = false;
+        break;
+      }
+      case 'chandelier': {
+        add('rosette', m.rosette, this.rosetteMaterial).position.y = 0.008;
+        add('shards', m.shards, this.solid);
+        const chandelier = add('chandelier', m.chandelier, this.solid);
+        chandelier.position.y = CHANDELIER_HIGH;
+        chandelier.visible = false;
+        add('chandelierLights', m.chandelierLights, glow, chandelier);
         break;
       }
       case 'sand': {
@@ -1091,6 +1241,10 @@ export class TrapsView {
       case 'hands':
         this.effects.trapDust(x, z, SOIL, 4);
         break;
+      case 'chandelier':
+        // A little plaster comes down first.
+        this.effects.trapDust(x, z, PLASTER, 3);
+        break;
       case 'sand':
         this.effects.trapDust(x, z, SAND, 4, 0.8);
         break;
@@ -1128,6 +1282,9 @@ export class TrapsView {
       case 'sand':
         this.effects.trapDust(x, z, SAND, 12, 0.9);
         break;
+      case 'chandelier':
+        // The crash comes when it reaches the floor (updateChandelier).
+        break;
       case 'beam':
         this.effects.lights.flash(x, 1, z, BEAM_GLOW, 6, 0.3);
         break;
@@ -1164,6 +1321,10 @@ export class TrapsView {
     switch (actor.kind) {
       case 'hands':
         this.effects.trapDust(x, z, SOIL, 12);
+        break;
+      case 'chandelier':
+        this.effects.trapDust(x, z, PLASTER, 10);
+        this.effects.trapSparks(x, 0.4, z, CRYSTAL_GLOW, 12, 2);
         break;
       case 'sand':
         this.effects.trapDust(x, z, SAND, 16, 0.9);
@@ -1227,6 +1388,8 @@ export class TrapsView {
     switch (actor.kind) {
       case 'hands':
         return actor.rise > 0.5;
+      case 'chandelier':
+        return actor.rise > 0.9;
       case 'sand':
         return actor.rise > 0.5;
       case 'beam':
@@ -1253,6 +1416,9 @@ export class TrapsView {
       switch (actor.kind) {
         case 'hands':
           this.updateHands(actor, dt, time, arena);
+          break;
+        case 'chandelier':
+          this.updateChandelier(actor, dt, time, arena);
           break;
         case 'sand':
           this.updateSand(actor, dt, time, arena);
@@ -1351,6 +1517,59 @@ export class TrapsView {
       this.effects.trapDust(arena.cellX(actor.cx), arena.cellZ(actor.cy), SOIL, 1.5);
     }
     if (actor.rise > 0.05) this.effects.blobs.add(actor.root.position.x, actor.root.position.z, 0.5 * actor.rise);
+  }
+
+  /**
+   * It hangs out of sight; in the warning it slips down a little and sways, its
+   * chain creaking and its shadow growing on the star; it drops like a stone,
+   * lies there while it strikes, and is hauled up again.
+   */
+  private updateChandelier(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { chandelier } = actor.meshes;
+    if (!chandelier) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active';
+    const x = arena.cellX(actor.cx);
+    const z = arena.cellZ(actor.cy);
+    if (active) {
+      actor.clock += dt;
+      const fall = Math.min(1, actor.clock / CHANDELIER_FALL);
+      const before = actor.rise;
+      actor.rise = Math.max(actor.rise, CHANDELIER_LOOSE + (1 - CHANDELIER_LOOSE) * fall * fall);
+      if (before < 1 && actor.rise >= 1) this.chandelierCrash(x, z);
+    } else {
+      actor.clock = 0;
+      const target = warning ? CHANDELIER_LOOSE * easeOutCubic(actor.progress) : 0;
+      actor.rise = damp(actor.rise, target, warning ? 9 : 2.6, dt);
+    }
+    const landed = actor.rise >= 1;
+    chandelier.visible = actor.rise > 0.02;
+    chandelier.position.y = CHANDELIER_HIGH * (1 - actor.rise) + 0.02;
+    // It swings wider and wider as the chain gives; on the floor it lies a little askew.
+    const swing =
+      this.calm || active ? 0 : (warning ? 0.05 + 0.1 * actor.progress : 0.05) * Math.min(1, actor.rise * 5);
+    chandelier.rotation.set(
+      landed ? 0.05 : Math.sin(time * 5.2 + actor.seed) * swing,
+      actor.seed,
+      landed ? -0.07 : Math.cos(time * 4.1 + actor.seed) * swing,
+    );
+    const flicker = this.calm ? 1 : 0.85 + 0.15 * Math.sin(time * 19 + actor.seed) * Math.sin(time * 7.3);
+    actor.glow.color.copy(CANDLE_GLOW).multiplyScalar((active ? 2.6 : 1.9) * flicker);
+    actor.emitIn -= dt;
+    if (warning && actor.emitIn <= 0) {
+      actor.emitIn = 0.32 - 0.2 * actor.progress;
+      this.effects.trapDust(x, z, PLASTER, 1);
+    }
+    // Its shadow grows on the star as it comes down.
+    if (chandelier.visible) this.effects.blobs.add(x, z, 0.35 + 0.75 * actor.rise);
+  }
+
+  private chandelierCrash(x: number, z: number): void {
+    this.effects.trapDust(x, z, PLASTER, 14);
+    this.effects.trapSparks(x, 0.35, z, CRYSTAL_GLOW, 12, 2.2);
+    this.effects.trapSparks(x, 0.3, z, CANDLE_GLOW, 6, 1.6);
+    this.effects.lights.flash(x, 0.9, z, CANDLE_GLOW, this.calm ? 3 : 6, 0.3);
+    if (!this.calm) this.effects.shake(0.09);
   }
 
   private updateSand(actor: TrapActor, dt: number, _time: number, arena: ArenaView): void {
@@ -1594,6 +1813,8 @@ export class TrapsView {
     this.solid.dispose();
     this.sandMaterial.dispose();
     this.padMaterial.dispose();
+    this.rosetteMaterial.dispose();
+    this.rosetteTexture.dispose();
     this.pitMaterial.dispose();
     this.hazardMaterial.dispose();
     this.strikeFrameMaterial.dispose();

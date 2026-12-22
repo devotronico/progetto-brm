@@ -15,7 +15,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(`adventure: ${message}`);
 }
 
-const WORLDS = (process.env.ADVENTURE_WORLDS ?? '0,1,2,3,4,5').split(',').map(Number);
+const WORLDS = (process.env.ADVENTURE_WORLDS ?? '0,1,2,3,4,5,6').split(',').map(Number);
 const THEME = process.env.ADVENTURE_THEME ? `&theme=${process.env.ADVENTURE_THEME}` : '';
 
 export default async function (ctx) {
