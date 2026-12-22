@@ -174,6 +174,9 @@ class Puppet {
   }
 }
 
+/** Seconds the hole of a mole takes to swallow an automaton. */
+const SWALLOW_SECONDS = 0.6;
+
 type Phase = 'alive' | 'falling' | 'gone';
 
 interface Actor {
@@ -219,6 +222,8 @@ interface Actor {
   fallAxisZ: number;
   fallSpin: number;
   splashed: boolean;
+  /** Falling into the hole of a mole, not with the floor. */
+  inHole: boolean;
 }
 
 export class PlayersView {
@@ -340,6 +345,7 @@ export class PlayersView {
         fallAxisZ: 0,
         fallSpin: 0,
         splashed: false,
+        inHole: false,
       });
     }
   }
@@ -410,6 +416,14 @@ export class PlayersView {
     // Whatever takes a frozen automaton takes the ice to pieces too.
     if (actor.puppet.ice.visible) this.effects.iceShatter(wx, wz);
     actor.puppet.ice.visible = false;
+    if (cause === 'hole') {
+      actor.phase = 'falling';
+      actor.inHole = true;
+      actor.fallTime = 0;
+      actor.fallSpin = 9 * (this.rng.next() < 0.5 ? -1 : 1);
+      this.effects.dirtPuff(arena.cellX(Math.round(actor.x)), arena.cellZ(Math.round(actor.y)), 7);
+      return;
+    }
     if (cause !== 'fall') {
       actor.phase = 'gone';
       actor.puppet.root.visible = false;
@@ -419,6 +433,7 @@ export class PlayersView {
       return;
     }
     actor.phase = 'falling';
+    actor.inHole = false;
     actor.prevX = actor.x;
     actor.prevY = actor.y;
     // The automaton keeps its footing until the wave of the collapse reaches its slab.
@@ -631,6 +646,10 @@ export class PlayersView {
     const { rig, arms, eyes } = puppet;
     actor.fallTime += dt;
     const t = actor.fallTime;
+    if (actor.inHole) {
+      this.updateSwallowed(actor, wx, wz, t, time, arena);
+      return;
+    }
     puppet.root.position.set(wx, 0, wz);
     puppet.root.rotation.y = actor.yaw;
     rig.visible = true;
@@ -665,6 +684,34 @@ export class PlayersView {
     rig.position.set(-_axis.x * s, y + AUTOMATON.centerY - _axis.y * s, -_axis.z * s);
     rig.scale.setScalar(s);
     puppet.skin.color.copy(_white).lerp(this.haze, fade * 0.85);
+  }
+
+  /** Into the hole of a mole: it slips to the middle, turns on itself with its arms up and is gone down the pit. */
+  private updateSwallowed(actor: Actor, wx: number, wz: number, t: number, time: number, arena: ArenaView): void {
+    const { root, rig, arms, eyes } = actor.puppet;
+    if (t >= SWALLOW_SECONDS) {
+      actor.phase = 'gone';
+      root.visible = false;
+      return;
+    }
+    const k = t / SWALLOW_SECONDS;
+    const slip = clamp(t / 0.12, 0, 1);
+    root.position.set(
+      lerp(wx, arena.cellX(Math.round(actor.x)), slip),
+      0,
+      lerp(wz, arena.cellZ(Math.round(actor.y)), slip),
+    );
+    root.rotation.y = actor.yaw + actor.fallSpin * k * k;
+    rig.visible = true;
+    eyes.scale.y = 1.25;
+    const flail = Math.sin(time * 30 + actor.seed) * 0.35;
+    arms[0].rotation.set(0, 0, -2.7 - flail);
+    arms[1].rotation.set(0, 0, 2.7 - flail);
+    // The floor and the dark of the pit hide whatever is below them.
+    const s = 1 - 0.42 * slip;
+    rig.position.set(0, -1.15 * k * k, 0);
+    rig.rotation.set(0, 0, Math.sin(time * 24 + actor.seed) * 0.12);
+    rig.scale.setScalar(s);
   }
 
   dispose(): void {

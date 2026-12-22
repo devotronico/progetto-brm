@@ -5,7 +5,8 @@
  * that circle, or right after a flame that sets it off; around Pulcinella's
  * firecracker, which only its own fuse sets off; around a ghost, which may walk
  * through crates and charges, and around the soul of a dead one; around a vampire's
- * bat, which is faster than any other enemy; around a snowman's snowballs and its ice.
+ * bat, which is faster than any other enemy; around a snowman's snowballs and its ice; around
+ * a mole's mound and its hole.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -225,6 +226,25 @@ describe('bot forecast · snowmen', () => {
     expect(forecast(state).firstThreat(cell(state, 6, 5))).toBe(0);
     expect(forecast(state).isThreatened(cell(state, 7, 5))).toBe(false);
     expect(forecast(state).isThreatened(cell(state, 1, 1))).toBe(false);
+  });
+});
+
+describe('bot forecast · moles', () => {
+  it('knows nothing of a mole under the ground, expects it out of its mound, and keeps off its hole until it closes', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 6, cy: 5, kind: 'mole' }] }, { players: 2 });
+    teleport(state, 0, 1, 1);
+    teleport(state, 1, 1, 9);
+    const at = cell(state, 6, 5);
+    Object.assign(state.enemies[0]!, { underTicks: 200 });
+    expect(forecast(state).isThreatened(at)).toBe(false);
+    state.enemies[0]!.moundTicks = 40;
+    expect(forecast(state).firstThreat(at)).toBe(40);
+    expect(forecast(state).firstThreat(cell(state, 7, 5))).toBeGreaterThan(40);
+
+    state.enemies = [];
+    state.holes.push({ cx: 6, cy: 5, timer: 90 });
+    expect(forecast(state).firstThreat(at)).toBe(0);
+    expect(forecast(state).isThreatened(cell(state, 7, 5))).toBe(false);
   });
 });
 

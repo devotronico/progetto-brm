@@ -29,6 +29,7 @@
  *      Pulcinella raises a crate, a vampire turns into mist; then each one, in id order, looks around and
  *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
  *      alien counts down and shoots, or an aiming snowman counts down and throws,
+ *      or a mole digs itself in, or waits under its mound and comes out (see Mole),
  *      or a robot kicks a charge or fires a
  *      missile (see ENEMIES); then every living enemy that touches a player
  *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS; a
@@ -38,18 +39,18 @@
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
  *   5. Flames, burning crates, the flame guard of split slimes and new bats, the
- *      power of mummies, aliens and vampires, the reload of aliens, robots and snowmen, the
- *      time a ghost stays see-through and a vampire mist: timers tick down,
+ *      power of mummies, aliens, vampires and moles, the reload of aliens, robots and snowmen, the
+ *      time a ghost stays see-through, a vampire mist and a mole under the ground: timers tick down,
  *      expired ones are removed (a crate that finishes burning becomes Empty and
  *      reveals its loot). Acid puddles count down to their spread, slime
- *      puddles to the slime that rises out of them (see Puddles).
+ *      puddles to the slime that rises out of them (see Puddles), holes to when they close.
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks (a robot's mine only by a flame newer than itself,
  *      Pulcinella's firecracker never); then
  *      every timer ticks down, except the one of a mine no flame has set off,
  *      which goes off at once with an automaton in its circle; charges at 0
  *      (and those mines) explode in ascending id order; an explosion wipes the acid and goo on every cell it
- *      reaches (event puddleCleared): acid, goo, spikes, portals, souls and ice. Then the
+ *      reaches (event puddleCleared): acid, goo, spikes, portals, souls, ice and holes. Then the
  *      missiles fly, in id order, and one that hits explodes (see Robot); then the
  *      snowballs, in id order, and one that hits bursts (see Snowman).
  *      (Flames created now are processed from the next tick,
@@ -230,6 +231,32 @@
  *        its slide ends, and everything else hurts it as usual. `frozenTicks` ticks
  *        down in step 1; at 0 it moves again on that very tick (event
  *        playerThawed) and `warmTicks` = ENEMY.snowman.warmTicks.
+ *  - Mole: blind, it wanders at ENEMY.mole.speed, sees nobody and never chases;
+ *    it feels the automata from below. A newborn mole has powerTicks =
+ *    ENEMY.mole.powerTicks.
+ *      · Sites. The place to come out by a living player is its cell (rounded
+ *        position), if that cell is bare: Empty, with no charge nor pyramid;
+ *        otherwise every bare cell next to it.
+ *      · Digging. On a cell centre with powerTicks === 0, and a site at most
+ *        ENEMY.mole.sense steps away over the cells it may enter under the ground
+ *        (or right where it stands), it stops and digs: aimTicks =
+ *        ENEMY.mole.digTicks (event moleDigging). Meanwhile it does not move, bites and
+ *        burns as usual; its aimTicks count down in step 3 and at 0 it is under
+ *        the ground: `underTicks` = ENEMY.mole.underTicks (event moleDived).
+ *      · While `underTicks` > 0 nobody sees it and nothing touches it: it does not
+ *        bite, flames do not hurt it, and players, charges, crates and newborn
+ *        enemies take no notice of it. It moves at ENEMY.mole.underSpeed under
+ *        floor, crates (burning ones too) and charges; walls, the generator, pits
+ *        and pyramids stop it. On every cell centre it takes the first step of a
+ *        shortest walk to a site (heading first, then right, left, back); with
+ *        none it can reach it waits.
+ *      · `underTicks` ticks down in step 5, but for a mound, and stays 1: its time
+ *        up, the sites are all the bare cells.
+ *      · On the centre of a site it stops under a mound: `moundTicks` =
+ *        ENEMY.mole.moundTicks (event moleMound). They count down in step 3; at 0,
+ *        if the cell is still bare, it comes out: `underTicks` = 0, powerTicks =
+ *        ENEMY.mole.powerTicks (event moleSurfaced), and it bites on that very
+ *        tick, and burns if there is a flame. If it is not, it goes on looking for a site.
  *  - Pulcinella: on every cell centre it looks around like a zombie
  *    (ENEMY.pulcinella.sight, zombie players included): seeing somebody it turns
  *    that way and walks at ENEMY.pulcinella.chaseSpeed (`chasing`, event
@@ -249,7 +276,7 @@
  *    it off; not a mine no flame has set off) is coming. For the nearest one
  *    (ties: Up, Right, Down, Left), if the cell next to it that way is Empty with
  *    no charge (resting or sliding into it), flame, pickup, puddle (acid, goo,
- *    spikes, portal, soul, ice), missile or snowball, and no living player nor other enemy overlaps
+ *    spikes, portal, soul, ice, hole), missile or snowball, and no living player nor other enemy overlaps
  *    it, it snaps to the centre of its cell, that cell becomes a Crate hiding
  *    nothing, `crates` goes down by one (event crateRaised) and it does not move
  *    on that tick. The crate burns like any other. A newborn Pulcinella has
@@ -343,8 +370,8 @@
  *        opposite way; both get guardTicks = ENEMY.splitGuardTicks (event
  *        enemySplit).
  *      · A vampire with `bats` > 0 turns into a bat (see Vampire's bat).
- *      · Any other enemy (a sheltered mummy, a see-through ghost and a vampire
- *        turned into mist are not hit) dies (killedBy = owner of the flame; it
+ *      · Any other enemy (a sheltered mummy, a see-through ghost, a vampire
+ *        turned into mist and a mole under the ground are not hit) dies (killedBy = owner of the flame; it
  *        does not count as a kill) and leaves a puddle on its cell (a robot its
  *        mine, a Pulcinella its firecracker, a ghost its soul; a vampire, bat or
  *        not, leaves nothing).
@@ -370,11 +397,11 @@
  *    (cause 'spikes', killedBy null). An alien leaves a portal, one per cell, until the round
  *    ends: a living player on it is moved to the centre of a free floor cell
  *    picked with the round's random generator (event playerTeleported): Empty,
- *    with no charge, flame, puddle, portal, soul, ice, pyramid or pickup, not threatened
+ *    with no charge, flame, puddle, portal, soul, ice, hole, pyramid or pickup, not threatened
  *    (ENEMY.alien.dodgeLeadTicks), not on the ring flashing its warning, with no
  *    enemy on it or next to it, its centre out of the circle of every robot's
  *    mine no flame has set off. With no such cell nothing happens. A snowman leaves
- *    ice (see Ice). Puddles block nobody and no blast,
+ *    ice (see Ice), a mole a hole (see Holes). Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
@@ -390,8 +417,14 @@
  *    (`slideDir` = null) and its input counts again. It can lay charges as it
  *    slides. Standing on ice, or walking off it, does nothing; a portal ends the
  *    slide. Ice does not affect enemies nor charges.
+ *  - Holes: a mole leaves a hole, one per cell, with `timer` = ENEMY.holeTicks; a
+ *    newer hole on the same cell restarts the timer. It ticks down in step 5 and at
+ *    0 the hole closes up (event holeClosed); an explosion makes it cave in, a
+ *    collapse takes it with its cell. In step 7, after the spikes, a living,
+ *    non-invulnerable player whose cell holds a hole loses the shield or falls in
+ *    (cause 'hole', killedBy null). Holes do not affect enemies nor charges.
  *  - Sudden death: an enemy on a collapsing ring falls (no puddle), a see-through
- *    ghost and a sheltered mummy too; puddles and souls on it are removed.
+ *    ghost, a sheltered mummy and a mole under the ground too; puddles and souls on it are removed.
  *  - Enemies do not count for the end of the round: only players do (except
  *    on the maps of the adventure, see ADVENTURE).
  *
@@ -460,7 +493,7 @@
  *    the generator (event enemySpawned) and `cooldown` = ADVENTURE.spawnTicks.
  *    Without room, or at the limit, it waits with `cooldown` 0.
  *  - Traps (TRAP in config.ts): a cell trap (hands, chandelier, sand, beam)
- *    strikes its own floor cell; a line trap (rocket, fire, avalanche, lance, laser) sits in a wall
+ *    strikes its own floor cell; a line trap (rocket, fire, avalanche, cart, lance, laser) sits in a wall
  *    and strikes the cells in its direction, up to ADVENTURE.lineLength, stopping
  *    before the first cell that is Wall or Crate (the generator is Wall). In step 7, after the
  *    portals, every trap's `timer` ticks down; at 0 it goes idle → warning
@@ -528,7 +561,7 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 /**
  * Visual theme of an arena (the renderer owns the actual look): the four of the
- * village, then the nine worlds of the adventure (adventure.ts), in their order.
+ * village, then the ten worlds of the adventure (adventure.ts), in their order.
  */
 export type ThemeId =
   | 'piazza'
@@ -540,6 +573,7 @@ export type ThemeId =
   | 'napoli'
   | 'fiaba'
   | 'montagna'
+  | 'miniera'
   | 'deserto'
   | 'astronave'
   | 'castello'
@@ -554,6 +588,7 @@ export const THEME_IDS: readonly ThemeId[] = [
   'napoli',
   'fiaba',
   'montagna',
+  'miniera',
   'deserto',
   'astronave',
   'castello',
@@ -690,10 +725,10 @@ export interface GameConfig {
 export const NO_OWNER = -1;
 
 /**
- * A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, an
- * alien's laser, a trap of the adventure, the acid of a zombie player never cured.
+ * A flame, a collapsing ring, an enemy's bite (or acid on a shield), spikes, the hole of a
+ * mole, an alien's laser, a trap of the adventure, the acid of a zombie player never cured.
  */
-export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'laser' | 'trap' | 'acid';
+export type DeathCause = 'blast' | 'fall' | 'enemy' | 'spikes' | 'hole' | 'laser' | 'trap' | 'acid';
 
 export interface PlayerState {
   /** Index in `GameState.players` (and in the inputs array). */
@@ -810,9 +845,9 @@ export interface EnemyState {
   guardTicks: number;
   /** Mummy: is it under its pyramid? Flames do not hurt it, it neither moves nor bites, and its cell is solid. */
   sheltered: boolean;
-  /** Mummy, alien and vampire: ticks before it can raise its pyramid, teleport or turn into mist again; 0 = ready (its eyes glow). */
+  /** Mummy, alien, vampire and mole: ticks before it can raise its pyramid, teleport, turn into mist or dig again; 0 = ready (its eyes glow). */
   powerTicks: number;
-  /** Alien and snowman: ticks left aiming before the shot or the throw, standing still; 0 = not aiming. */
+  /** Alien, snowman and mole: ticks left aiming before the shot or the throw, or digging, standing still; 0 = not aiming. */
   aimTicks: number;
   /** Alien and snowman: ticks before it may start aiming again; robot: before it may fire again. */
   reloadTicks: number;
@@ -831,6 +866,13 @@ export interface EnemyState {
   bat: boolean;
   /** Vampire: times a blast may still turn it into a bat instead of killing it (0 for the other kinds). */
   bats: number;
+  /**
+   * Mole: ticks left looking for a place to come out, under the ground, where nothing
+   * touches it; 0 = above. It stays 1 until it comes out, and stands still under a mound.
+   */
+  underTicks: number;
+  /** Mole: ticks left before it comes out of the mound trembling over it; 0 = no mound. */
+  moundTicks: number;
 }
 
 /** An acid puddle: it stays until a blast wipes it or its cell collapses. */
@@ -880,6 +922,14 @@ export interface IceState {
   cy: number;
 }
 
+/** The hole left by a mole: whoever steps on it falls in, until it closes up, a blast makes it cave in or its cell collapses. */
+export interface HoleState {
+  cx: number;
+  cy: number;
+  /** Ticks left before it closes up. */
+  timer: number;
+}
+
 /** A snowman's snowball in flight. */
 export interface SnowballState {
   id: number;
@@ -899,8 +949,8 @@ export interface MissileState {
 }
 
 /** What a dead enemy leaves on its cell and a blast can wipe. */
-export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal' | 'soul' | 'ice';
-/** What a dead enemy leaves on its cell: a puddle, a ghost's soul, a snowman's ice, a robot's mine or Pulcinella's firecracker. */
+export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal' | 'soul' | 'ice' | 'hole';
+/** What a dead enemy leaves on its cell: a puddle, a ghost's soul, a snowman's ice, a mole's hole, a robot's mine or Pulcinella's firecracker. */
 export type Leftover = PuddleKind | 'mine' | 'firecracker';
 
 export interface CollapseState {
@@ -991,6 +1041,8 @@ export interface GameState {
   souls: SoulState[];
   /** Slabs of ice left by the snowmen, at most one per cell. */
   ice: IceState[];
+  /** Holes left by the moles, at most one per cell. */
+  holes: HoleState[];
   /** Robots' missiles in flight, ascending id. */
   missiles: MissileState[];
   /** Snowmen's snowballs in flight, ascending id. */
@@ -1067,6 +1119,16 @@ export type GameEvent =
   | { type: 'playerThawed'; player: number; x: number; y: number }
   /** A player stepped onto the ice on (cx, cy) and slides along `dir`. */
   | { type: 'playerSlipped'; player: number; dir: Dir; cx: number; cy: number }
+  /** A mole stopped on (cx, cy) and started digging itself in. */
+  | { type: 'moleDigging'; enemyId: number; cx: number; cy: number }
+  /** A mole is under the ground: it left (cx, cy). */
+  | { type: 'moleDived'; enemyId: number; cx: number; cy: number }
+  /** A mole is about to come out on (cx, cy): the mound over it trembles. */
+  | { type: 'moleMound'; enemyId: number; cx: number; cy: number }
+  /** A mole came out of the ground on (cx, cy). */
+  | { type: 'moleSurfaced'; enemyId: number; cx: number; cy: number }
+  /** The hole on (cx, cy) closed up by itself. */
+  | { type: 'holeClosed'; cx: number; cy: number }
   /** A robot fired a missile from (cx, cy) along `dir`. */
   | { type: 'missileFired'; enemyId: number; missileId: number; dir: Dir; cx: number; cy: number }
   /** Pulcinella raised a crate on (cx, cy), between itself and the charge whose blast was coming. */
@@ -1095,7 +1157,7 @@ export type GameEvent =
   | { type: 'playerCured'; player: number }
   /** The acid puddle on (cx, cy) spread onto `cells`, the cells next to it. */
   | { type: 'acidSpread'; cx: number; cy: number; cells: CellPos[] }
-  /** An explosion wiped a puddle, a ghost's soul or a slab of ice (one event each). */
+  /** An explosion wiped a puddle, a ghost's soul, a slab of ice or a hole (one event each). */
   | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }
   /** An enemy saw a player it was not chasing yet. */

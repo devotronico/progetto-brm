@@ -1182,6 +1182,9 @@ class Brain {
     for (const i of state.ice) {
       if (i.cx === cx && i.cy === cy) return true;
     }
+    for (const h of state.holes) {
+      if (h.cx === cx && h.cy === cy) return true;
+    }
     for (const f of state.flames) {
       if (f.cx !== cx || f.cy !== cy) continue;
       const toEdge = Math.abs(me.x - cx) + Math.abs(me.y - cy) - 0.5;
@@ -1199,7 +1202,8 @@ class Brain {
  * a Pulcinella with crates left that is not right next to the charge, nor a ghost
  * that will be see-through: it already is, or it can still turn so and would see the
  * charge, which is not behind it, nor a vampire that will be mist: it already is, for
- * long enough, or the charge is close enough to make it so.
+ * long enough, or the charge is close enough to make it so, nor a mole that will be
+ * under the ground: one that is there with no mound yet, or is digging, or may dig by then.
  */
 function blastable(e: EnemyState, cx: number, cy: number): boolean {
   if (e.kind === 'vampire') {
@@ -1211,6 +1215,10 @@ function blastable(e: EnemyState, cx: number, cy: number): boolean {
   if (e.kind === 'ghost') {
     if (e.fadeTicks > SIM.bombFuseTicks) return false;
     return e.fades === 0 || (cx - e.x) * DIR_DX[e.dir]! + (cy - e.y) * DIR_DY[e.dir]! < 0;
+  }
+  if (e.kind === 'mole') {
+    if (e.moundTicks > 0) return true;
+    return e.underTicks === 0 && e.aimTicks === 0 && e.powerTicks + ENEMY.mole.digTicks > SIM.bombFuseTicks;
   }
   if (e.kind === 'pulcinella') return e.crates === 0 || Math.abs(e.x - cx) + Math.abs(e.y - cy) <= 1;
   if (e.kind !== 'mummy' && e.kind !== 'alien') return true;

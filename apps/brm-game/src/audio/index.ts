@@ -174,6 +174,21 @@ class WebAudioManager implements AudioManager {
         case 'playerSlipped':
           sfx.playerSlipped(voice, panOf(event.cx));
           break;
+        case 'moleDigging':
+          sfx.moleDigging(voice, panOf(event.cx));
+          break;
+        case 'moleDived':
+          sfx.moleDived(voice, panOf(event.cx));
+          break;
+        case 'moleMound':
+          sfx.moleMound(voice, panOf(event.cx));
+          break;
+        case 'moleSurfaced':
+          sfx.moleSurfaced(voice, panOf(event.cx));
+          break;
+        case 'holeClosed':
+          sfx.holeClosed(voice, panOf(event.cx));
+          break;
         case 'crateRaised':
           sfx.crateRaised(voice, panOf(event.cx));
           break;

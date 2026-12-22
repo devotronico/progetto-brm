@@ -6,7 +6,7 @@
  * burn away and let later blasts through, flames that are already burning, rings
  * about to collapse, acid puddles, the enemies walking about and the slimes about
  * to rise out of their puddles, the souls of the ghosts, the players
- * turned zombie, the robots' mines, the snowmen's snowballs and their ice — and records for each cell when it will be lethal ("spans",
+ * turned zombie, the robots' mines, the snowmen's snowballs and their ice, the mounds of the moles and their holes — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
  * forecast is rebuilt without allocating.
@@ -355,7 +355,9 @@ export class BlastForecast {
    * aim and shoot. A snowman's snowballs count as deadly too, on the lanes it may
    * throw down and in flight, for as long as they can freeze the viewer: who stands
    * frozen next to an enemy, or to a charge, is as good as lost. Ice is kept off like
-   * the portals: who slips on it does not choose where to stop.
+   * the portals: who slips on it does not choose where to stop. A mole under the ground
+   * is as invisible to the bots as to anybody, up to its mound: a hunter to come, from when
+   * it comes out. Its hole is lethal until it closes up.
    */
   private addEnemies(state: GameState, viewer: number): void {
     const { cols } = state;
@@ -377,10 +379,17 @@ export class BlastForecast {
     for (const i of state.ice) {
       if (i.cy * cols + i.cx !== under) this.addSpan(i.cy * cols + i.cx, 0, NEVER);
     }
+    for (const h of state.holes) this.addSpan(h.cy * cols + h.cx, 0, h.timer);
     // Ticks for which no snowball can freeze the viewer: still frozen, or just thawed.
     const warm = me ? (me.frozenTicks > 0 ? me.frozenTicks + ENEMY.snowman.warmTicks : me.warmTicks) : 0;
     for (const s of state.snowballs) this.addSnowball(state, s, warm);
     for (const e of state.enemies) {
+      if (e.underTicks > 0) {
+        // Under the ground a mole shows itself only by its mound: it comes out of it, and walks off, once its time is up.
+        if (e.moundTicks === 0) continue;
+        this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / ENEMY.mole.speed, 0, 0, NEVER, e.moundTicks);
+        continue;
+      }
       // At its fastest, a kind that chases may break into a run at any moment, as far down the lane ahead as it sees.
       const tuning = ENEMY[e.kind];
       const chases = 'chaseSpeed' in tuning;
@@ -700,7 +709,7 @@ function restingCell(state: GameState, bomb: BombState): number {
       if (p.alive && overlapsCell(p.x, p.y, nx, ny)) occupied = true;
     }
     for (const e of state.enemies) {
-      if (e.fadeTicks === 0 && overlapsCell(e.x, e.y, nx, ny)) occupied = true;
+      if (e.fadeTicks === 0 && e.underTicks === 0 && overlapsCell(e.x, e.y, nx, ny)) occupied = true;
     }
     if (occupied) break;
     cx = nx;

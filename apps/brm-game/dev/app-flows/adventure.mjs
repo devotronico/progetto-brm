@@ -57,7 +57,7 @@ async function waitForResult(page, wait) {
 
 export default async function adventure({ page, shot, wait, log }) {
   await ready(page);
-  await page.evaluate(() => localStorage.removeItem('miccia-corta.adventure.v5'));
+  await page.evaluate(() => localStorage.removeItem('miccia-corta.adventure.v6'));
   await press(page, 'Space');
   await expectScreen(page, 'menu');
   await press(page, 'ArrowDown');
@@ -149,15 +149,15 @@ export default async function adventure({ page, shot, wait, log }) {
         { kind: 'human', slot: 0, device: 'kb1' },
         { kind: 'human', slot: 1, device: 'kb2' },
       ],
-      arenaId: 'avventura-9-1',
+      arenaId: 'avventura-10-1',
       roundsToWin: 1,
       roundSeconds: 0,
-      adventure: { startStage: 24 },
+      adventure: { startStage: 27 },
     }),
   );
   for (let map = 1; map <= 3; map++) {
     await waitForScreen(page, 'countdown');
-    assertEqual(await textOf(page, '.mc-count__round'), `Mondo 9 · Mappa ${map}`, `world 9, map ${map}`);
+    assertEqual(await textOf(page, '.mc-count__round'), `Mondo 10 · Mappa ${map}`, `world 10, map ${map}`);
     await waitForScreen(page, 'playing');
     assert((await musicPlayed(page)).includes('laboratorio'), 'the music of the last world');
     if (map === 3) await shot('08-last-map');
@@ -169,8 +169,8 @@ export default async function adventure({ page, shot, wait, log }) {
   assertEqual(await textOf(page, '.mc-matchend__title'), 'Avventura completata!', 'adventure won');
   assertEqual(await textOf(page, '.mc-result--match .mc-button.is-focused'), 'Ricomincia', 'start again');
   assert((await soundsPlayed(page)).includes('matchWin'), 'the jingle of the end');
-  const progress = await page.evaluate(() => JSON.parse(localStorage.getItem('miccia-corta.adventure.v5')));
-  assertEqual(progress, { worlds: 9, completed: true }, 'progress stored');
+  const progress = await page.evaluate(() => JSON.parse(localStorage.getItem('miccia-corta.adventure.v6')));
+  assertEqual(progress, { worlds: 10, completed: true }, 'progress stored');
   await wait(600);
   await shot('09-complete');
 
@@ -178,9 +178,9 @@ export default async function adventure({ page, shot, wait, log }) {
   await press(page, 'KeyD');
   await press(page, 'Space');
   await expectScreen(page, 'lobby');
-  assertEqual(await rowValue(page, 'Mondo di partenza'), '9 · Il Laboratorio', 'the last world unlocked');
+  assertEqual(await rowValue(page, 'Mondo di partenza'), '10 · Il Laboratorio', 'the last world unlocked');
   await press(page, 'KeyA');
-  assertEqual(await rowValue(page, 'Mondo di partenza'), '8 · Il Castello del Vampiro', 'any world');
+  assertEqual(await rowValue(page, 'Mondo di partenza'), '9 · Il Castello del Vampiro', 'any world');
   await shot('10-lobby-unlocked');
   await expectNoErrors(page);
   log('adventure flow ok');

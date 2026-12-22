@@ -63,6 +63,7 @@ export const ENEMY_KINDS = [
   'pulcinella',
   'slime',
   'snowman',
+  'mole',
   'mummy',
   'alien',
   'vampire',
@@ -112,6 +113,22 @@ export const ENEMY = {
     freezeTicks: 90,
     /** Ticks after the thaw in which no snowball freezes it again (1.5 s). */
     warmTicks: 90,
+  },
+  mole: {
+    /** Tiles per second above ground: blind, it wanders and never chases. */
+    speed: 1.3,
+    /** It digs itself in when it can come out by an automaton at most this many steps away, under crates and charges. */
+    sense: 12,
+    /** Ticks it stands still digging, still in the open, before it is under the ground (0.5 s). */
+    digTicks: 30,
+    /** Tiles per second under the ground: a little slower than an automaton with no speed pickup, but straight under the crates. */
+    underSpeed: 3,
+    /** Ticks it looks for a place by the nearest automaton, under the ground, before it settles for the nearest free cell (5 s). */
+    underTicks: 300,
+    /** Ticks the mound trembles over it before it comes out (1 s): the warning. */
+    moundTicks: 60,
+    /** Ticks before it can dig again, counted from when it came out, or into being (5 s). */
+    powerTicks: 300,
   },
   mummy: {
     /** Tiles per second while it wanders. */
@@ -232,6 +249,8 @@ export const ENEMY = {
   splitGuardTicks: 30,
   /** A player on a slime puddle walks at this share of its speed. */
   gooSlow: 0.5,
+  /** Ticks after which the hole left by a mole closes up (10 s); a blast makes it cave in before then. */
+  holeTicks: 600,
   /** Tiles per second of a player sliding from the ice a snowman left: faster than it can run, a little slower than a kicked charge. */
   iceSlideSpeed: 7,
   /**
@@ -275,6 +294,7 @@ export const TRAP_KINDS = [
   'rocket',
   'fire',
   'avalanche',
+  'cart',
   'sand',
   'beam',
   'lance',
@@ -283,7 +303,7 @@ export const TRAP_KINDS = [
 export type TrapKind = (typeof TRAP_KINDS)[number];
 
 /** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
-export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'avalanche', 'lance', 'laser'];
+export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'avalanche', 'cart', 'lance', 'laser'];
 
 /**
  * The cycle of every trap, in ticks: quiet (`idle`), warning (`warn`, it shows
@@ -300,6 +320,8 @@ export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; activ
   fire: { idle: 180, warn: 60, active: 45 },
   /** Montagna: the snow piled up on a wall comes down and rolls along the line. */
   avalanche: { idle: 170, warn: 70, active: 45 },
+  /** Miniera: a mine cart loaded with ore that shoots out of a tunnel in a wall and runs down its rails. */
+  cart: { idle: 160, warn: 65, active: 45 },
   /** Deserto: quicksand that swallows. */
   sand: { idle: 150, warn: 75, active: 50 },
   /** Astronave: a tractor beam that pulls up. */

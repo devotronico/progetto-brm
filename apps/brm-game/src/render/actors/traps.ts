@@ -9,6 +9,8 @@
  *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
  *   avalanche (montagna)  snow heaped behind a fence on a wall: it swells, crumbles,
  *                         breaks loose and comes down the whole line
+ *   cart   (miniera)      a tunnel in a wall and rails down the line: a train of
+ *                         carts loaded with ore rolls out over all of it
  *   sand   (deserto)      a patch of quicksand that whirls and opens a pit
  *   beam   (astronave)    a landing pad; a small saucer comes down and beams it
  *   lance  (castello)     a suit of armour in a niche of a wall: it draws its lance
@@ -19,7 +21,7 @@
  * the exact cells it is about to strike are marked with hazard stripes in the
  * trap's colour that grow brighter and blink faster; while it strikes the
  * lethal effect covers those cells, outlined by a glowing border. Line traps
- * (rocket, fire, avalanche, lance, laser) stand on the face of their wall cell.
+ * (rocket, fire, avalanche, cart, lance, laser) stand on the face of their wall cell.
  */
 import {
   AdditiveBlending,
@@ -46,8 +48,9 @@ import {
   type Object3D,
   type Scene,
 } from 'three';
-import { LINE_TRAPS, TRAP, type TrapKind } from '../../config';
+import { ADVENTURE, LINE_TRAPS, TRAP, type TrapKind } from '../../config';
 import {
+  CELL,
   DIR_DX,
   DIR_DY,
   type CellPos,
@@ -57,7 +60,7 @@ import {
   type TrapStage,
 } from '../../sim/types';
 import { createPainting, paintingToTexture } from '../core/canvas';
-import { clamp01, damp, easeOutBack, easeOutCubic, hash2, TAU, type Rng } from '../core/math';
+import { clamp01, damp, easeOutBack, easeOutCubic, hash2, lerp, TAU, type Rng } from '../core/math';
 import { ball, cyl, dome, lathe, mergeParts, part, rbox, shadeVertical, torus, xf } from '../core/model';
 import type { Effects } from '../fx/effects';
 import type { SpriteStyle } from '../fx/sprites';
@@ -88,6 +91,14 @@ const AVALANCHE_RUN = 0.2;
 const AVALANCHE_SETTLE = 0.45;
 /** Cells a front of snow takes to rise to its full height. */
 const AVALANCHE_FRONT = 0.8;
+/** The mine carts: seconds they take to run out to the end of the line, and to be hauled back into the tunnel. */
+const CART_RUN = 0.17;
+const CART_RETURN = 0.55;
+/** How far the first one peeps out of the tunnel in the warning (its middle, from the middle of the wall). */
+const CART_HIDDEN = -0.35;
+const CART_PEEP = 0.2;
+/** How far the arch of the tunnel sticks out of the wall's face. */
+const TUNNEL_TIP = 0.72;
 /** Seconds the rocket takes to streak down the whole line. */
 const ROCKET_FLIGHT = 0.16;
 /** The fuse of the firework tubes, from where it enters them to its loose end (it burns from the end). */
@@ -116,6 +127,7 @@ const HAZARD: Readonly<Record<TrapKind, Color>> = {
   rocket: new Color(1.3, 0.3, 1.05),
   fire: new Color(1.35, 0.45, 0.08),
   avalanche: new Color(0.35, 0.85, 1.45),
+  cart: new Color(1.4, 0.72, 0.12),
   sand: new Color(1.15, 0.72, 0.22),
   beam: new Color(0.3, 1.0, 1.3),
   lance: new Color(1.02, 1.02, 1.42),
@@ -128,6 +140,7 @@ const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
   rocket: 0.012,
   fire: 0.012,
   avalanche: 0.012,
+  cart: 0.05,
   sand: 0.018,
   beam: 0.018,
   lance: 0.012,
@@ -144,6 +157,9 @@ const FIRE_GLOW = new Color(1, 0.55, 0.15);
 const LASER_GLOW = new Color(1, 0.1, 0.16);
 const POWDER = new Color(0.93, 0.97, 1);
 const FROST_SPARK = new Color(0.6, 0.88, 1);
+const COAL_DUST = new Color(0.5, 0.4, 0.33);
+const RAIL_SPARK = new Color(1, 0.7, 0.26);
+const GOLD_SPARK = new Color(1, 0.84, 0.34);
 const VISOR_GLOW = new Color(1, 0.12, 0.14);
 const STEEL_SPARK = new Color(0.86, 0.88, 1);
 const ROCKET_GLOW = new Color(1, 0.74, 0.3);
@@ -589,6 +605,11 @@ interface TrapModels {
   readonly fence: BufferGeometry;
   readonly drift: BufferGeometry;
   readonly heap: BufferGeometry;
+  // cart
+  readonly tunnel: BufferGeometry;
+  readonly tunnelLamp: BufferGeometry;
+  readonly rails: BufferGeometry;
+  readonly wagon: BufferGeometry;
   // lance
   readonly knight: BufferGeometry;
   readonly visor: BufferGeometry;
@@ -800,6 +821,70 @@ function buildAvalanche(): Pick<TrapModels, 'fence' | 'drift' | 'heap'> {
   };
 }
 
+/**
+ * The tunnel of the mine carts: a mouth of timber on the wall's face, dark inside,
+ * with a signal lamp over it; a cell of rails on their sleepers; a cart as long as
+ * a cell, iron-bound, heaped with ore, gold and a crystal or two.
+ */
+function buildCart(): Pick<TrapModels, 'tunnel' | 'tunnelLamp' | 'rails' | 'wagon'> {
+  const TIMBER = 0x8f6038;
+  const TIMBER_DARK = 0x5a3a22;
+  const IRON = 0x59606e;
+  const IRON_LIGHT = 0x9aa3b2;
+  const ORE = 0x4b4350;
+  const GOLD = 0xffc23a;
+  const CRYSTAL = 0x5fd8e8;
+  const tunnel = [
+    part(rbox(0.66, 0.52, 0.04, 0.01), 0x0b0809, xf(0, 0.27, 0.5)),
+    part(rbox(0.12, 0.58, 0.2, 0.02), TIMBER, xf(-0.38, 0.29, 0.58, 0, 0, -0.05)),
+    part(rbox(0.12, 0.58, 0.2, 0.02), TIMBER, xf(0.38, 0.29, 0.58, 0, 0, 0.05)),
+    part(rbox(0.96, 0.13, 0.24, 0.025), TIMBER_DARK, xf(0, 0.61, 0.58, 0, 0, 0.015)),
+  ];
+  for (const side of [-1, 1]) {
+    tunnel.push(part(rbox(0.08, 0.24, 0.1, 0.015), TIMBER_DARK, xf(side * 0.28, 0.5, 0.58, 0, 0, side * -0.75)));
+    tunnel.push(part(cyl(0.02, 0.02, 0.03, 7), IRON_LIGHT, xf(side * 0.38, 0.61, 0.705, Math.PI / 2, 0, 0)));
+  }
+  tunnel.push(part(cyl(0.07, 0.08, 0.05, 12), IRON, xf(0, 0.69, 0.6)));
+  const rails: BufferGeometry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const lean = (hash2(i, 31) - 0.5) * 0.12;
+    rails.push(
+      part(rbox(0.74, 0.024, 0.11, 0.008), i === 1 ? TIMBER : TIMBER_DARK, xf(0, 0.012, (i - 1) / 3, 0, lean)),
+    );
+  }
+  for (const side of [-1, 1]) rails.push(part(rbox(0.045, 0.036, 1.0, 0.006), IRON_LIGHT, xf(side * 0.23, 0.036, 0)));
+  const wagon = [
+    // The tub: narrower at the bottom, bands and a rim of iron.
+    part(cyl(0.42, 0.31, 0.3, 4), 0x7d5836, xf(0, 0.27, 0, 0, Math.PI / 4, 0, 1, 1, 1.34)),
+    part(rbox(0.64, 0.05, 0.86, 0.016), IRON, xf(0, 0.42, 0)),
+    part(rbox(0.5, 0.05, 0.74, 0.014), IRON, xf(0, 0.12, 0)),
+    part(rbox(0.09, 0.05, 0.12, 0.012), IRON, xf(0, 0.14, 0.45)),
+  ];
+  for (const side of [-1, 1]) {
+    for (const z of [-0.2, 0.2]) {
+      wagon.push(part(cyl(0.095, 0.095, 0.045, 12), IRON, xf(side * 0.23, 0.13, z, 0, 0, Math.PI / 2)));
+      wagon.push(part(cyl(0.035, 0.035, 0.055, 8), IRON_LIGHT, xf(side * 0.235, 0.13, z, 0, 0, Math.PI / 2)));
+    }
+    wagon.push(part(rbox(0.035, 0.3, 0.05, 0.01), IRON, xf(side * 0.27, 0.28, 0, 0, 0, side * -0.26)));
+  }
+  for (let i = 0; i < 15; i++) {
+    const x = (hash2(i, 41) - 0.5) * 0.44;
+    const z = (hash2(i, 42) - 0.5) * 0.66;
+    const r = 0.085 + 0.055 * hash2(i, 43);
+    const color = i % 5 === 1 ? GOLD : i % 3 === 0 ? 0x6a5f6c : ORE;
+    const y = 0.44 + (0.12 - Math.abs(x) * 0.25) * hash2(i, 44);
+    wagon.push(part(ball(r, 6, 4), color, xf(x, y, z, i, i * 1.7, 0, 1.1, 0.85, 1)));
+  }
+  wagon.push(part(cyl(0, 0.05, 0.2, 5), CRYSTAL, xf(0.12, 0.6, -0.1, 0.3, 0, -0.4)));
+  wagon.push(part(cyl(0, 0.04, 0.15, 5), CRYSTAL, xf(0.06, 0.58, -0.05, -0.2, 0.5, 0.3)));
+  return {
+    tunnel: shadeVertical(mergeParts(tunnel), 0, 0.6, 0.66),
+    tunnelLamp: part(ball(0.062, 12, 8), 0xffffff, xf(0, 0.74, 0.6)),
+    rails: mergeParts(rails),
+    wagon: shadeVertical(mergeParts(wagon), 0.02, 0.5, 0.66),
+  };
+}
+
 function buildModels(): TrapModels {
   const STONE = 0x8a8696;
   const STONE_DARK = 0x5b5866;
@@ -1001,6 +1086,7 @@ function buildModels(): TrapModels {
     jet,
     jetCore,
     ...buildAvalanche(),
+    ...buildCart(),
     ...buildKnight(),
     turret: shadeVertical(mergeParts(turret), MOUTH_Y - 0.17, MOUTH_Y + 0.17, 0.65),
     turretLens,
@@ -1038,7 +1124,7 @@ interface TrapActor {
    */
   clock: number;
   seed: number;
-  /** Avalanche: the cells the last one covered. */
+  /** Avalanche and carts: the cells the last one covered. */
   covered: number;
 }
 
@@ -1056,6 +1142,8 @@ const SHADOW_CASTERS = [
   'fence',
   'drift',
   'heaps',
+  'tunnel',
+  'wagons',
   'knight',
   'shaft',
   'point',
@@ -1194,7 +1282,8 @@ export class TrapsView {
       mesh.visible = false;
     }
     traps.forEach((trap) => {
-      const actor = this.build(trap.kind, trap.cx, trap.cy, trap.dir, arena, Math.max(state.cols, state.rows));
+      const longest = Math.max(state.cols, state.rows);
+      const actor = this.build(trap.kind, trap.cx, trap.cy, trap.dir, arena, longest, railLength(state, trap));
       actor.stage = trap.stage;
       actor.cells = trap.cells.map(({ cx, cy }) => ({ cx, cy }));
       actor.progress = progressOf(trap.kind, trap.stage, trap.timer);
@@ -1216,8 +1305,16 @@ export class TrapsView {
     return mesh;
   }
 
-  /** `longest`: the cells of the longest line a trap can strike on this map. */
-  private build(kind: TrapKind, cx: number, cy: number, dir: Dir, arena: ArenaView, longest: number): TrapActor {
+  /** `longest`: the cells of the longest line a trap can strike on this map; `rails`: the cells of the line of this one, up to a wall. */
+  private build(
+    kind: TrapKind,
+    cx: number,
+    cy: number,
+    dir: Dir,
+    arena: ArenaView,
+    longest: number,
+    rails: number,
+  ): TrapActor {
     const m = this.models;
     const root = new Group();
     const line = LINE_TRAPS.includes(kind);
@@ -1370,6 +1467,26 @@ export class TrapsView {
         meshes.heaps = heaps;
         break;
       }
+      case 'cart': {
+        add('tunnel', m.tunnel, this.solid);
+        add('signal', m.tunnelLamp, glow);
+        const line = (name: string, geometry: BufferGeometry, material: Material, count: number): InstancedMesh => {
+          const mesh = new InstancedMesh(geometry, material, count);
+          mesh.frustumCulled = false;
+          mesh.receiveShadow = true;
+          root.add(mesh);
+          meshes[name] = mesh;
+          return mesh;
+        };
+        const track = line('rails', m.rails, this.steel, Math.max(1, rails));
+        for (let i = 0; i < rails; i++) track.setMatrixAt(i, _matrix.makeTranslation(0, 0, i + 1));
+        track.count = rails;
+        // The train: a cart for every cell of the line, and the one still in the mouth of the tunnel.
+        const wagons = line('wagons', m.wagon, this.solid, longest + 1);
+        wagons.instanceMatrix.setUsage(DynamicDrawUsage);
+        wagons.visible = false;
+        break;
+      }
       case 'lance': {
         add('knight', m.knight, this.steel);
         add('visor', m.visor, glow);
@@ -1426,7 +1543,7 @@ export class TrapsView {
       actor.glow.dispose();
       actor.strike?.dispose();
       actor.strikeCore?.dispose();
-      if (actor.meshes.heaps instanceof InstancedMesh) actor.meshes.heaps.dispose();
+      for (const mesh of Object.values(actor.meshes)) if (mesh instanceof InstancedMesh) mesh.dispose();
     }
     this.actors = [];
   }
@@ -1483,6 +1600,12 @@ export class TrapsView {
         this.effects.trapDust(mx, mz, POWDER, 4);
         break;
       }
+      case 'cart': {
+        // The rails start to ring and the first dust comes out of the tunnel.
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapDust(mx, mz, COAL_DUST, 4);
+        break;
+      }
       case 'lance': {
         // Iron grates on iron as it couches the lance.
         const [mx, mz] = this.mouth(actor, arena);
@@ -1537,6 +1660,14 @@ export class TrapsView {
         if (!this.calm) this.effects.shake(0.1);
         break;
       }
+      case 'cart': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapDust(mx, mz, COAL_DUST, 10);
+        this.effects.trapSparks(mx, 0.12, mz, RAIL_SPARK, 8, 1.8);
+        this.effects.lights.flash(mx, 0.7, mz, RAIL_SPARK, this.calm ? 3 : 6, 0.25);
+        if (!this.calm) this.effects.shake(0.1);
+        break;
+      }
       case 'lance':
         // The clash comes when the point reaches the end of the line (updateLance).
         if (!this.calm) this.effects.shake(0.05);
@@ -1581,6 +1712,10 @@ export class TrapsView {
         this.effects.trapDust(x, z, POWDER, 16);
         this.effects.trapSparks(x, 0.4, z, FROST_SPARK, 12, 2);
         break;
+      case 'cart':
+        this.effects.trapDust(x, z, COAL_DUST, 12);
+        this.effects.trapSparks(x, 0.4, z, GOLD_SPARK, 14, 2.2);
+        break;
       case 'lance':
         this.effects.trapSparks(x, MOUTH_Y, z, STEEL_SPARK, 10, 2.2);
         this.effects.trapSparks(x, MOUTH_Y, z, VISOR_GLOW, 8, 1.8);
@@ -1600,9 +1735,11 @@ export class TrapsView {
           ? LAUNCHER_TIP
           : actor.kind === 'avalanche'
             ? DRIFT_TIP
-            : actor.kind === 'lance'
-              ? LANCE_TIP
-              : TURRET_TIP;
+            : actor.kind === 'cart'
+              ? TUNNEL_TIP
+              : actor.kind === 'lance'
+                ? LANCE_TIP
+                : TURRET_TIP;
     return [arena.cellX(actor.cx) + DIR_DX[actor.dir]! * tip, arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * tip];
   }
 
@@ -1656,6 +1793,8 @@ export class TrapsView {
         return m.jet?.visible === true;
       case 'avalanche':
         return m.heaps?.visible === true && actor.stage === 'active';
+      case 'cart':
+        return m.wagons?.visible === true && actor.stage === 'active';
       case 'lance':
         return actor.rise > 0.9;
       case 'laser':
@@ -1694,6 +1833,9 @@ export class TrapsView {
           break;
         case 'avalanche':
           this.updateAvalanche(actor, dt, time, arena);
+          break;
+        case 'cart':
+          this.updateCart(actor, dt, time, arena);
           break;
         case 'lance':
           this.updateLance(actor, dt, time, arena);
@@ -2132,6 +2274,64 @@ export class TrapsView {
     }
   }
 
+  /**
+   * The carts peep out of the tunnel and shake in the warning, the lamp over it
+   * blinking faster and faster; then the whole train runs out to the end of the line,
+   * a cart on every cell, rattles there for as long as it is lethal, and is hauled back in.
+   */
+  private updateCart(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { wagons } = actor.meshes;
+    if (!(wagons instanceof InstancedMesh)) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active' && actor.cells.length > 0;
+    if (active) actor.covered = Math.min(actor.cells.length, wagons.instanceMatrix.count - 1);
+    const before = actor.rise;
+    actor.rise = active ? Math.min(1, before + dt / CART_RUN) : Math.max(0, before - dt / CART_RETURN);
+    const peep = warning ? easeOutCubic(actor.progress) : 0;
+    const rest = lerp(CART_HIDDEN, CART_PEEP, peep);
+    const out = active ? actor.rise : actor.rise * actor.rise * (3 - 2 * actor.rise);
+    const front = lerp(rest, actor.covered, out);
+    const shaking = this.calm ? 0 : active ? 1 : 0.7 * peep;
+
+    let count = 0;
+    for (let i = 0; i <= actor.covered; i++) {
+      const z = front - i;
+      // Deep in the wall it would only stick out of the back of it.
+      if (z <= CART_HIDDEN + 0.01) break;
+      const rattle = Math.sin(time * 43 + i * 2.1 + actor.seed) * shaking;
+      _quat.setFromAxisAngle(_pos.set(0, 0, 1), rattle * 0.035);
+      _matrix.compose(_pos.set(0, 0.02 + Math.abs(rattle) * 0.018, z), _quat, _scale.setScalar(1));
+      wagons.setMatrixAt(count++, _matrix);
+    }
+    wagons.count = count;
+    wagons.visible = count > 0;
+    if (count > 0) wagons.instanceMatrix.needsUpdate = true;
+
+    const blink = this.calm ? 1 : 0.5 + 0.5 * Math.sin(time * (5 + 22 * actor.progress) + actor.seed);
+    actor.glow.color.copy(RAIL_SPARK).multiplyScalar(active ? 3 : warning ? 0.5 + 2.4 * actor.progress * blink : 0.35);
+
+    const dx = DIR_DX[actor.dir]!;
+    const dz = DIR_DY[actor.dir]!;
+    const px = arena.cellX(actor.cx);
+    const pz = arena.cellZ(actor.cy);
+    if (active && before < 1 && actor.rise >= 1) {
+      // The buffers bang at the end of the line.
+      const end = actor.covered + 0.42;
+      this.effects.trapSparks(px + dx * end, 0.2, pz + dz * end, RAIL_SPARK, 9, 2);
+    }
+    actor.emitIn -= dt;
+    if (actor.emitIn > 0) return;
+    if (warning) {
+      actor.emitIn = 0.22 - 0.15 * actor.progress;
+      this.effects.trapDust(px + dx * TUNNEL_TIP, pz + dz * TUNNEL_TIP, COAL_DUST, 1);
+    } else if (active) {
+      actor.emitIn = 0.035;
+      const at = 0.6 + this.rng.next() * actor.covered;
+      const side = this.rng.next() < 0.5 ? -0.24 : 0.24;
+      this.effects.trapSparks(px + dx * at + dz * side, 0.06, pz + dz * at + dx * side, RAIL_SPARK, 1, 1.1);
+    }
+  }
+
   private updateLaser(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
     const { ray, rayCore } = actor.meshes;
     const strike = actor.strike;
@@ -2207,6 +2407,19 @@ export class TrapsView {
 }
 
 /** 0..1 through a stage, from the sim's timer (idle counts as 0). */
+/** How many cells of rails a cart trap has in front of it: as far as it could strike with no crate in the way. */
+function railLength(state: GameState, trap: Readonly<{ kind: TrapKind; cx: number; cy: number; dir: Dir }>): number {
+  if (trap.kind !== 'cart') return 0;
+  let n = 0;
+  while (n < ADVENTURE.lineLength) {
+    const cell =
+      state.grid[(trap.cy + DIR_DY[trap.dir]! * (n + 1)) * state.cols + trap.cx + DIR_DX[trap.dir]! * (n + 1)];
+    if (cell === undefined || cell === CELL.Wall) break;
+    n += 1;
+  }
+  return n;
+}
+
 function progressOf(kind: TrapKind, stage: TrapStage, timer: number): number {
   if (stage === 'warning') return clamp01(1 - timer / TRAP[kind].warn);
   if (stage === 'active') return clamp01(1 - timer / TRAP[kind].active);

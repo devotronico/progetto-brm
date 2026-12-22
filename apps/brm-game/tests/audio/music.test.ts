@@ -25,6 +25,7 @@ describe('music tracks', () => {
         'finale',
         'laboratorio',
         'menu',
+        'miniera',
         'montagna',
         'napoli',
         'villa',

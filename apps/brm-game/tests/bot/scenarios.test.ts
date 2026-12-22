@@ -268,6 +268,34 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(Math.round(player(state, 0).x)).toBeLessThan(5);
   });
 
+  it('gets away from the mound of a mole before it comes out', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 9, cy: 5, kind: 'mole' }] }, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9).invulnTicks = 1_000_000;
+    const log = drive(state, difficulty, 3000);
+    expect(log.some((e) => e.type === 'moleMound')).toBe(true);
+    expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
+  });
+
+  it('does not walk into a hole', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 9);
+    dropPickup(state, 'bomb', 7, 5);
+    for (let cy = 1; cy <= 9; cy++) state.holes.push({ cx: 5, cy, timer: ENEMY.holeTicks });
+    const log = drive(state, difficulty, 400);
+    expect(log.filter((e) => e.type === 'playerDied')).toEqual([]);
+    expect(Math.round(player(state, 0).x)).toBeLessThan(5);
+  });
+
+  it('does not waste a charge on a mole that can dig itself in', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 6, cy: 5, kind: 'mole' }] }, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9);
+    Object.assign(state.enemies[0]!, { dir: 1, powerTicks: 60 });
+    expect(chargesLaidBy(drive(state, difficulty, 40), 0)).toBe(0);
+  });
+
   it('does not walk into a portal', () => {
     const state = newGame(FIELD, { players: 2 });
     teleport(state, 0, 3, 5);

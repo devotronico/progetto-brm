@@ -421,6 +421,60 @@ export function playerSlipped(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 4200, to: 6400, q: 1.8, duration: 0.42, gain: 0.12, pan, attack: 0.04 });
 }
 
+/** Claws in the earth: one scrape, and the clods it throws. */
+function scrape(v: Voice, pan: number, at: number, gain: number, from = 900): void {
+  noise(v, { filter: 'bandpass', from, to: from * 0.5, q: 1.3, duration: 0.075, gain, pan, at, attack: 0.012 });
+  noise(v, { filter: 'lowpass', from: 420, to: 160, duration: 0.09, gain: gain * 0.8, pan, at: at + 0.03 });
+}
+
+/** A mole digging itself in: a squeak of excitement and five quick strokes. */
+export function moleDigging(v: Voice, pan: number): void {
+  tone(v, { type: 'square', from: 880, via: [1320, 0.4], to: 1100, duration: 0.1, gain: 0.045, pan });
+  for (let i = 0; i < 5; i++) scrape(v, pan, 0.06 + i * 0.09, 0.3, 1000 - i * 90);
+}
+
+/** Gone under the floor: the earth closes over it with a gulp. */
+export function moleDived(v: Voice, pan: number): void {
+  noise(v, { filter: 'lowpass', from: 800, to: 110, duration: 0.3, gain: 0.32, pan });
+  tone(v, { type: 'sine', from: 240, to: 62, duration: 0.22, gain: 0.2, pan });
+}
+
+/** The mound trembling for a second: a rumble that swells and knocks from below, closer and closer together. */
+export function moleMound(v: Voice, pan: number): void {
+  noise(v, { filter: 'lowpass', from: 130, to: 480, duration: 0.98, gain: 0.4, pan, attack: 0.6 });
+  tone(v, { type: 'triangle', from: 58, to: 112, duration: 0.96, gain: 0.2, pan, attack: 0.4, vibrato: [17, 60] });
+  let at = 0;
+  for (let i = 0; i < 7; i++) {
+    tone(v, { type: 'triangle', from: 150 + i * 16, to: 70, duration: 0.08, gain: 0.14 + i * 0.018, pan, at });
+    scrape(v, pan, at + 0.02, 0.12 + i * 0.02, 700 + i * 90);
+    at += 0.21 - i * 0.02;
+  }
+}
+
+/** It bursts out: the ground breaks, clods rain down, and it squeaks. */
+export function moleSurfaced(v: Voice, pan: number): void {
+  noise(v, { filter: 'lowpass', from: 2400, to: 220, duration: 0.32, gain: 0.46, pan });
+  tone(v, { from: 170, to: 52, duration: 0.24, gain: 0.32, pan, attack: 0.002 });
+  tone(v, { type: 'square', from: 700, via: [1500, 0.4], to: 1180, duration: 0.2, gain: 0.05, pan, at: 0.07 });
+  for (let i = 0; i < 5; i++) {
+    noise(v, {
+      filter: 'bandpass',
+      from: 520 + ((i * 3) % 5) * 90,
+      q: 2,
+      duration: 0.05,
+      gain: 0.15,
+      pan,
+      at: 0.24 + i * 0.06,
+    });
+  }
+}
+
+/** A hole filling up by itself: earth trickling in, and a soft pat. */
+export function holeClosed(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 1100, to: 450, q: 1, duration: 0.4, gain: 0.12, pan, attack: 0.1 });
+  tone(v, { type: 'sine', from: 130, to: 76, duration: 0.12, gain: 0.12, pan, at: 0.32 });
+}
+
 /** A mummy coming out of its pyramid: the stone sinking back with a soft hiss of sand. */
 export function mummyUncovered(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 1600, to: 600, q: 1.2, duration: 0.35, gain: 0.1, pan });
@@ -432,7 +486,8 @@ export function mummyUncovered(v: Voice, pan: number): void {
  * firecracker catching. A ghost has nothing wet to splat: its sheet tears, and its
  * soul comes out ringing. A vampire (`kind`), which leaves nothing, screams while
  * it crumbles to ash. A snowman is not wet either: it falls apart with a soft
- * "whump", its coal clatters on the floor, and the slab it leaves freezes over.
+ * "whump", its coal clatters on the floor, and the slab it leaves freezes over. A mole goes
+ * with a squeak in a shower of earth, its helmet clanging down after it.
  */
 export function enemyDied(v: Voice, pan: number, puddle: Leftover | null, kind: EnemyKind = 'zombie'): void {
   if (kind === 'vampire') {
@@ -462,6 +517,24 @@ export function enemyDied(v: Voice, pan: number, puddle: Leftover | null, kind: 
       const from = 1500 + ((i * 5) % 7) * 420;
       noise(v, { filter: 'bandpass', from, q: 5, duration: 0.04, gain: 0.13, pan, at: 0.3 + i * 0.07 });
     }
+    return;
+  }
+  if (kind === 'mole' || puddle === 'hole') {
+    noise(v, { filter: 'lowpass', from: 1700, to: 150, duration: 0.36, gain: 0.42, pan });
+    tone(v, { type: 'triangle', from: 210, to: 60, duration: 0.24, gain: 0.26, pan });
+    tone(v, { type: 'square', from: 1500, via: [1900, 0.2], to: 520, duration: 0.26, gain: 0.05, pan, at: 0.03 });
+    for (const [i, at] of [0.34, 0.5, 0.6].entries()) {
+      tone(v, {
+        type: 'triangle',
+        from: 1240 + i * 60,
+        to: 1180,
+        duration: 0.16 - i * 0.03,
+        gain: 0.1 - i * 0.025,
+        pan,
+        at,
+      });
+    }
+    if (puddle === 'hole') noise(v, { filter: 'lowpass', from: 500, to: 90, duration: 0.5, gain: 0.2, pan, at: 0.15 });
     return;
   }
   if (kind === 'snowman' || puddle === 'ice') {
@@ -554,7 +627,7 @@ export function enemySplit(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 300, to: 220, duration: 0.18, gain: 0.16, pan: pan + 0.25, at: 0.22 });
 }
 
-/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap, a portal implodes, a soul shatters like glass and sighs away, ice cracks and steams. */
+/** A puddle wiped by a blast: acid boils off with a hiss, goo with a wet pop, spikes snap, a portal implodes, a soul shatters like glass and sighs away, ice cracks and steams, a hole caves in. */
 export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
   if (kind === 'acid') {
     noise(v, { filter: 'highpass', from: 5000, to: 2500, duration: 0.4, gain: 0.08, pan, at: 0.05, attack: 0.04 });
@@ -570,6 +643,11 @@ export function puddleCleared(v: Voice, pan: number, kind: PuddleKind): void {
     noise(v, { filter: 'bandpass', from: 2700, to: 1300, q: 1.6, duration: 0.07, gain: 0.2, pan, at: 0.04 });
     iceTinkle(v, pan, 0.07, 4, 0.05);
     noise(v, { filter: 'highpass', from: 4600, to: 2400, duration: 0.45, gain: 0.06, pan, at: 0.1, attack: 0.05 });
+    return;
+  }
+  if (kind === 'hole') {
+    noise(v, { filter: 'lowpass', from: 700, to: 120, duration: 0.45, gain: 0.24, pan, at: 0.05 });
+    for (let i = 0; i < 3; i++) scrape(v, pan, 0.12 + i * 0.08, 0.14, 620 - i * 80);
     return;
   }
   if (kind === 'portal') {
@@ -643,6 +721,13 @@ export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
     tone(v, { type: 'sawtooth', from: 120, to: 60, duration: 0.45, gain: 0.12, pan, vibrato: [7, 10] });
     noise(v, { filter: 'highpass', from: 6000, to: 2600, duration: 0.5, gain: 0.1, pan, attack: 0.03 });
   }
+  if (cause === 'hole') {
+    // Down the hole: a short whistle that ends in the dark, and a far-off thud.
+    noise(v, { filter: 'lowpass', from: 900, to: 200, duration: 0.16, gain: 0.2, pan });
+    tone(v, { from: 1250, to: 210, duration: 0.5, gain: 0.26, pan, at: 0.04 });
+    tone(v, { type: 'triangle', from: 92, to: 44, duration: 0.2, gain: 0.24, pan, at: 0.62 });
+    return;
+  }
   if (cause === 'fall') {
     tone(v, { from: 1500, to: 180, duration: 0.75, gain: 0.26, pan });
     return;
@@ -667,7 +752,7 @@ export function playerDied(v: Voice, pan: number, cause: DeathCause): void {
  * The generator sends out an enemy: a swirl rising out of it, then the newcomer's
  * own touch - earth crumbling for a zombie, a cold gust and a far-off wail for a
  * ghost, a jingle and a squeak for Pulcinella,
- * a wet blorp for a slime, two crunching hops and a sleigh bell for a snowman, a hiss of sand for a mummy, a warble for an alien, the
+ * a wet blorp for a slime, two crunching hops and a sleigh bell for a snowman, claws and a squeak for a mole, a hiss of sand for a mummy, a warble for an alien, the
  * creaking lid of a coffin for a vampire, a servo and a beep for a robot.
  */
 export function enemySpawned(v: Voice, pan: number, kind: EnemyKind): void {
@@ -705,6 +790,10 @@ export function enemySpawned(v: Voice, pan: number, kind: EnemyKind): void {
       crunch(v, pan, 0.44, 0.17, 1350);
       tone(v, { type: 'sine', from: 3136, duration: 0.16, gain: 0.035, pan, at: 0.46 });
       tone(v, { type: 'sine', from: 3951, duration: 0.14, gain: 0.03, pan, at: 0.53 });
+      break;
+    case 'mole':
+      for (let i = 0; i < 3; i++) scrape(v, pan, 0.22 + i * 0.09, 0.2, 950 - i * 110);
+      tone(v, { type: 'square', from: 820, via: [1240, 0.5], to: 1040, duration: 0.11, gain: 0.04, pan, at: 0.52 });
       break;
     case 'mummy':
       noise(v, { filter: 'bandpass', from: 1800, to: 700, q: 1.2, duration: 0.4, gain: 0.08, pan, at: 0.25 });
@@ -783,7 +872,7 @@ export function generatorDestroyed(v: Voice, pan: number): void {
  * A trap about to strike (short and soft: traps come round often): the earth
  * rumbles over a grave, the chain of a chandelier creaks and its crystals tinkle, the fuse of a rocket sizzles in its launcher, a stone
  * dragon breathes in, the planks of a snow fence groan while crumbs of snow come
- * off it, quicksand starts to swirl, a tractor beam hums up, a suit of
+ * off it, rails sing and a cart rattles in its tunnel, quicksand starts to swirl, a tractor beam hums up, a suit of
  * armour stirs with a creak and its visor clinks, a laser charges.
  */
 export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
@@ -842,6 +931,14 @@ export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
       crunch(v, pan, 0.18, 0.09, 1700);
       crunch(v, pan, 0.46, 0.12, 1500);
       break;
+    case 'cart':
+      noise(v, { filter: 'lowpass', from: 170, to: 640, duration: 0.9, gain: 0.28, pan, attack: 0.6 });
+      tone(v, { type: 'sine', from: 1860, to: 2140, duration: 0.8, gain: 0.03, pan, attack: 0.4, vibrato: [21, 30] });
+      for (let i = 0; i < 6; i++) {
+        const at = 0.08 + i * 0.15 - i * i * 0.006;
+        noise(v, { filter: 'bandpass', from: 2300, to: 1500, q: 5, duration: 0.04, gain: 0.12 + i * 0.025, pan, at });
+      }
+      break;
     case 'sand':
       noise(v, { filter: 'bandpass', from: 1200, to: 2600, q: 2, duration: 0.45, gain: 0.14, pan, attack: 0.2 });
       noise(v, { filter: 'bandpass', from: 2600, to: 1100, q: 2, duration: 0.45, gain: 0.14, pan, at: 0.4 });
@@ -879,8 +976,9 @@ export function trapWarning(v: Voice, pan: number, kind: TrapKind): void {
  * A trap strikes: bony hands burst out of the earth with a rattle, the chandelier
  * crashes down in a shower of crystal, the rocket
  * whistles off and bursts into crackling sparks, the dragon roars fire, the
- * avalanche comes down with a roar and a thud and sifts to rest, the quicksand gulps, the beam whooshes up, the lance shoots out ringing and stops with
- * a clang, the laser zaps and buzzes.
+ * avalanche comes down with a roar and a thud and sifts to rest, the mine carts
+ * thunder out and bang into the buffers, the quicksand gulps, the beam whooshes up,
+ * the lance shoots out ringing and stops with a clang, the laser zaps and buzzes.
  */
 export function trapStruck(v: Voice, pan: number, kind: TrapKind): void {
   switch (kind) {
@@ -936,6 +1034,25 @@ export function trapStruck(v: Voice, pan: number, kind: TrapKind): void {
       noise(v, { filter: 'lowpass', from: 1300, to: 180, duration: 0.8, gain: 0.34, pan, at: 0.18, attack: 0.03 });
       tone(v, { from: 98, to: 38, duration: 0.42, gain: 0.26, pan, at: 0.16, attack: 0.01 });
       noise(v, { filter: 'highpass', from: 3600, to: 5600, duration: 0.7, gain: 0.05, pan, at: 0.35, attack: 0.15 });
+      break;
+    case 'cart':
+      noise(v, { filter: 'lowpass', from: 1600, to: 480, duration: 0.5, gain: 0.34, pan, attack: 0.02 });
+      noise(v, { filter: 'bandpass', from: 3300, to: 4600, q: 6, duration: 0.24, gain: 0.12, pan });
+      tone(v, { from: 120, to: 52, duration: 0.3, gain: 0.24, pan, attack: 0.004 });
+      for (const [i, from] of [640, 1010, 1630].entries()) {
+        tone(v, {
+          type: 'triangle',
+          from,
+          to: from * 0.97,
+          duration: 0.34 - i * 0.07,
+          gain: 0.09 - i * 0.02,
+          pan,
+          at: 0.17,
+        });
+      }
+      for (let i = 0; i < 4; i++) {
+        noise(v, { filter: 'bandpass', from: 1900, q: 5, duration: 0.035, gain: 0.13, pan, at: 0.28 + i * 0.09 });
+      }
       break;
     case 'sand':
       tone(v, { type: 'sine', from: 260, to: 70, duration: 0.28, gain: 0.24, pan });

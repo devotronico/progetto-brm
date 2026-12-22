@@ -40,6 +40,7 @@ import {
   type FlameState,
   type GameConfig,
   type GooState,
+  type HoleState,
   type IceState,
   type Leftover,
   type MissileState,
@@ -149,6 +150,14 @@ export function iceAtCell(state: GameState, cx: number, cy: number): IceState | 
   return null;
 }
 
+/** The hole left by a mole on (cx, cy), or null. */
+export function holeAtCell(state: GameState, cx: number, cy: number): HoleState | null {
+  for (const h of state.holes) {
+    if (h.cx === cx && h.cy === cy) return h;
+  }
+  return null;
+}
+
 /** Is (cx, cy) the cell of an enemy generator still standing? (Its cell is Wall meanwhile.) */
 export function isGeneratorCell(state: GameState, cx: number, cy: number): boolean {
   const generator = state.adventure?.generator;
@@ -242,8 +251,8 @@ export function canBombEnter(state: GameState, bomb: BombState, cx: number, cy: 
     if (p.alive && overlapsCell(p.x, p.y, cx, cy)) return false;
   }
   for (const e of state.enemies) {
-    // It goes through a see-through ghost.
-    if (e.fadeTicks === 0 && overlapsCell(e.x, e.y, cx, cy)) return false;
+    // It goes through a see-through ghost, and over a mole under the ground.
+    if (e.fadeTicks === 0 && e.underTicks === 0 && overlapsCell(e.x, e.y, cx, cy)) return false;
   }
   return true;
 }
@@ -260,15 +269,16 @@ const bareFloor = (state: GameState, cx: number, cy: number): boolean =>
   getCell(state, cx, cy) === CELL.Empty && bombAtCell(state, cx, cy) === null;
 
 /**
- * Does this enemy walk through crates and charges right now (see Ghost in
- * types.ts)? A see-through ghost does; once its time is up, only while it is still in one.
+ * Does this enemy walk through crates and charges right now (see Ghost and Mole in
+ * types.ts)? A mole under the ground does, and a see-through ghost; once its time is up, only while it is still in one.
  */
 export function walksThrough(state: GameState, e: EnemyState): boolean {
+  if (e.underTicks > 0) return true;
   if (e.fadeTicks === 0) return false;
   return e.fadeTicks > 1 || !bareFloor(state, Math.round(e.x), Math.round(e.y));
 }
 
-/** May this enemy advance towards the centre of cell (cx, cy)? As canEnemyEnter, but for a see-through ghost. */
+/** May this enemy advance towards the centre of cell (cx, cy)? As canEnemyEnter, but for a see-through ghost and a mole under the ground. */
 export function mayEnter(state: GameState, e: EnemyState, cx: number, cy: number): boolean {
   if (!walksThrough(state, e)) return canEnemyEnter(state, cx, cy);
   const cell = getCell(state, cx, cy);
@@ -279,6 +289,7 @@ export function mayEnter(state: GameState, e: EnemyState, cx: number, cy: number
 export function enemySpeed(e: EnemyState): number {
   if (e.bat) return e.chasing ? ENEMY.vampire.batChaseSpeed : ENEMY.vampire.batSpeed;
   if (e.mistTicks > 0) return ENEMY.vampire.mistSpeed;
+  if (e.underTicks > 0) return ENEMY.mole.underSpeed;
   const tuning = ENEMY[e.kind];
   return e.chasing && 'chaseSpeed' in tuning ? tuning.chaseSpeed : tuning.speed;
 }
@@ -543,6 +554,7 @@ export function createGame(config: GameConfig): GameState {
     portals: [],
     souls: [],
     ice: [],
+    holes: [],
     missiles: [],
     snowballs: [],
     collapse: {
@@ -573,7 +585,7 @@ function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir)
     split: false,
     guardTicks: 0,
     sheltered: false,
-    powerTicks: 0,
+    powerTicks: kind === 'mole' ? ENEMY.mole.powerTicks : 0,
     aimTicks: 0,
     reloadTicks: 0,
     crates: kind === 'pulcinella' ? ENEMY.pulcinella.crates : 0,
@@ -582,6 +594,8 @@ function newEnemy(id: number, kind: EnemyKind, cx: number, cy: number, dir: Dir)
     mistTicks: 0,
     bat: false,
     bats: kind === 'vampire' ? ENEMY.vampire.bats : 0,
+    underTicks: 0,
+    moundTicks: 0,
   };
 }
 
@@ -859,11 +873,11 @@ const viewOf = (dir: Dir): Dir[] => [dir, ((dir + 1) % 4) as Dir, ((dir + 3) % 4
  * What an enemy on a cell centre sees: the nearest living player in a straight
  * line ahead or to its sides, within its sight, before the view is stopped by a
  * cell it could not enter: one that is not floor or holds a charge (a see-through
- * ghost looks through crates and charges). Zombies do not see zombie players,
- * snowmen the players they cannot freeze right now.
+ * ghost looks through crates and charges). Slimes and moles see nobody, zombies
+ * no zombie players, snowmen the players they cannot freeze right now.
  */
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
-  if (e.kind === 'slime') return null;
+  if (e.kind === 'slime' || e.kind === 'mole') return null;
   let best: Sighting | null = null;
   const sight = ENEMY[e.kind].sight;
   const ignores = (p: PlayerState): boolean =>
@@ -924,6 +938,14 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
       e.reloadTicks = ENEMY[e.kind].reloadTicks;
       const type = e.kind === 'alien' ? 'alienAiming' : 'snowmanAiming';
       events.push({ type, enemyId: e.id, dir: target.dir, cx: e.x, cy: e.y });
+      return null;
+    }
+  }
+  if (e.kind === 'mole') {
+    if (e.underTicks > 0) return burrow(state, e, events);
+    if (e.powerTicks === 0 && feelsSomebody(state, e)) {
+      e.aimTicks = ENEMY.mole.digTicks;
+      events.push({ type: 'moleDigging', enemyId: e.id, cx: e.x, cy: e.y });
       return null;
     }
   }
@@ -1025,6 +1047,69 @@ function wayToNearest(state: GameState, e: EnemyState): Dir | null {
     (cx, cy) => targets.has(cy * cols + cx),
     (cx, cy) => canEnemyEnter(state, cx, cy),
   );
+}
+
+/** Could a mole come out of the ground on (cx, cy)? Floor with no charge nor pyramid on it. */
+const canSurface = (state: GameState, cx: number, cy: number): boolean => canEnemyEnter(state, cx, cy);
+
+/** Where a mole wants to come out (see Sites in types.ts), as cell indices: by the living automata. */
+function moleSites(state: GameState): Set<number> {
+  const sites = new Set<number>();
+  for (const p of state.players) {
+    if (!p.alive) continue;
+    const cx = Math.round(p.x);
+    const cy = Math.round(p.y);
+    if (canSurface(state, cx, cy)) {
+      sites.add(cy * state.cols + cx);
+      continue;
+    }
+    for (const dir of ALL_DIRS) {
+      const nx = cx + DIR_DX[dir]!;
+      const ny = cy + DIR_DY[dir]!;
+      if (canSurface(state, nx, ny)) sites.add(ny * state.cols + nx);
+    }
+  }
+  return sites;
+}
+
+/** May a mole under the ground go under (cx, cy)? */
+const canBurrow = (state: GameState, cx: number, cy: number): boolean => {
+  const cell = getCell(state, cx, cy);
+  return (cell === CELL.Empty || cell === CELL.Crate) && pyramidAtCell(state, cx, cy) === null;
+};
+
+/** Does this mole, on a cell centre, feel an automaton it could come out by? */
+function feelsSomebody(state: GameState, e: EnemyState): boolean {
+  const { cols } = state;
+  const sites = moleSites(state);
+  if (sites.size === 0) return false;
+  if (sites.has(e.y * cols + e.x)) return true;
+  const wanted = (cx: number, cy: number): boolean => sites.has(cy * cols + cx);
+  return firstStep(state, e, wanted, (cx, cy) => canBurrow(state, cx, cy), ENEMY.mole.sense) !== null;
+}
+
+/** The heading of a mole under the ground, on a cell centre; null when it waits, or stops under its mound. */
+function burrow(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null {
+  const { cols } = state;
+  const sites = e.underTicks > 1 ? moleSites(state) : null;
+  const wanted = (cx: number, cy: number): boolean =>
+    sites === null ? canSurface(state, cx, cy) : sites.has(cy * cols + cx);
+  if (wanted(e.x, e.y)) {
+    e.moundTicks = ENEMY.mole.moundTicks;
+    events.push({ type: 'moleMound', enemyId: e.id, cx: e.x, cy: e.y });
+    return null;
+  }
+  return firstStep(state, e, wanted, (cx, cy) => canBurrow(state, cx, cy));
+}
+
+/** Step 3 for a mole under its mound: its time up, out it comes, unless something has come over it meanwhile. */
+function tickMound(state: GameState, e: EnemyState, events: GameEvent[]): void {
+  e.moving = false;
+  e.moundTicks -= 1;
+  if (e.moundTicks > 0 || !canSurface(state, e.x, e.y)) return;
+  e.underTicks = 0;
+  e.powerTicks = ENEMY.mole.powerTicks;
+  events.push({ type: 'moleSurfaced', enemyId: e.id, cx: e.x, cy: e.y });
 }
 
 /** Can this soul come back to life where it lies (see Souls in types.ts), room on the map apart? */
@@ -1408,6 +1493,7 @@ function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boo
   if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
   if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
   if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy) || iceAtCell(state, cx, cy)) return false;
+  if (holeAtCell(state, cx, cy)) return false;
   for (const b of state.bombs) {
     if (b.slideDir === null) continue;
     const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
@@ -1415,7 +1501,7 @@ function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boo
     if (tx === cx && ty === cy) return false;
   }
   if (state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy))) return false;
-  if (state.enemies.some((o) => o !== e && overlapsCell(o.x, o.y, cx, cy))) return false;
+  if (state.enemies.some((o) => o !== e && o.underTicks === 0 && overlapsCell(o.x, o.y, cx, cy))) return false;
   return ![...state.missiles, ...state.snowballs].some((m) => overlapsCell(m.x, m.y, cx, cy));
 }
 
@@ -1500,7 +1586,7 @@ function portalLanding(state: GameState): number | null {
       if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
       if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
       if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) continue;
-      if (iceAtCell(state, cx, cy)) continue;
+      if (iceAtCell(state, cx, cy) || holeAtCell(state, cx, cy)) continue;
       if (mines.some((m) => inMineCircle(m, cx, cy))) continue;
       // Neither on an enemy nor right next to one.
       if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
@@ -1512,7 +1598,7 @@ function portalLanding(state: GameState): number | null {
 
 /**
  * What an enemy leaves where it dies: a zombie acid, a ghost its soul, a slime goo,
- * a snowman ice, a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
+ * a snowman ice, a mole a hole, a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
  * (neither of the last two when its cell already holds a charge), a vampire nothing.
  */
 function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): Leftover | null {
@@ -1581,6 +1667,13 @@ function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): L
     if (!iceAtCell(state, cx, cy)) state.ice.push({ cx, cy });
     return 'ice';
   }
+  if (kind === 'mole') {
+    // A newer hole on the same cell starts its time over.
+    const hole = holeAtCell(state, cx, cy);
+    if (hole) hole.timer = ENEMY.holeTicks;
+    else state.holes.push({ cx, cy, timer: ENEMY.holeTicks });
+    return 'hole';
+  }
   if (kind === 'mummy') {
     if (!spikesAtCell(state, cx, cy)) state.spikes.push({ cx, cy });
     return 'spikes';
@@ -1648,6 +1741,16 @@ function raiseSlimes(state: GameState, events: GameEvent[]): void {
   goo.length = kept;
 }
 
+/** Step 5 for the holes of the moles: they close up when their time is up. */
+function closeHoles(state: GameState, events: GameEvent[]): void {
+  state.holes = state.holes.filter((h) => {
+    h.timer -= 1;
+    if (h.timer > 0) return true;
+    events.push({ type: 'holeClosed', cx: h.cx, cy: h.cy });
+    return false;
+  });
+}
+
 /** A zombie player is itself again; `guard` ticks of invulnerability come with it (see ZOMBIE PLAYERS). */
 function curePlayer(p: PlayerState, guard: number, events: GameEvent[]): void {
   p.zombieTicks = 0;
@@ -1670,7 +1773,7 @@ function hitEnemies(state: GameState, events: GameEvent[]): void {
   for (const e of state.enemies) {
     const cx = Math.round(e.x);
     const cy = Math.round(e.y);
-    const safe = e.guardTicks > 0 || e.sheltered || e.fadeTicks > 0 || e.mistTicks > 0;
+    const safe = e.guardTicks > 0 || e.sheltered || e.fadeTicks > 0 || e.mistTicks > 0 || e.underTicks > 0;
     const flame = safe ? null : flameAtCell(state, cx, cy);
     if (!flame) {
       still.push(e);
@@ -1802,7 +1905,7 @@ function hitGenerator(state: GameState, by: number, events: GameEvent[]): void {
 function spawnCellFree(state: GameState, cx: number, cy: number): boolean {
   if (getCell(state, cx, cy) !== CELL.Empty) return false;
   if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy)) return false;
-  if (state.enemies.some((e) => overlapsCell(e.x, e.y, cx, cy))) return false;
+  if (state.enemies.some((e) => e.underTicks === 0 && overlapsCell(e.x, e.y, cx, cy))) return false;
   return !state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy));
 }
 
@@ -1880,7 +1983,7 @@ function runTraps(state: GameState, adventure: AdventureState, events: GameEvent
   }
 }
 
-/** An explosion wipes the acid, the goo, the spikes, the portal, the ice and the souls on a cell it reaches. */
+/** An explosion wipes the acid, the goo, the spikes, the portal, the ice, the hole and the souls on a cell it reaches. */
 function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
   if (state.acid.length > 0) {
     const acid = acidAtCell(state, cx, cy);
@@ -1915,6 +2018,13 @@ function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEv
     if (ice) {
       state.ice.splice(state.ice.indexOf(ice), 1);
       events.push({ type: 'puddleCleared', kind: 'ice', cx, cy });
+    }
+  }
+  if (state.holes.length > 0) {
+    const hole = holeAtCell(state, cx, cy);
+    if (hole) {
+      state.holes.splice(state.holes.indexOf(hole), 1);
+      events.push({ type: 'puddleCleared', kind: 'hole', cx, cy });
     }
   }
   if (state.souls.length > 0) {
@@ -2007,6 +2117,7 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.portals = state.portals.filter((p) => !inRing(p.cx, p.cy));
   state.souls = state.souls.filter((s) => !inRing(s.cx, s.cy));
   state.ice = state.ice.filter((i) => !inRing(i.cx, i.cy));
+  state.holes = state.holes.filter((h) => !inRing(h.cx, h.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -2107,12 +2218,19 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const e of state.enemies) {
       // An alien that has just landed, or a Pulcinella that has just raised a crate, stays put until the next tick.
       if (e.sheltered || jumped?.includes(e) || guarded?.includes(e)) continue;
+      if (e.moundTicks > 0) {
+        tickMound(state, e, events);
+        continue;
+      }
       if (e.aimTicks > 0) {
         e.moving = false;
         e.aimTicks -= 1;
         if (e.aimTicks === 0) {
           if (e.kind === 'snowman') throwSnowball(state, e, events);
-          else fireLaser(state, e, events);
+          else if (e.kind === 'mole') {
+            e.underTicks = ENEMY.mole.underTicks;
+            events.push({ type: 'moleDived', enemyId: e.id, cx: e.x, cy: e.y });
+          } else fireLaser(state, e, events);
         }
         continue;
       }
@@ -2123,7 +2241,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       }
     }
     for (const e of state.enemies) {
-      if (e.sheltered) continue;
+      if (e.sheltered || e.underTicks > 0) continue;
       for (const p of state.players) {
         if (!p.alive || p.invulnTicks > 0 || !touching(p, e.x, e.y)) continue;
         // A zombie does not bite a zombie player: its touch makes it itself again.
@@ -2159,11 +2277,14 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
   }
   if (state.acid.length > 0) spreadAcid(state, events);
   if (state.goo.length > 0) raiseSlimes(state, events);
+  if (state.holes.length > 0) closeHoles(state, events);
   for (const e of state.enemies) {
     if (e.guardTicks > 0) e.guardTicks -= 1;
     if (e.powerTicks > 0) e.powerTicks -= 1;
     if (e.reloadTicks > 0) e.reloadTicks -= 1;
     if (e.fadeTicks > 0) tickFade(state, e, events);
+    // Under the ground its time runs while it looks for a place, not under its mound.
+    if (e.underTicks > 1 && e.moundTicks === 0) e.underTicks -= 1;
     if (e.mistTicks > 0) {
       e.mistTicks -= 1;
       if (e.mistTicks === 0) events.push({ type: 'vampireReformed', enemyId: e.id, x: e.x, y: e.y });
@@ -2222,7 +2343,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     state.snowballs = state.snowballs.filter((s) => !flySnowball(state, s, events));
   }
 
-  // 7. blast damage, then acid, then zombie players touching, then spikes, then portals, then goo
+  // 7. blast damage, then acid, then zombie players touching, then spikes, then holes, then portals, then goo
   if (state.flames.length > 0) {
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
@@ -2265,6 +2386,12 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     for (const p of state.players) {
       if (!p.alive || p.invulnTicks > 0) continue;
       if (spikesAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'spikes', null, events);
+    }
+  }
+  if (state.holes.length > 0) {
+    for (const p of state.players) {
+      if (!p.alive || p.invulnTicks > 0) continue;
+      if (holeAtCell(state, Math.round(p.x), Math.round(p.y))) hurtPlayer(state, p, 'hole', null, events);
     }
   }
   if (state.portals.length > 0) {

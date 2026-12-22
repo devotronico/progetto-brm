@@ -86,7 +86,7 @@ Struttura di `brm-web`:
 - `src/board` — campo di prova: simulazione pura che segue le regole del gioco (`sim.ts`) e la sua vista nel DOM
 - `src/common.ts` — ciò che le tre pagine condividono: font, stili comuni, nome con le casse, casse sui titoli
 - `src/hero`, `src/fx` — nome della pagina scritto con le casse su un campo che risponde ai clic e casse sui titoli, su Canvas 2D; particelle del campo di prova
-- `src/adventure` — percorso dei nove mondi con la pedina
+- `src/adventure` — percorso dei dieci mondi con la pedina
 - `src/arenas`, `src/players`, `src/ui` — schede delle arene, tastiera dei comandi, disegni e piccoli comportamenti
 - `src/content/game.ts` — dati copiati dal gioco (regole, potenziamenti, posti, arene): le due app non condividono codice
 - `src/styles` — token del design system della pagina e stili delle sezioni

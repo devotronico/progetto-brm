@@ -1,5 +1,5 @@
 /**
- * "Deserto" (world 6 of the adventure, the mummies): a temple court of ancient
+ * "Deserto" (world 7 of the adventure, the mummies): a temple court of ancient
  * Egypt at sunset, floating over the dunes. Sandstone slabs carved with
  * hieroglyphs, block walls under a painted cornice, obelisks, painted clay
  * jars; palms, braziers and obelisks on the walkways, pyramids on the sand below.

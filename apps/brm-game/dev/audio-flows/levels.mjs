@@ -53,7 +53,18 @@ export default async function levels({ page, log }) {
     out.diedAcid = await measure(1, (v) => sfx.playerDied(v, 0, 'acid'));
     out.acidSpread = await measure(1, (v) => sfx.acidSpread(v, 0));
     out.slimeRisen = await measure(1, (v) => sfx.slimeRisen(v, 0));
-    for (const kind of ['zombie', 'ghost', 'pulcinella', 'slime', 'snowman', 'mummy', 'alien', 'vampire', 'robot']) {
+    for (const kind of [
+      'zombie',
+      'ghost',
+      'pulcinella',
+      'slime',
+      'snowman',
+      'mole',
+      'mummy',
+      'alien',
+      'vampire',
+      'robot',
+    ]) {
       out[`spawned:${kind}`] = await measure(1, (v) => sfx.enemySpawned(v, 0, kind));
     }
     for (const kind of ['zombie', 'ghost', 'pulcinella', 'mummy', 'vampire']) {
@@ -64,6 +75,14 @@ export default async function levels({ page, log }) {
     }
     out['enemyDied:vampire'] = await measure(2, (v) => sfx.enemyDied(v, 0, null, 'vampire'));
     out['enemyDied:snowman'] = await measure(2, (v) => sfx.enemyDied(v, 0, 'ice', 'snowman'));
+    out['enemyDied:mole'] = await measure(2, (v) => sfx.enemyDied(v, 0, null, 'mole'));
+    out.moleDigging = await measure(1, (v) => sfx.moleDigging(v, 0));
+    out.moleDived = await measure(1, (v) => sfx.moleDived(v, 0));
+    out.moleMound = await measure(2, (v) => sfx.moleMound(v, 0));
+    out.moleSurfaced = await measure(1, (v) => sfx.moleSurfaced(v, 0));
+    out.holeClosed = await measure(1, (v) => sfx.holeClosed(v, 0));
+    out.holeCleared = await measure(1, (v) => sfx.puddleCleared(v, 0, 'hole'));
+    out.diedHole = await measure(1, (v) => sfx.playerDied(v, 0, 'hole'));
     out.snowmanAiming = await measure(1, (v) => sfx.snowmanAiming(v, 0));
     out.snowballThrown = await measure(1, (v) => sfx.snowballThrown(v, 0));
     out.snowballBurst = await measure(1, (v) => sfx.snowballBurst(v, 0, false));
@@ -85,7 +104,18 @@ export default async function levels({ page, log }) {
     out.generatorHit = await measure(1, (v) => sfx.generatorHit(v, 0, 0.2));
     out.generatorHitLast = await measure(1, (v) => sfx.generatorHit(v, 0, 1));
     out.generatorDestroyed = await measure(2, (v) => sfx.generatorDestroyed(v, 0));
-    for (const kind of ['hands', 'chandelier', 'rocket', 'fire', 'avalanche', 'sand', 'beam', 'lance', 'laser']) {
+    for (const kind of [
+      'hands',
+      'chandelier',
+      'rocket',
+      'fire',
+      'avalanche',
+      'cart',
+      'sand',
+      'beam',
+      'lance',
+      'laser',
+    ]) {
       out[`trapWarning:${kind}`] = await measure(2, (v) => sfx.trapWarning(v, 0, kind));
       out[`trapStruck:${kind}`] = await measure(2, (v) => sfx.trapStruck(v, 0, kind));
     }

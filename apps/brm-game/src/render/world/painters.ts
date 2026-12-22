@@ -1952,6 +1952,147 @@ export function paintGooPuddle(size: number): Painting {
   return p;
 }
 
+/**
+ * Miniera: the trodden floor of a gallery, earth packed over the rock, stones sunk
+ * in it with their tops worn, the marks of picks, and specks of gold.
+ */
+export function paintMineFloor(
+  size: number,
+  earth: readonly string[],
+  stones: readonly string[],
+  gold: string,
+): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(811);
+  ctx.fillStyle = earth[0]!;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 34; i++) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = rng.pick(earth);
+    const r = size * (0.05 + rng.next() * 0.1);
+    ctx.beginPath();
+    ctx.ellipse(rng.next() * size, rng.next() * size, r * 1.4, r, rng.next() * TAU, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Stones: one on each place of a jittered grid, but for a few.
+  const n = 4;
+  for (let gy = 0; gy < n; gy++) {
+    for (let gx = 0; gx < n; gx++) {
+      if (rng.next() < 0.22) continue;
+      const x = ((gx + 0.5 + rng.signed() * 0.24) / n) * size;
+      const y = ((gy + 0.5 + rng.signed() * 0.24) / n) * size;
+      const r = size * (0.05 + rng.next() * 0.055);
+      const corners = 6 + Math.floor(rng.next() * 3);
+      const turn = rng.next() * TAU;
+      const outline = (dx: number, dy: number, grow: number): void => {
+        ctx.beginPath();
+        for (let i = 0; i < corners; i++) {
+          const a = turn + (i / corners) * TAU;
+          const d = r * grow * (0.86 + 0.22 * Math.sin(i * 2.7 + turn));
+          ctx.lineTo(x + dx + Math.cos(a) * d * 1.18, y + dy + Math.sin(a) * d);
+        }
+        ctx.closePath();
+      };
+      outline(size * 0.006, size * 0.011, 1.12);
+      ctx.fillStyle = 'rgba(22, 12, 8, 0.5)';
+      ctx.fill();
+      outline(0, 0, 1);
+      ctx.fillStyle = rng.pick(stones);
+      ctx.fill();
+      bevelShade(ctx, x - r, y - r, r * 2, r * 2, 1.2);
+    }
+  }
+  // Marks of the picks, in short parallel strokes.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const x = rng.next() * size;
+    const y = rng.next() * size;
+    const a = 0.7 + rng.signed() * 0.3;
+    for (let k = 0; k < 3; k++) {
+      const ox = x + k * size * 0.022;
+      ctx.strokeStyle = 'rgba(24, 12, 8, 0.32)';
+      ctx.lineWidth = size * 0.009;
+      ctx.beginPath();
+      ctx.moveTo(ox, y);
+      ctx.lineTo(ox + Math.cos(a) * size * 0.05, y + Math.sin(a) * size * 0.05);
+      ctx.stroke();
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.arc(rng.next() * size, rng.next() * size, size * (0.004 + rng.next() * 0.006), 0, TAU);
+    ctx.fill();
+  }
+  speckle(ctx, size, rng, 200, 0.07, size * 0.006);
+  return p;
+}
+
+/** Miniera: hewn rock, facets lit from above and a vein of gold running across them (tiles both ways). */
+export function paintRockFace(size: number, facets: readonly string[], seam: string, gold: string | null): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(823);
+  ctx.fillStyle = seam;
+  ctx.fillRect(0, 0, size, size);
+  const n = 4;
+  // Corners of a jittered grid that wraps around, so that the texture tiles.
+  const jitter = Array.from({ length: n * n }, () => [rng.signed() * 0.3, rng.signed() * 0.3] as const);
+  const corner = (gx: number, gy: number): [number, number] => {
+    const [jx, jy] = jitter[((gy + n) % n) * n + ((gx + n) % n)]!;
+    return [((gx + jx) / n) * size, ((gy + jy) / n) * size];
+  };
+  for (let gy = -1; gy <= n; gy++) {
+    for (let gx = -1; gx <= n; gx++) {
+      const k = ((gy + n) % n) * n + ((gx + n) % n);
+      const quad = [corner(gx, gy), corner(gx + 1, gy), corner(gx + 1, gy + 1), corner(gx, gy + 1)];
+      const mx = quad.reduce((s, c) => s + c[0], 0) / 4;
+      const my = quad.reduce((s, c) => s + c[1], 0) / 4;
+      const inner = quad.map(([x, y]) => [mx + (x - mx) * 0.93, my + (y - my) * 0.93] as const);
+      ctx.beginPath();
+      for (const [x, y] of inner) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.fillStyle = facets[(k * 7) % facets.length]!;
+      ctx.fill();
+      // Each facet split by a ridge: its upper half catches the light.
+      ctx.beginPath();
+      ctx.moveTo(...inner[0]!);
+      ctx.lineTo(...inner[1]!);
+      ctx.lineTo(mx, my);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 226, 190, 0.2)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(...inner[2]!);
+      ctx.lineTo(...inner[3]!);
+      ctx.lineTo(mx, my);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(12, 5, 8, 0.26)';
+      ctx.fill();
+    }
+  }
+  if (gold !== null) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [width, color] of [
+      [0.034, 'rgba(60, 28, 8, 0.6)'],
+      [0.02, gold],
+      [0.007, 'rgba(255, 246, 200, 0.9)'],
+    ] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size * width;
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.42);
+      for (let i = 1; i <= 8; i++) ctx.lineTo((i / 8) * size, size * (0.42 + (i === 8 ? 0 : 0.09 * Math.sin(i * 2.4))));
+      ctx.stroke();
+    }
+  }
+  speckle(ctx, size, rng, 110, 0.06, size * 0.006);
+  return p;
+}
+
 /** A slab of ice seen from above: pale blue, clearer in the middle, frosted at the rim, scratched and shining. */
 export function paintIce(size: number): Painting {
   const p = createPainting(size);

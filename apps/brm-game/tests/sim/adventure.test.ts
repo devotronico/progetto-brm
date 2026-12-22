@@ -96,6 +96,8 @@ function enemyAt(cx: number, cy: number, kind: EnemyState['kind'] = 'zombie', id
     mistTicks: 0,
     bat: false,
     bats: 0,
+    underTicks: 0,
+    moundTicks: 0,
   };
 }
 
@@ -113,25 +115,27 @@ const generatorCell = (state: GameState): number => {
 // ───────────────────────────── the maps ─────────────────────────────
 
 describe('adventure · the maps', () => {
-  it('has nine worlds of three maps, each with its own enemy, trap and theme', () => {
-    expect(ADVENTURE_WORLDS).toHaveLength(9);
-    expect(ADVENTURE_STAGES).toBe(27);
+  it('has ten worlds of three maps, each with its own enemy, trap and theme', () => {
+    expect(ADVENTURE_WORLDS).toHaveLength(10);
+    expect(ADVENTURE_STAGES).toBe(30);
     expect(ADVENTURE_WORLDS.map((w) => [w.enemy, w.theme])).toEqual([
       ['zombie', 'cimitero'],
       ['ghost', 'villa'],
       ['pulcinella', 'napoli'],
       ['slime', 'fiaba'],
       ['snowman', 'montagna'],
+      ['mole', 'miniera'],
       ['mummy', 'deserto'],
       ['alien', 'astronave'],
       ['vampire', 'castello'],
       ['robot', 'laboratorio'],
     ]);
-    expect(new Set(ADVENTURE_WORLDS.map((w) => w.trap)).size).toBe(9);
+    expect(new Set(ADVENTURE_WORLDS.map((w) => w.trap)).size).toBe(10);
     expect(ADVENTURE_WORLDS[1]).toMatchObject({ name: 'La Villa Stregata', trap: 'chandelier' });
     expect(ADVENTURE_WORLDS[2]).toMatchObject({ name: 'Napoli a Capodanno', trap: 'rocket' });
     expect(ADVENTURE_WORLDS[4]).toMatchObject({ name: 'La Montagna Innevata', trap: 'avalanche' });
-    expect(ADVENTURE_WORLDS[7]).toMatchObject({ name: 'Il Castello del Vampiro', trap: 'lance' });
+    expect(ADVENTURE_WORLDS[5]).toMatchObject({ name: 'La Miniera', trap: 'cart' });
+    expect(ADVENTURE_WORLDS[8]).toMatchObject({ name: 'Il Castello del Vampiro', trap: 'lance' });
     for (const world of ADVENTURE_WORLDS) expect(world.maps).toHaveLength(MAPS_PER_WORLD);
   });
 
@@ -140,8 +144,8 @@ describe('adventure · the maps', () => {
     expect(adventureStage(4)).toMatchObject({ world: 1, map: 1 });
     expect(adventureStage(26)).toMatchObject({ world: 8, map: 2 });
     expect(worldStart(3)).toBe(9);
-    expect(isAdventureStage(26)).toBe(true);
-    expect(isAdventureStage(27)).toBe(false);
+    expect(isAdventureStage(29)).toBe(true);
+    expect(isAdventureStage(30)).toBe(false);
     expect(isAdventureStage(1.5)).toBe(false);
     expect(() => adventureStage(-1)).toThrow();
     expect(findAdventureArena('avventura-2-3')).toBe(ADVENTURE_WORLDS[1]!.maps[2]);

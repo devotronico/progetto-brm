@@ -1090,13 +1090,13 @@
 }
 
 /* The tools, as the cells they paint: two rows of swatches under the Strumento row, as wide as the buttons below. */
-/* Two rows of fifteen: terrain, spawn points and, at the end, the eraser; then pickups and enemies. */
+/* Two rows of sixteen: terrain, spawn points and, at the end, the eraser; then pickups and enemies. */
 .mc-editor__palette {
-  --cell: 1.47rem;
+  --cell: 1.39rem;
   display: grid;
-  grid-template-columns: repeat(15, var(--cell));
+  grid-template-columns: repeat(16, var(--cell));
   justify-content: center;
-  gap: 0.24rem 0.195rem;
+  gap: 0.24rem 0.17rem;
   margin: 0.55rem 0 0.2rem;
 }
 
@@ -1119,7 +1119,7 @@
 
 .mc-editor__tool--erase {
   grid-row: 1;
-  grid-column: 15;
+  grid-column: 16;
 }
 
 /* The pickups start the second row, leaving a gap before the eraser. */
@@ -1205,7 +1205,7 @@
   display: grid;
   /*
    * The controls need room for "Muovi Levetta / Croce Mortaretto Pulsanti 1–4" in a row, the legend for
-   * each of its descriptions on one line: with fifteen entries, a second line would not fit the window.
+   * each of its descriptions on one line: with sixteen entries, a second line would not fit the window.
    */
   grid-template-columns: minmax(0, 0.89fr) minmax(0, 1.12fr) minmax(0, 1.13fr);
   gap: 2.2rem;
@@ -1342,11 +1342,11 @@
   margin-top: 0.02em;
 }
 
-/* Six pickups and nine enemies: tight rows, so that the sheet stays within a 16:9 window. */
+/* Six pickups and ten enemies: tight rows, so that the sheet stays within a 16:9 window. */
 .mc-legend {
   display: flex;
   flex-direction: column;
-  gap: 0.05rem;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1361,12 +1361,12 @@
 .mc-legend__text {
   display: flex;
   flex-direction: column;
-  font-size: 0.85rem;
-  line-height: 1.04;
+  font-size: 0.83rem;
+  line-height: 1.02;
 }
 
 .mc-legend__text strong {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
@@ -1387,6 +1387,13 @@
 
 .mc-legend__row:nth-child(even) .mc-token {
   transform: rotate(4deg);
+}
+
+/* In the legend, no taller than its row, shadow included. */
+.mc-legend .mc-token {
+  width: 1.6rem;
+  height: 1.6rem;
+  box-shadow: 0 0.1rem 0 var(--ink);
 }
 
 /* An enemy token: its icon in its colour on a dark disc, as the editor's map shows it. */

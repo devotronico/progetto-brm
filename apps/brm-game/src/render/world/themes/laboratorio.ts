@@ -1,5 +1,5 @@
 /**
- * "Laboratorio" (world 9 of the adventure, the robots): the cold neon floor of a
+ * "Laboratorio" (world 10 of the adventure, the robots): the cold neon floor of a
  * robot factory run by an AI, floating over a giant circuit board. Steel
  * gratings, walls with hazard-striped copings, server racks with status lights,
  * steel crates with a hazard band; pipes, robot arms, screens, cable reels and

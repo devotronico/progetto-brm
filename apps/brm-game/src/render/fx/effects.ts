@@ -178,6 +178,12 @@ const CARROT = new Color(1, 0.5, 0.12);
 const WOOL_RED = new Color(0.86, 0.16, 0.18);
 const COAL = new Color(0.08, 0.075, 0.1);
 const TWIG = new Color(0.4, 0.25, 0.14);
+const DIRT = new Color(0.46, 0.3, 0.2);
+const DIRT_LIGHT = new Color(0.62, 0.44, 0.31);
+const MOLE_FUR = new Color(0.4, 0.24, 0.16);
+const MOLE_PINK = new Color(0.95, 0.5, 0.58);
+const HELMET = new Color(0.97, 0.68, 0.14);
+const LAMP_LIGHT = new Color(1, 0.78, 0.36);
 const VAMPIRE_CLOAK = new Color(0.15, 0.11, 0.2);
 const VAMPIRE_LINING = new Color(0.85, 0.12, 0.25);
 const VAMPIRE_ASH = new Color(0.34, 0.29, 0.38);
@@ -1596,6 +1602,116 @@ export class Effects {
     this.iceSparks(x, 0.6, z, 14, 2.4);
     this.lights.flash(x, 1, z, ICE_LIGHT, 6 * this.flashScale, 0.3);
     this.shake(0.18);
+  }
+
+  /** Clods of earth thrown up from (x, z), `speed` outwards and `lift` up. */
+  private clods(x: number, z: number, count: number, speed: number, lift: number): void {
+    const r = this.rng;
+    for (let i = 0; i < count; i++) {
+      const a = r.next() * TAU;
+      const v = speed * (0.4 + 0.8 * r.next());
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.2,
+        0.12,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * v,
+        lift * (0.6 + 0.6 * r.next()),
+        Math.sin(a) * v,
+        r.next() < 0.6 ? DIRT : DIRT_LIGHT,
+        0.6 + r.next() * 0.7,
+        0.8 + r.next() * 0.4,
+      );
+    }
+  }
+
+  /** A low cloud of earth around (x, z). */
+  dirtPuff(x: number, z: number, amount: number): void {
+    const r = this.rng;
+    for (let i = this.n(amount); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.5 + r.next() * 1.1;
+      this.smoke.emit(
+        DUST,
+        x + Math.cos(a) * 0.25,
+        0.08,
+        z + Math.sin(a) * 0.25,
+        Math.cos(a) * speed,
+        0.3 + r.next() * 0.6,
+        Math.sin(a) * speed,
+        DIRT_LIGHT,
+        0.9,
+      );
+    }
+  }
+
+  /** A stroke of a mole digging itself in: earth thrown behind it, along (dx, dz). */
+  dirtSpray(x: number, z: number, dx: number, dz: number): void {
+    const r = this.rng;
+    const side = r.signed();
+    this.debris.spawn(
+      'shard',
+      x + dx * 0.15 + dz * side * 0.25,
+      0.15,
+      z + dz * 0.15 + dx * side * 0.25,
+      dx * (1 + r.next() * 1.4) + dz * side,
+      2 + r.next() * 1.4,
+      dz * (1 + r.next() * 1.4) + dx * side,
+      r.next() < 0.6 ? DIRT : DIRT_LIGHT,
+      0.5 + r.next() * 0.5,
+      0.7,
+    );
+    this.dirtPuff(x, z, 1);
+  }
+
+  /** Crumbs rolling off a mound that trembles. */
+  dirtCrumbs(x: number, z: number): void {
+    this.clods(x, z, 1, 0.9, 1.3);
+    this.dirtPuff(x, z, 1);
+  }
+
+  /** A mole bursts out of its mound. */
+  moleErupt(x: number, z: number): void {
+    this.clods(x, z, 12, 2, 3.6);
+    this.dirtPuff(x, z, 14);
+    this.lights.flash(x, 0.8, z, LAMP_LIGHT, 4 * this.flashScale, 0.25);
+    this.shake(0.12);
+  }
+
+  /** A mole taken out by a blast: tufts of fur, its helmet in pieces, a shower of earth. */
+  moleBurst(x: number, z: number): void {
+    const r = this.rng;
+    const chunk = (shape: 'shard' | 'splinter' | 'nut', color: Color, size: number, life: number): void => {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2.2;
+      this.debris.spawn(
+        shape,
+        x + Math.cos(a) * 0.14,
+        0.3 + r.next() * 0.6,
+        z + Math.sin(a) * 0.14,
+        Math.cos(a) * speed,
+        2.4 + r.next() * 3,
+        Math.sin(a) * speed,
+        color,
+        size,
+        life,
+      );
+    };
+    for (let i = 0; i < 8; i++) chunk('shard', MOLE_FUR, 1 + r.next() * 0.6, 1.2);
+    for (let i = 0; i < 3; i++) chunk('shard', MOLE_PINK, 0.9, 1.3);
+    for (let i = 0; i < 4; i++) chunk('shard', HELMET, 1.1, 1.8);
+    chunk('nut', HELMET, 0.8, 1.8);
+    this.clods(x, z, 9, 1.8, 3);
+    this.dirtPuff(x, z, 14);
+    this.lights.flash(x, 1, z, LAMP_LIGHT, 6 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /** The hole of a mole filling up: quietly by itself, or caving in under a blast. */
+  holeFill(x: number, z: number, blown: boolean): void {
+    if (blown) this.clods(x, z, 9, 1.7, 2.8);
+    else this.clods(x, z, 3, 0.7, 1.2);
+    this.dirtPuff(x, z, blown ? 10 : 6);
   }
 
   /** Glints of ice thrown out from a point. */

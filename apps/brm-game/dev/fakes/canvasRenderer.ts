@@ -66,6 +66,7 @@ const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
   sand: '224, 180, 106',
   beam: '95, 227, 240',
   avalanche: '178, 218, 250',
+  cart: '232, 150, 60',
   lance: '196, 202, 226',
   laser: '255, 50, 70',
 };
@@ -77,6 +78,7 @@ const ENEMY_STYLE: Readonly<Record<EnemyKind, string>> = {
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
   snowman: '#cfeaff',
+  mole: '#b9825a',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
   vampire: '#f0415c',
@@ -261,6 +263,13 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.fill();
     }
 
+    for (const hole of current.holes) {
+      ctx.fillStyle = '#120c0a';
+      ctx.beginPath();
+      ctx.arc(px(hole.cx) + cell / 2, py(hole.cy) + cell / 2, cell * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     for (const ice of current.ice) {
       ctx.fillStyle = 'rgba(150, 224, 255, 0.7)';
       ctx.beginPath();
@@ -290,7 +299,17 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
     }
 
     for (const enemy of current.enemies) {
-      if (enemy.aimTicks > 0) {
+      if (enemy.underTicks > 0) {
+        // A mole under the ground: nothing, or the mound it is about to come out of.
+        if (enemy.moundTicks > 0) {
+          ctx.fillStyle = '#7d5238';
+          ctx.beginPath();
+          ctx.arc(px(enemy.x) + cell / 2, py(enemy.y) + cell / 2, cell * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        continue;
+      }
+      if (enemy.aimTicks > 0 && enemy.kind !== 'mole') {
         // The warning beam, straight ahead.
         ctx.strokeStyle = '#ff4fa3';
         ctx.lineWidth = 1;

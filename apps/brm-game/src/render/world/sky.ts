@@ -415,6 +415,95 @@ vec2 firs(vec2 p, float size, float density) {
 }
 `;
 
+/**
+ * The caves under a mine: terraces of dark rock going down to a lake that glows
+ * from below, veins of gold, clusters of crystals breathing light, and galleries lit
+ * by rows of lanterns with a cart track along them.
+ */
+const CAVE_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+float depthAt(vec2 p) {
+  return vnoise(p * 0.07 + 3.0) * 0.65 + vnoise(p * 0.19 + 11.0) * 0.25 + vnoise(p * 0.6) * 0.1;
+}
+// A gallery: x = how close to its track, y = how far along it.
+vec2 gallery(vec2 p, float at, float phase) {
+  float bend = p.y - at - sin(p.x * 0.16 + phase) * 2.6 - sin(p.x * 0.41 + phase * 2.0) * 0.7;
+  return vec2(bend, p.x);
+}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  float h = depthAt(p);
+  // Terraces: a lit edge at the lip of each step, shade right under it.
+  float steps = h * 9.0;
+  float level = floor(steps);
+  float edge = fract(steps);
+  float grain = vnoise(p * 1.7) * 0.6 + vnoise(p * 4.3) * 0.4;
+  vec3 rock = mix(uNadir * 0.7, uHaze * 1.15, clamp(level / 8.0, 0.0, 1.0));
+  rock *= 0.72 + 0.5 * grain;
+  rock *= 0.62 + 0.38 * smoothstep(0.0, 0.3, edge);
+  rock += uGlow * 0.09 * smoothstep(0.86, 1.0, edge) * (0.4 + grain);
+  vec3 col = rock;
+
+  // Veins of gold in the rock, glinting here and there.
+  float vein = smoothstep(0.018, 0.0, abs(vnoise(p * 0.21 + 31.0) - 0.5)) * smoothstep(0.45, 0.7, vnoise(p * 0.5 + 5.0));
+  float glint = pow(vnoise(p * 6.0 + vec2(uTime * 0.25, 0.0)), 4.0);
+  col += vec3(1.0, 0.62, 0.16) * vein * (0.3 + 1.6 * glint);
+
+  // The lake in the deepest places: still water, lit from below.
+  float lake = smoothstep(0.36, 0.32, h);
+  float ripple = vnoise(p * 1.1 + vec2(uTime * 0.12, -uTime * 0.09)) * 0.6 + vnoise(p * 2.7 - uTime * 0.14) * 0.4;
+  float net = smoothstep(0.09, 0.0, abs(ripple - 0.5));
+  vec3 water = mix(vec3(0.01, 0.12, 0.16), vec3(0.03, 0.42, 0.46), smoothstep(0.34, 0.16, h));
+  water += vec3(0.12, 0.6, 0.62) * net * 0.32;
+  col = mix(col, water, lake);
+  col += vec3(0.05, 0.5, 0.5) * smoothstep(0.05, 0.0, abs(h - 0.345)) * 0.3;
+
+  // Clusters of crystals: a few facets around a point, and the light they give.
+  vec2 g = p / 5.2;
+  vec2 id = floor(g);
+  float rnd = hash21(id + 3.3);
+  vec2 off = (vec2(hash21(id + 1.9), hash21(id + 7.4)) - 0.5) * 0.55;
+  vec2 q = (fract(g) - 0.5 - off) * 5.2;
+  float a = atan(q.y, q.x) + rnd * 6.0;
+  float star = 0.32 + 0.3 * pow(abs(cos(a * 2.5)), 6.0) + 0.16 * pow(abs(cos(a * 3.5 + 1.0)), 8.0);
+  float here = step(0.6, rnd) * (1.0 - lake);
+  float r = length(q);
+  vec3 tint = rnd > 0.8 ? vec3(0.72, 0.36, 1.0) : vec3(0.2, 0.85, 1.0);
+  float breath = 0.75 + 0.25 * sin(uTime * (0.7 + rnd) + rnd * 40.0);
+  col += tint * here * smoothstep(2.3, 0.0, r) * smoothstep(2.3, 0.0, r) * 0.34 * breath;
+  float facet = 0.6 + 0.4 * step(0.0, sin(a * 5.0));
+  col = mix(col, tint * facet * (0.75 + 0.6 * breath), here * smoothstep(star, star * 0.86, r));
+
+  // The galleries: a cart track and a lantern every few steps.
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 t = gallery(i == 1 ? p.yx : p, i == 0 ? -10.5 : i == 1 ? -14.0 : 13.0, 0.7 + fi * 1.9);
+    float on = 1.0 - lake * 0.85;
+    float bed = smoothstep(0.75, 0.5, abs(t.x));
+    float sleeper = step(0.62, fract(t.y * 1.8)) * smoothstep(0.46, 0.4, abs(t.x));
+    float rail = smoothstep(0.05, 0.02, abs(abs(t.x) - 0.26));
+    col = mix(col, uHaze * 0.62, bed * 0.8 * on);
+    col = mix(col, vec3(0.2, 0.11, 0.055), sleeper * 0.85);
+    col = mix(col, vec3(0.42, 0.38, 0.4), rail);
+    vec2 lamp = vec2(t.x - 0.85, (fract(t.y / 4.6) - 0.5) * 4.6);
+    float ld = length(lamp);
+    float flick = 0.88 + 0.12 * sin(uTime * 3.1 + floor(t.y / 4.6) * 17.0);
+    float pool = smoothstep(2.4, 0.0, ld);
+    col += vec3(1.0, 0.52, 0.16) * pool * pool * 0.62 * flick;
+    col = mix(col, vec3(1.7, 1.15, 0.5), smoothstep(0.13, 0.07, ld));
+  }
+
+  // Dust hanging in the galleries, and the dark closing in.
+  float dust = vnoise(p * 0.06 + vec2(uTime * 0.03, uTime * 0.015));
+  col = mix(col, uHaze * 0.9, smoothstep(0.55, 0.95, dust) * 0.35);
+  col = mix(col, uNadir * 0.55, smoothstep(24.0, 95.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 /** The valley around the castle: fir forests in the fog, a few lit windows, a river that shines red under the moon. */
 const FOREST_FRAGMENT = /* glsl */ `
 ${GROUND_COMMON}
@@ -898,6 +987,7 @@ const GROUND_DEPTH: Readonly<Record<Exclude<GroundKind, 'water'>, number>> = {
   maze: 7,
   clouds: 8,
   snow: 9,
+  cave: 9,
   dunes: 4.5,
   crater: 11,
   forest: 10,
@@ -911,6 +1001,7 @@ const GROUND_FRAGMENTS: Readonly<Record<GroundKind, string>> = {
   maze: MAZE_FRAGMENT,
   clouds: CLOUDS_FRAGMENT,
   snow: SNOW_FRAGMENT,
+  cave: CAVE_FRAGMENT,
   dunes: DUNES_FRAGMENT,
   crater: CRATER_FRAGMENT,
   forest: FOREST_FRAGMENT,

@@ -89,6 +89,11 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'snowballBurst', snowballId: 19, dir: 1, x: 4.2, y: 6, player: null, melted: true },
     { type: 'snowballBurst', snowballId: 20, dir: 3, x: 3, y: 6, player: 1, melted: false },
   ],
+  moleDigging: [{ type: 'moleDigging', enemyId: 21, cx: 3, cy: 2 }],
+  moleDived: [{ type: 'moleDived', enemyId: 21, cx: 3, cy: 2 }],
+  moleMound: [{ type: 'moleMound', enemyId: 21, cx: 6, cy: 4 }],
+  moleSurfaced: [{ type: 'moleSurfaced', enemyId: 21, cx: 6, cy: 4 }],
+  holeClosed: [{ type: 'holeClosed', cx: 6, cy: 4 }],
   playerFrozen: [{ type: 'playerFrozen', player: 1, x: 3, y: 6 }],
   playerThawed: [{ type: 'playerThawed', player: 1, x: 3, y: 6 }],
   playerSlipped: [{ type: 'playerSlipped', player: 2, dir: 1, cx: 4, cy: 3 }],
@@ -128,6 +133,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'enemyDied', enemyId: 13, kind: 'ghost', cause: 'blast', killedBy: 0, x: 5, y: 6, puddle: 'soul' },
     { type: 'enemyDied', enemyId: 15, kind: 'vampire', cause: 'blast', killedBy: 2, x: 7, y: 6, puddle: null },
     { type: 'enemyDied', enemyId: 17, kind: 'snowman', cause: 'blast', killedBy: 1, x: 2, y: 6, puddle: 'ice' },
+    { type: 'enemyDied', enemyId: 21, kind: 'mole', cause: 'blast', killedBy: 1, x: 6, y: 4, puddle: 'hole' },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
@@ -151,6 +157,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'puddleCleared', kind: 'portal', cx: 2, cy: 5 },
     { type: 'puddleCleared', kind: 'soul', cx: 5, cy: 6 },
     { type: 'puddleCleared', kind: 'ice', cx: 2, cy: 6 },
+    { type: 'puddleCleared', kind: 'hole', cx: 6, cy: 4 },
   ],
   playerDied: [
     { type: 'playerDied', player: 2, cause: 'blast', killedBy: 0, x: 3.2, y: 4 },
@@ -549,6 +556,7 @@ describe('sound effects', () => {
     firecracker: true,
     soul: true,
     ice: true,
+    hole: true,
   };
 
   it('gives every enemy kind its own touch when the generator sends it out', () => {
@@ -587,6 +595,22 @@ describe('sound effects', () => {
 
   it('tells a snowball that bursts from one that a flame melts', () => {
     expect(recipeOf((v) => sfx.snowballBurst(v, 0, false))).not.toBe(recipeOf((v) => sfx.snowballBurst(v, 0, true)));
+  });
+
+  it('lets a mole go in a shower of earth, not with a wet splat', () => {
+    const bare = recipeOf((v) => sfx.enemyDied(v, 0, null));
+    expect(recipeOf((v) => sfx.enemyDied(v, 0, null, 'mole'))).not.toBe(bare);
+  });
+
+  it('tells a hole that closes by itself from one that a blast caves in', () => {
+    expect(recipeOf((v) => sfx.holeClosed(v, 0))).not.toBe(recipeOf((v) => sfx.puddleCleared(v, 0, 'hole')));
+  });
+
+  it('lets a mole be heard at every step, each with its own sound', () => {
+    const recipes = [sfx.moleDigging, sfx.moleDived, sfx.moleMound, sfx.moleSurfaced].map((play) =>
+      recipeOf((v) => play(v, 0)),
+    );
+    expect(new Set(recipes).size).toBe(4);
   });
 
   it('lets a vampire crumble to ash, which leaves nothing behind but is not a wet splat', () => {

@@ -20,6 +20,9 @@
  *   montagna     a sleigh ride in G major: sleigh bells and hooves all along, a
  *                glockenspiel tune over an accordion, then an alphorn in C whose notes
  *                come back from the other side of the valley
+ *   miniera      the work song of a gang of miners, E Dorian in 4/4: picks ringing on
+ *                the off-beats over stamping boots, a harmonica that bends into its
+ *                notes, then a banjo running away in G major
  *   deserto      E Phrygian dominant (Hijaz) in 4/4: a drone, darbuka (maqsum),
  *                oud plucks and a sliding, breathy ney
  *   astronave    C Lydian with augmented chords: a pulsing bass, a warbling arpeggio,
@@ -93,6 +96,7 @@ type Style =
   | 'tarantella'
   | 'fairy'
   | 'sleigh'
+  | 'worksong'
   | 'desert'
   | 'space'
   | 'csardas'
@@ -347,6 +351,30 @@ const SLEIGH_BARS: readonly Bar[] = [
 ];
 
 /**
+ * Miniera: a work song, eight eighths to the bar. The first half calls and is
+ * answered over the picks, in E Dorian (the C sharp of the chord of A); the second
+ * runs in G major and comes home through a B7.
+ */
+const WORKSONG_BARS: readonly Bar[] = [
+  bar('Em', 'E5 . . G5 . E5 D5 .'),
+  bar('Em', 'E5 . . . B4 . . .'),
+  bar('G', 'D5 . . E5 . D5 B4 .'),
+  bar('D', 'A4 . . . . . . .'),
+  bar('Em', 'E5 . . G5 . A5 B5 .'),
+  bar('A', 'A5 . G5 E5 . . C#5 .'),
+  bar('B7', 'D#5 . . F#5 . D#5 B4 .'),
+  bar('Em', 'E5 . . . . . . .'),
+  bar('G', 'B4 D5 G5 B5 A5 G5 D5 G5'),
+  bar('D', 'A5 F#5 D5 F#5 A5 . F#5 .'),
+  bar('C', 'G5 E5 C5 E5 G5 A5 G5 E5'),
+  bar('G', 'D5 . B4 D5 G5 . . .'),
+  bar('G', 'B5 D6 B5 G5 A5 G5 E5 D5'),
+  bar('A', 'E5 A5 C#6 A5 B5 A5 G5 E5'),
+  bar('B7', 'F#5 D#5 B4 D#5 F#5 A5 G5 F#5'),
+  bar('Em', 'E5 . B4 . E5 . . .'),
+];
+
+/**
  * Castello: a csárdás in C minor with the F# and the B natural of the gypsy scale,
  * eight eighths to the bar. The slow half (lassú) weeps in long notes, the fast half
  * (friss) runs in eighths, up to E flat major and back.
@@ -415,6 +443,7 @@ export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   napoli: { style: 'tarantella', stepSeconds: 0.125, stepsPerBar: 6, transpose: 0, drive: 0.7, bars: TARANTELLA_BARS },
   fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
   montagna: { style: 'sleigh', stepSeconds: 0.152, stepsPerBar: 8, transpose: 0, drive: 0.5, bars: SLEIGH_BARS },
+  miniera: { style: 'worksong', stepSeconds: 0.166, stepsPerBar: 8, transpose: 0, drive: 0.7, bars: WORKSONG_BARS },
   deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
   astronave: { style: 'space', stepSeconds: 0.17, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: SPACE_BARS },
   castello: { style: 'csardas', stepSeconds: 0.172, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: CSARDAS_BARS },
@@ -725,6 +754,34 @@ const alphorn = (band: Band, pitch: number, from: number, at: number, duration: 
     lowpass: 1150,
   });
 
+/** A pick on the rock: a hard click, a short ring of steel, a few crumbs after it. */
+function pickaxe(band: Band, at: number, gain: number): void {
+  hiss(band, at, 'bandpass', 3100, 2.4, gain, 0.035);
+  note(band, 'sine', 98.4, at, 0.22, gain * 0.3, 0.001);
+  note(band, 'sine', 105.1, at, 0.12, gain * 0.16, 0.001);
+  hiss(band, at + 0.05, 'bandpass', 1300, 1.4, gain * 0.3, 0.09);
+}
+
+/** A harmonica: reeds that bend up into the note, breath around them. */
+function harmonica(band: Band, pitch: number, from: number, at: number, duration: number, gain: number): void {
+  glide(band, 'square', pitch, from, at, duration, gain, {
+    glide: 0.08,
+    vibratoHz: 5.6,
+    vibratoCents: 22,
+    attack: 0.03,
+    lowpass: 2100,
+  });
+  note(band, 'sawtooth', pitch, at, duration * 0.9, gain * 0.5, 0.04, 9, 2600);
+  hiss(band, at, 'bandpass', 2400, 1.5, gain * 0.5, 0.1, 0.02);
+}
+
+/** A banjo: a bright pluck on a skin, gone almost at once. */
+function banjo(band: Band, pitch: number, at: number, gain: number): void {
+  note(band, 'sawtooth', pitch, at, 0.17, gain, 0.001, 0, 3600);
+  note(band, 'triangle', pitch, at, 0.24, gain * 0.9, 0.001);
+  hiss(band, at, 'bandpass', 1900, 2, gain * 0.5, 0.018);
+}
+
 /** A mandolin pick: a bright saw that fades fast; `detune` tells the two strings of the course apart. */
 const mandolin = (band: Band, pitch: number, at: number, gain: number, detune: number): void =>
   note(band, 'sawtooth', pitch, at, 0.2, gain, 0.002, detune, 3400);
@@ -822,6 +879,9 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
       return;
     case 'sleigh':
       scheduleSleigh(band, def, place, at);
+      return;
+    case 'worksong':
+      scheduleWorksong(band, def, place, at);
       return;
     case 'desert':
       scheduleDesert(band, def, place, at);
@@ -1123,6 +1183,57 @@ function scheduleSleigh(band: Band, def: TrackDef, place: StepPlace, at: number)
   const lean = leadPitch + t + Math.max(-1.5, Math.min(1.5, from - leadPitch - t));
   alphorn(band, leadPitch + t, lean, at, duration, 0.105);
   alphorn(band, leadPitch + t, leadPitch + t, at + s * 3, duration, 0.024);
+}
+
+/**
+ * Miniera, a work song. Boots stamp on the beats and the picks fall on the off-beats,
+ * the last one of the bar a little late; a double bass walks under them. A harmonica
+ * calls the first half; in the second a banjo runs away with the tune over
+ * held chords. On the second pass the banjo rolls under the call and the gang
+ * hums along, and a reed follows the run a third below.
+ */
+function scheduleWorksong(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+
+  if (step % 4 === 0) {
+    thump(band, at, 0.2 + 0.1 * def.drive, 96, 44, 0.2);
+    hiss(band, at, 'lowpass', 420, 0.8, 0.1, 0.09);
+    bassNote(band, c.bass + (step === 4 ? 7 : 0) + t, at, s * 2.6, step === 0 ? 0.24 : 0.17);
+  }
+  if (step === 7) bassNote(band, c.bass + (barIndex % 2 === 0 ? 10 : 5) + t, at, s * 0.9, 0.11);
+  if (step === 2) pickaxe(band, at, 0.15);
+  if (step === 6) pickaxe(band, at + s * 0.06, 0.19);
+  if (step % 2 === 1) shaker(band, at, 0.022, 0.05);
+
+  if (firstHalf) {
+    if (secondPass) {
+      const roll = [0, 2, 1, 3, 0, 2, 3, 1][step]!;
+      banjo(band, (roll === 3 ? c.tones[0] + 12 : c.tones[roll]!) + 12 + t, at, 0.026);
+      if (step === 0)
+        for (const tone of [c.tones[0], c.tones[2]])
+          note(band, 'triangle', tone - 12 + t, at, s * 7.6, 0.05, 0.14, 0, 620);
+    } else if (step % 4 === 2) {
+      for (const tone of c.tones) pluck(band, tone + t, at, 0.034, 0.14);
+    }
+    if (leadPitch === null) return;
+    const from = previousPitch(def, barIndex, step) ?? leadPitch;
+    // It bends into the note from a tone away at most.
+    const bend = leadPitch + Math.max(-2, Math.min(2, from - leadPitch));
+    harmonica(band, leadPitch + t, bend + t, at, s * heldSteps(lead, step, 6) * 0.98, 0.05);
+    return;
+  }
+
+  if (step % 4 === 0) for (const tone of c.tones) note(band, 'square', tone + t, at, s * 3.8, 0.012, 0.05, 6, 1500);
+  if (leadPitch === null) return;
+  banjo(band, leadPitch + t, at, 0.075);
+  if (secondPass) {
+    const third = harmonyBelow(c, leadPitch) + t;
+    note(band, 'sawtooth', third, at, s * heldSteps(lead, step, 3) * 0.95, 0.026, 0.02, 7, 2100);
+  }
 }
 
 /** The drone of the desert: E2. */

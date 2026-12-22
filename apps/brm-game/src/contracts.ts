@@ -185,6 +185,7 @@ export const WORLD_TRACKS = [
   'napoli',
   'fiaba',
   'montagna',
+  'miniera',
   'deserto',
   'astronave',
   'castello',

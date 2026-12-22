@@ -45,6 +45,7 @@ export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
   snowman: '#cfeaff',
+  mole: '#b9825a',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
   vampire: '#f0415c',
@@ -93,6 +94,18 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="9.6" cy="14.4" r="1" fill="${INK}"/>
     <circle cx="14.4" cy="14.4" r="1" fill="${INK}"/>
     <path d="M10.8 17.7c.8.5 1.6.5 2.4 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // A mole coming out of its mound: miner's helmet with the lamp lit, no eyes to speak of, pink nose and digging hands.
+  mole: `
+    <path d="M1.6 21.6c1.2-3.4 3.2-5 5.2-5h10.4c2 0 4 1.6 5.2 5z" fill="#7a4a2c"/>
+    <path d="M5.6 18.6v-7a6.4 6.4 0 0 1 12.8 0v7z" fill="currentColor"/>
+    <path d="M4.9 9.6a7.1 7.1 0 0 1 14.2 0z" fill="#ffc53a"/>
+    <path d="M4 9.7h16" fill="none" stroke="${CREAM}" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="12" cy="6" r="2.1" fill="${CREAM}"/>
+    <path d="M8.2 12.4l1.7.5M15.8 12.4l-1.7.5" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round"/>
+    <ellipse cx="12" cy="14.4" rx="2.1" ry="1.6" fill="#ff8fa3"/>
+    <path d="M11.1 16.4h1.8v1.7h-1.8z" fill="${CREAM}"/>
+    <path d="M3.6 19.4l.5-3.3 1.5 2 .9-2.4 1.2 2.3 1.4-1.6.3 3.4zM20.4 19.4l-.5-3.3-1.5 2-.9-2.4-1.2 2.3-1.4-1.6-.3 3.4z" fill="#ff8fa3"/>`,
 
   // Two balls of snow, a bobble hat, coal eyes, a carrot and a scarf blown aside.
   snowman: `

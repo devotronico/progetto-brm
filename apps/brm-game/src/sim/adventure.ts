@@ -1,5 +1,5 @@
 /**
- * The adventure: nine worlds of three maps each, played in order by up to four
+ * The adventure: ten worlds of three maps each, played in order by up to four
  * players on the same side. Every world has its enemy, its theme, its trap and
  * its music (the music track is named after the theme); every map is 21 × 17
  * cells and has an enemy generator (see ADVENTURE in types.ts).
@@ -8,7 +8,7 @@
  *   'G'  the enemy generator (on floor)
  *   'e'  an enemy of the world, at the start
  *   'T'  a cell trap of the world (hands, chandelier, sand, beam), on floor
- *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, avalanche, lance, laser)
+ *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, avalanche, cart, lance, laser)
  *        on a wall, striking towards the arrow
  * and turned into plain ArenaDefs here. Plain data and pure functions: the relay
  * imports this file (for the number of maps), so no enums or namespaces.
@@ -506,6 +506,87 @@ const WORLD_SOURCES: readonly WorldSource[] = [
           '>------...e...------<',
           '#.#.#.#.##.##.#.#.#.#',
           '>------.......------<',
+          '#.###.#.#.#.#.#.###.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+    ],
+  },
+  {
+    theme: 'miniera',
+    name: 'La Miniera',
+    blurb: 'Gallerie, cristalli e talpe che spuntano da sotto: occhio ai carrelli.',
+    enemy: 'mole',
+    trap: 'cart',
+    maps: [
+      {
+        name: 'La galleria',
+        hp: 4,
+        crateDensity: 0.55,
+        rows: [
+          '#####################',
+          '#.........-.........#',
+          '#.#.#.#.#-G-#.#.#.#.#',
+          '#.....e...-...e.....#',
+          '#.#.###.#.#.#.###.#.#',
+          '>------.......------<',
+          '#.#.#.#.##.##.#.#.#.#',
+          '#.........e.........#',
+          '#.###.#.#.#.#.#.###.#',
+          '#...................#',
+          '#.#.#.#.##.##.#.#.#.#',
+          '>------.......------<',
+          '#.#.###.#.#.#.###.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'Il pozzo',
+        hp: 5,
+        crateDensity: 0.6,
+        rows: [
+          '####v###########v####',
+          '#...-.....-.....-...#',
+          '#.#.-.#.#-G-#.#.-.#.#',
+          '#...-.....-.....-...#',
+          '#.#.-.##.#.#.##.-.#.#',
+          '#...-..e.....e..-...#',
+          '#.#.-.#.#####.#.-.#.#',
+          '#.......#####.......#',
+          '#.#.#.e.#####.e.#.#.#',
+          '#.......#####.......#',
+          '#.#.#.#.#####.#.#.#.#',
+          '>------.......------<',
+          '#.#.#.##.#.#.##.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'Il filone d’oro',
+        hp: 5,
+        crateDensity: 0.65,
+        rows: [
+          '###v#############v###',
+          '#..-...e.....e...-..#',
+          '#.#-#.#.##.##.#.#-#.#',
+          '#..-....#...#....-..#',
+          '#.#-#.#.#.-.#.#.#-#.#',
+          '#..-....#-G-#....-..#',
+          '#.#-#.#.#.-.#.#.#-#.#',
+          '#.....e...-...e.....#',
+          '#.#.#.##.#.#.##.#.#.#',
+          '>------...e...------<',
+          '#.#.#.##.#.#.##.#.#.#',
+          '#...................#',
           '#.###.#.#.#.#.#.###.#',
           '#.....---------.....#',
           '#.#.#.#-#-#-#-#.#.#.#',

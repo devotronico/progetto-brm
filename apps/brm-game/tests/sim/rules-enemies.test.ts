@@ -123,6 +123,8 @@ describe('enemies · creation', () => {
         mistTicks: 0,
         bat: false,
         bats: 0,
+        underTicks: 0,
+        moundTicks: 0,
       },
       {
         id: 3,
@@ -146,6 +148,8 @@ describe('enemies · creation', () => {
         mistTicks: 0,
         bat: false,
         bats: 0,
+        underTicks: 0,
+        moundTicks: 0,
       },
     ]);
     expect(s.acid).toEqual([]);
@@ -981,6 +985,8 @@ describe('enemies · alien', () => {
       mistTicks: 0,
       bat: false,
       bats: 0,
+      underTicks: 0,
+      moundTicks: 0,
     });
     stageFlame(s, 5, 1, 1, 900);
     teleport(s, 0, 2, 2);

@@ -1,5 +1,5 @@
 /**
- * The nine worlds of the adventure: a fresh map of the adventure's size (21 x 17)
+ * The ten worlds of the adventure: a fresh map of the adventure's size (21 x 17)
  * of every theme as the round starts, then the same from the circling attract
  * camera, which shows the surroundings, the sky and the land far below.
  *
@@ -7,7 +7,18 @@
  */
 import { open, run, snap } from './lib.mjs';
 
-const ALL = ['cimitero', 'villa', 'napoli', 'fiaba', 'montagna', 'deserto', 'astronave', 'castello', 'laboratorio'];
+const ALL = [
+  'cimitero',
+  'villa',
+  'napoli',
+  'fiaba',
+  'montagna',
+  'miniera',
+  'deserto',
+  'astronave',
+  'castello',
+  'laboratorio',
+];
 const THEMES = process.env.ADVENTURE_THEMES?.split(',') ?? ALL;
 
 export default async function (ctx) {

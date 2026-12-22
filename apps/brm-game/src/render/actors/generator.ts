@@ -445,6 +445,97 @@ function buildCauldron(): GeneratorLook {
 }
 
 /**
+ * Miniera: the mouth of a shaft in a heap of rock, framed in timber, a warm light
+ * coming up from the bottom of it; pickaxes crossed over the beam, a barrel of black
+ * powder and crystals at its sides, and a nugget of gold turning above.
+ */
+function buildShaft(): GeneratorLook {
+  const ROCK = 0x6d5b56;
+  const ROCK_DARK = 0x4a3d3e;
+  const EARTH = 0x80553a;
+  const TIMBER = 0x9a683c;
+  const TIMBER_DARK = 0x5e3d24;
+  const IRON = 0x8d96a5;
+  const CRYSTAL = 0x62dcea;
+  const parts: BufferGeometry[] = [part(cyl(0.5, 0.56, 0.1, 20), EARTH, xf(0, 0.05, -0.02))];
+  // The heap of rock: boulders closing in on the top.
+  for (let i = 0; i < 26; i++) {
+    const up = i / 26;
+    const a = i * 2.399 + 0.4;
+    const d = 0.4 * Math.sqrt(1 - up * 0.92);
+    // The mouth stays clear.
+    if (up < 0.62 && Math.cos(a - Math.PI / 2) > 0.45) continue;
+    const r = 0.21 - 0.05 * up;
+    const color = i % 3 === 0 ? ROCK_DARK : i % 5 === 0 ? EARTH : ROCK;
+    parts.push(
+      part(
+        ball(r, 6, 5),
+        color,
+        xf(Math.cos(a) * d, 0.12 + up * 0.66, Math.sin(a) * d - 0.08, i, i * 1.3, 0, 1.1, 0.95, 1),
+      ),
+    );
+  }
+  // The frame: two posts, a beam, two braces.
+  for (const side of [-1, 1]) {
+    parts.push(part(rbox(0.1, 0.6, 0.12, 0.018), TIMBER, xf(side * 0.27, 0.32, 0.4, 0, 0, side * 0.06)));
+    parts.push(part(rbox(0.07, 0.2, 0.08, 0.012), TIMBER_DARK, xf(side * 0.19, 0.55, 0.41, 0, 0, side * -0.8)));
+    // The pickaxes, crossed: handle and head.
+    const pick = xf(0, 0.73, 0.47, -0.12, 0, side * 0.95);
+    parts.push(part(cyl(0.017, 0.02, 0.5, 7), TIMBER, pick.clone()));
+    parts.push(part(torus(0.17, 0.022, 6, 12, 1.5), IRON, pick.clone().multiply(xf(0, 0.07, 0, 0, 0, 0.82))));
+  }
+  parts.push(part(rbox(0.76, 0.12, 0.15, 0.022), TIMBER_DARK, xf(0, 0.66, 0.4, 0, 0, -0.02)));
+  // A barrel of black powder, its hoops, and crystals pushing out of the rock.
+  parts.push(part(cyl(0.1, 0.1, 0.24, 12), 0xa23a2c, xf(-0.45, 0.17, 0.33)));
+  for (const y of [0.09, 0.25])
+    parts.push(part(torus(0.102, 0.012, 5, 14), IRON, xf(-0.45, y, 0.33, Math.PI / 2, 0, 0)));
+  for (const [x, z, h, lean] of [
+    [0.45, 0.32, 0.36, -0.3],
+    [0.53, 0.2, 0.26, -0.55],
+    [0.4, 0.42, 0.2, -0.1],
+    [-0.52, 0.02, 0.3, 0.5],
+  ] as const) {
+    parts.push(part(cyl(0, 0.055, h * 0.45, 6), CRYSTAL, xf(x, 0.05, z, 0.12, 0, lean).multiply(xf(0, h * 0.86, 0))));
+    parts.push(
+      part(cyl(0.055, 0.04, h * 0.65, 6), CRYSTAL, xf(x, 0.05, z, 0.12, 0, lean).multiply(xf(0, h * 0.32, 0))),
+    );
+  }
+  const core = mergeParts([
+    part(rbox(0.44, 0.5, 0.02, 0.008), 0xffffff, xf(0, 0.34, 0.38)),
+    // The light it throws on the ground in front.
+    part(cyl(0.2, 0.2, 0.012, 18), 0xffffff, xf(0, 0.104, 0.44, 0, 0, 0, 1, 1, 0.6)),
+  ]);
+  const nugget = [part(ball(0.14, 6, 5), 0xffffff, xf(0, 0, 0, 0.3, 0.2, 0.1, 1.15, 0.9, 0.95))];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    nugget.push(
+      part(ball(0.075, 5, 4), 0xffffff, xf(Math.cos(a) * 0.12, 0.05 * Math.sin(i * 2.3), Math.sin(a) * 0.1, i, i, 0)),
+    );
+  }
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 0.75, 0.62),
+    core,
+    orb: mergeParts(nugget),
+    orbY: 1.14,
+    coreY: 0.42,
+    height: 1.3,
+    glow: new Color(2.3, 1.25, 0.32),
+    spark: new Color(1, 0.76, 0.3),
+    crack: new Color(2.6, 1.2, 0.25),
+    palette: [new Color(ROCK), new Color(ROCK_DARK), new Color(TIMBER), new Color(EARTH)],
+    cracks: [
+      crackAt(-0.36, 0.42, 0.24, -0.8, 0.3),
+      crackAt(0.37, 0.42, 0.24, 0.85, -0.6),
+      crackAt(-0.17, 0.74, 0.2, -0.35, 2.1, 0.9),
+      crackAt(0.18, 0.78, 0.18, 0.45, 1.1, 0.9),
+      crackAt(-0.52, 0.26, 0.0, -1.3, -0.7),
+      crackAt(0.0, 0.67, 0.485, 0, 1.6, 0.7),
+    ],
+    rubble: buildRubble([ROCK, ROCK_DARK, TIMBER, EARTH]),
+  };
+}
+
+/**
  * Montagna: an igloo of blocks of snow, its tunnel facing the camera with a cold
  * light at the end of it; crystals of ice around it, skis stuck in the snow behind,
  * and a great snowflake turning above.
@@ -828,6 +919,7 @@ const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
   pulcinella: buildTeatrino,
   slime: buildCauldron,
   snowman: buildIgloo,
+  mole: buildShaft,
   mummy: buildObelisk,
   alien: buildHatchery,
   vampire: buildCoffin,
