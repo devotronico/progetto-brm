@@ -5,8 +5,8 @@ import { defineConfig } from 'vitest/config';
 const DEV_GAME_URL = 'http://localhost:3040/';
 
 /**
- * Writes the address of the game into every `%GAME_URL%` of index.html, in the dev
- * server and in the build alike. The value comes from VITE_GAME_URL (environment or
+ * Writes the address of the game into every `%GAME_URL%` of the pages, in the dev server
+ * and in the build alike. The value comes from VITE_GAME_URL (environment or
  * .env files of this app, see .env.example); a value that is not an absolute URL stops
  * the build instead of producing broken links.
  */
@@ -36,10 +36,12 @@ export default defineConfig({
   plugins: [gameUrl()],
   build: {
     target: 'es2022',
-    // Two pages: the home page and the adventure page (relative to the app folder, where Vite runs).
+    // Three pages: the home page, the players' page and the adventure page (relative to the app
+    // folder, where Vite runs).
     rolldownOptions: {
       input: {
         main: 'index.html',
+        giocatori: 'giocatori.html',
         avventura: 'avventura.html',
       },
     },

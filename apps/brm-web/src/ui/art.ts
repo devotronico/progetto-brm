@@ -101,6 +101,16 @@ export function onlineIcon(): string {
   </svg>`;
 }
 
+/** A microphone on its stand: the game marks with it the players who can be heard. */
+export function micIcon(): string {
+  return `<svg viewBox="0 0 24 24">
+    <rect x="8.2" y="1.6" width="7.6" height="12.8" rx="3.8" fill="currentColor"/>
+    <path d="M10.6 4.6v4.4" fill="none" stroke="${CREAM}" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>
+    <path d="M4.8 10.6a7.2 7.2 0 0 0 14.4 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M12 17.8v3.4M8.2 21.6h7.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`;
+}
+
 /** A wooden crate of fireworks, two rockets poking out of the lid. */
 export function crate(): string {
   return `<svg viewBox="0 0 40 40">

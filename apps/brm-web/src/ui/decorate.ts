@@ -4,13 +4,14 @@
  * are added by script and hidden from assistive tech.
  */
 import { PICKUP_KINDS, SEATS, type PickupKind } from '../content/game';
-import { onlineIcon, pickupToken, portrait } from './art';
+import { micIcon, onlineIcon, pickupToken, portrait } from './art';
 
 const isPickup = (value: string | undefined): value is PickupKind => PICKUP_KINDS.some((kind) => kind === value);
 
 /** The icons a `data-icon` holder can ask for. */
 const ICONS: Readonly<Record<string, () => string>> = {
   online: onlineIcon,
+  mic: micIcon,
 };
 
 export function decorateSeats(root: ParentNode): void {
@@ -40,7 +41,7 @@ export function decoratePickups(root: ParentNode): void {
   });
 }
 
-/** Fills every `data-icon` holder with its icon ("online": the players "In rete", the invitation link). */
+/** Fills every `data-icon` holder with its icon ("online": the players "In rete", the invitation link; "mic": the voices). */
 export function decorateIcons(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('[data-icon]').forEach((holder) => {
     const draw = ICONS[holder.dataset.icon ?? ''];

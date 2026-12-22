@@ -134,24 +134,9 @@
   }
 }
 
-/* ───────────── home page: the invitation to the adventure ───────────── */
-
-.teaser {
-  display: grid;
-  gap: 2.6rem;
-}
-
-.teaser .button {
-  margin-top: 1.8rem;
-}
+/* ───────────── home page: the route beside the invitation to the adventure (teaser.css) ───────────── */
 
 @media (min-width: 62rem) {
-  .teaser {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    align-items: center;
-    gap: 3rem;
-  }
-
   .teaser__route {
     grid-template-columns: none;
     gap: 0.8rem;
@@ -179,51 +164,7 @@
   }
 }
 
-/* ───────────── page head of the adventure ───────────── */
-
-.page-head {
-  position: relative;
-  padding-bottom: clamp(3rem, 2rem + 4vw, 5rem);
-  text-align: center;
-  background: radial-gradient(120% 80% at 50% 12%, var(--night-2), var(--night) 62%);
-}
-
-.page-head__garland {
-  position: absolute;
-  inset: 0 0 auto;
-  height: clamp(3rem, 2.4rem + 2vw, 4.4rem);
-}
-
-.page-head__body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: clamp(5.5rem, 4.2rem + 4vw, 8rem) var(--gutter) 0;
-}
-
-.page-head__back {
-  font-size: var(--text-s);
-  color: var(--cream-dim);
-}
-
-/* The word drawn like the game's logo, in spark. */
-.page-head__title {
-  margin-top: 0.6rem;
-  font-family: var(--font-display);
-  font-size: clamp(3.4rem, 1.8rem + 6.6vw, 7.5rem);
-  font-weight: 400;
-  line-height: 0.95;
-  letter-spacing: 0.015em;
-  color: var(--spark);
-  -webkit-text-stroke: 0.05em var(--ink);
-  paint-order: stroke fill;
-  text-shadow:
-    0 0.05em 0 var(--ink),
-    0 0.1em 0 var(--ember-deep),
-    0 0.14em 0 var(--ink),
-    0 0.2em 0.3em rgba(5, 8, 25, 0.55);
-  transform: rotate(-3deg);
-}
+/* ───────────── the route in the head of the adventure page (page-head.css) ───────────── */
 
 .page-head__route {
   width: min(100% - 2 * var(--gutter), 60rem);

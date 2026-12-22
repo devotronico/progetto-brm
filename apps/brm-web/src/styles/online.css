@@ -1,6 +1,6 @@
 /* ───────────────────────────── gioca online ───────────────────────────── */
 
-/* The example room, then the three steps; side by side from 62rem. */
+/* The example room, the three steps, the voices; from 62rem the steps go beside the other two. */
 .online {
   display: grid;
   gap: clamp(2.25rem, 4vw, 3rem);
@@ -9,19 +9,25 @@
 
 /* One under the other, neither stretches past a readable width. */
 .room,
-.online__how {
+.online__how,
+.voice {
   max-width: 42rem;
 }
 
 @media (min-width: 62rem) {
   .online {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     align-items: start;
   }
 
   .room,
   .online__how {
     max-width: none;
+  }
+
+  .online__how {
+    grid-row: span 2;
   }
 }
 
@@ -220,4 +226,41 @@
   margin-top: 1.8rem;
   padding-left: 1rem;
   border-left: 0.25rem solid var(--spark);
+}
+
+/* ───────────── the voices ───────────── */
+
+.voice {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1rem;
+}
+
+/* The microphone as the game lights it when it is on (.mc-room__mic, .mc-voice). */
+.voice__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.3rem;
+  height: 3.3rem;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffa35c, var(--ember));
+  border: 0.18rem solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0.25rem 0 var(--night-deep);
+}
+
+/* Drawn by script: without it, no empty badge beside the words. */
+.voice__badge:empty {
+  display: none;
+}
+
+.voice__badge svg {
+  width: 58%;
+  height: 58%;
+}
+
+.voice p {
+  margin-top: 0.4rem;
+  color: var(--cream-dim);
 }

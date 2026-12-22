@@ -9,6 +9,7 @@ import '@fontsource/titan-one/400.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/hero.css';
+import './styles/page-head.css';
 import './styles/adventure.css';
 import './styles/enemies.css';
 import './styles/closing.css';

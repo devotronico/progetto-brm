@@ -72,6 +72,7 @@ progetto-brm/
 │       ├── tests/            Test Vitest del campo di prova
 │       ├── scripts/          screens.mjs: screenshot del gioco per la pagina (§5.5)
 │       ├── index.html        Tutto il contenuto della pagina principale
+│       ├── giocatori.html    Tutto il contenuto della pagina dei giocatori
 │       ├── avventura.html    Tutto il contenuto della pagina dell'Avventura
 │       └── vite.config.ts    Configurazione di Vite e Vitest
 ├── packages/
@@ -449,18 +450,20 @@ flowchart LR
 
 ## 5. Architettura dell'app `brm-web`
 
-`brm-web` è la landing page del gioco: una pagina statica che presenta «Miccia Corta», ne fa provare la regola principale su un campo di prova e porta a giocarlo nel browser, più una seconda pagina statica dedicata all'Avventura (`avventura.html`). Cosa deve fare è nel [PRD](./PRD.md) §4.2; design system, sezioni e layout nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §3–§4; valori, classi e parametri nel [TSD](./TSD.md) §13.
+`brm-web` è la landing page del gioco: una pagina statica che presenta «Miccia Corta», ne fa provare la regola principale su un campo di prova e porta a giocarlo nel browser, più due pagine statiche dedicate a chi gioca e al gioco online (`giocatori.html`) e all'Avventura (`avventura.html`). Cosa deve fare è nel [PRD](./PRD.md) §4.2; design system, sezioni e layout nel [PRD di `brm-web`](./apps/brm-web/PRD.md) §3–§4; valori, classi e parametri nel [TSD](./TSD.md) §13.
 
 ### 5.1 Struttura delle cartelle
 
 ```txt
 apps/brm-web/
 ├── index.html          Tutto il contenuto della pagina principale, leggibile anche senza JavaScript
+├── giocatori.html      Tutto il contenuto della pagina dei giocatori
 ├── avventura.html      Tutto il contenuto della pagina dell'Avventura
 ├── scripts/            screens.mjs: screenshot del gioco (§5.5)
 ├── tests/              Test Vitest della simulazione del campo di prova, in ambiente Node
 └── src/
     ├── main.ts         Ingresso della pagina principale: font, CSS, montaggio dei moduli (§5.2)
+    ├── players.ts      Ingresso della pagina dei giocatori: font, CSS, barra, posti, icone, tastiera
     ├── adventure.ts    Ingresso della pagina dell'Avventura: font, CSS, barra
     ├── content/        game.ts: dati copiati dal gioco (§5.5)
     ├── board/          Campo di prova: simulazione (sim.ts), avversari (bot.ts), pianta (practice.ts), vista nel DOM (view.ts)
@@ -473,11 +476,11 @@ apps/brm-web/
     └── assets/screens/ Screenshot WebP del gioco
 ```
 
-Il contenuto non nasce dagli script: testi, titoli, collegamenti e immagini sono già in `index.html` e `avventura.html`, e i moduli aggiungono solo disegni, animazioni e interazioni (§5.6). `content/game.ts` non importa nulla; `board/sim.ts` importa solo `content/game.ts`, `board/bot.ts` solo `board/sim.ts` e `content/game.ts`; le viste (`board/view.ts`, `hero/`, `arenas/`, `ui/`) leggono i dati da `content/game.ts`; campo di prova e apertura condividono le particelle di `fx/`, e con le schede delle arene la preferenza di movimento di `ui/motion.ts`. Nessun file importa da `apps/brm-game/` (§5.5). Come nel gioco, questi confini si verificano dagli import e non sono imposti da una regola di lint. Inventario dei moduli: [TSD](./TSD.md) §13.5.
+Il contenuto non nasce dagli script: testi, titoli, collegamenti e immagini sono già in `index.html`, `giocatori.html` e `avventura.html`, e i moduli aggiungono solo disegni, animazioni e interazioni (§5.6). `content/game.ts` non importa nulla; `board/sim.ts` importa solo `content/game.ts`, `board/bot.ts` solo `board/sim.ts` e `content/game.ts`; le viste (`board/view.ts`, `hero/`, `arenas/`, `ui/`) leggono i dati da `content/game.ts`; campo di prova e apertura condividono le particelle di `fx/`, e con le schede delle arene la preferenza di movimento di `ui/motion.ts`. Nessun file importa da `apps/brm-game/` (§5.5). Come nel gioco, questi confini si verificano dagli import e non sono imposti da una regola di lint. Inventario dei moduli: [TSD](./TSD.md) §13.5.
 
 ### 5.2 Avvio e composizione dei moduli
 
-Uno script in linea nel `<head>` di `index.html` aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), `mountBar` (barra in alto), il campo di prova, `decoratePickups`, `decorateSeats` e `decorateIcons`, `mountKeyboard`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
+Uno script in linea nel `<head>` di ogni pagina aggiunge la classe `js` a `<html>` prima che la pagina venga disegnata: gli stili distinguono la pagina con e senza JavaScript da quella classe (§5.6). Poi `src/main.ts` importa font e CSS e chiama, nell'ordine, `mountHero` (apertura), `mountBar` (barra in alto), il campo di prova, `decoratePickups`, `mountArenas`. `main.ts` cerca nella pagina l'elemento di ogni modulo e, se non lo trova, salta quel modulo.
 
 ```mermaid
 flowchart TB
@@ -486,8 +489,11 @@ flowchart TB
   main --> bar["ui/bar.ts: barra"]
   main --> field["board/view.ts: campo di prova"]
   main --> deco["ui/decorate.ts: posti, potenziamenti e icone"]
-  main --> keys["players/keyboard.ts: tastiera"]
   main --> tabs["arenas/tabs.ts: schede delle arene"]
+  html2["giocatori.html<br/>contenuto completo"] --> players["players.ts"]
+  players --> bar
+  players --> deco
+  players --> keys["players/keyboard.ts: tastiera"]
   field --> sim["board/sim.ts: regole"]
   hero --> fx["fx/particles.ts"]
   field --> fx
@@ -498,11 +504,11 @@ flowchart TB
   tabs --> data
 ```
 
-La pagina dell'Avventura ha un ingresso suo, `adventure.ts`, che importa i fogli comuni e i suoi (`adventure.css`, `enemies.css`) e monta solo la barra (`ui/bar.ts`), ancorata al pulsante della sua intestazione: tutto il resto è HTML e CSS. Le due pagine condividono token, stili di base, barra e invito finale, che Vite raccoglie in un file comune.
+Le altre due pagine hanno un ingresso ciascuna e la stessa intestazione (`page-head.css`), al cui pulsante è ancorata la barra (`ui/bar.ts`). `players.ts`, della pagina dei giocatori, importa i fogli comuni e i suoi (`players.css`, `online.css`) e monta barra, posti e icone (`decorateSeats`, `decorateIcons`) e tastiera (`mountKeyboard`). `adventure.ts`, della pagina dell'Avventura, importa i fogli comuni e i suoi (`adventure.css`, `enemies.css`) e monta solo la barra: tutto il resto è HTML e CSS. Le tre pagine condividono token, stili di base, barra e invito finale; ciò che serve a più pagine Vite lo raccoglie in file comuni.
 
 Il campo di prova parla con il resto della pagina attraverso tre funzioni passate da `main.ts`: `say` scrive la riga di stato, `rule` illumina per un momento la regola che il campo ha appena messo in scena, `started` mostra il pulsante «Ricomincia» dopo la prima mossa. Così la vista del campo non conosce la struttura del resto della pagina.
 
-**Indirizzo del gioco.** I collegamenti «Gioca nel browser» sono scritti in `index.html` con un segnaposto `%GAME_URL%`, che un piccolo plugin di `vite.config.ts` sostituisce con `VITE_GAME_URL` in sviluppo e nella build; lo stesso segnaposto scrive, come testo, il link d'invito della stanza d'esempio in «Gioca online». L'indirizzo finisce nell'HTML, non nel JavaScript: i pulsanti funzionano anche senza script. Senza la variabile i pulsanti puntano al dev server del gioco; un valore che non è un URL assoluto ferma build e dev server con un errore. Configurazione: [TSD](./TSD.md) §13.7.
+**Indirizzo del gioco.** I collegamenti «Gioca nel browser» sono scritti nelle pagine con un segnaposto `%GAME_URL%`, che un piccolo plugin di `vite.config.ts` sostituisce con `VITE_GAME_URL` in sviluppo e nella build; lo stesso segnaposto scrive, come testo, il link d'invito della stanza d'esempio in «Gioca online». L'indirizzo finisce nell'HTML, non nel JavaScript: i pulsanti funzionano anche senza script. Senza la variabile i pulsanti puntano al dev server del gioco; un valore che non è un URL assoluto ferma build e dev server con un errore. Configurazione: [TSD](./TSD.md) §13.7.
 
 ### 5.3 Campo di prova
 
@@ -711,7 +717,7 @@ Nelle due app, con configurazioni identiche, lint-staged esegue type check, Pret
 
 ## 9. Vista di deployment
 
-- **Cosa produce la build:** due siti statici indipendenti, uno per app. `apps/brm-game/dist/`: `index.html`, un file JavaScript, un file CSS e i file dei font. `apps/brm-web/dist/`: `index.html` e `avventura.html`, i loro file JavaScript e CSS, i file dei font e gli screenshot WebP. Nessuno dei due ha bisogno dell'altro per funzionare. Il gioco locale non ha bisogno di un server applicativo; il gioco online sì: il relay.
+- **Cosa produce la build:** due siti statici indipendenti, uno per app. `apps/brm-game/dist/`: `index.html`, un file JavaScript, un file CSS e i file dei font. `apps/brm-web/dist/`: `index.html`, `giocatori.html` e `avventura.html`, i loro file JavaScript e CSS, i file dei font e gli screenshot WebP. Nessuno dei due ha bisogno dell'altro per funzionare. Il gioco locale non ha bisogno di un server applicativo; il gioco online sì: il relay.
 - **Il relay:** un processo Node (`node server/start.mjs`, cioè `pnpm serve:brm-game`) che serve la build del gioco e il relay sulla stessa porta, o solo il relay con `RELAY_ONLY=1`. Richiede un host che tenga un processo acceso e accetti WebSocket: un hosting solo statico o di funzioni serverless non basta. Le stanze stanno in memoria, quindi un solo processo; dietro HTTPS il gioco usa `wss://` da solo. Se il gioco è pubblicato altrove, `VITE_NET_URL` alla build indica l'indirizzo del relay ([TSD](./TSD.md) §11). In produzione il relay gira da solo, in un'immagine Docker (`apps/brm-game/Dockerfile`: Node 24, le sole dipendenze di produzione dell'app, `server/` e `src/`, nessuna build) che il Blueprint `render.yaml` pubblica su Render (DD-63); Render ne controlla la salute su `/healthz`.
 - **Percorso di pubblicazione:** libero per entrambi. Con la base relativa `./` ogni build funziona anche da una sottocartella o da un hosting statico (DD-21 per il gioco; `apps/brm-web/vite.config.ts` per la pagina). Le due app si possono pubblicare in posti diversi.
 - **Legame tra le due:** l'indirizzo del gioco è scritto nella pagina al momento della build (DD-54). Pubblicare la pagina richiede quindi di conoscere prima l'indirizzo pubblico del gioco, oggi https://brm-game.vercel.app/ in `apps/brm-web/.env.production`, e di ricostruirla se cambia; l'anteprima nei social (`og:image`, `og:url`) aspetta l'indirizzo pubblico della pagina (B-12).
@@ -822,16 +828,16 @@ La pagina non importa nulla dal gioco (DD-50): ogni modifica a regole, potenziam
 3. Arene: `ARENAS` in `src/content/game.ts`; una `section.arena` con id `arena-<id>`, nome, dimensioni e frase in `index.html`; per un tema nuovo, l'id in `ThemeId` di `src/content/game.ts` e i colori in `THEME_TINTS` di `src/arenas/miniMap.ts`; uno screenshot nuovo nell'elenco di `scripts/screens.mjs`.
 4. Colori dei posti e token: `SEATS` in `src/content/game.ts`, i colori per posto della pagina senza JavaScript in `src/styles/players.css` e i token in `src/styles/tokens.css`.
 5. Grafica del gioco (scena, temi, automi, camera): rigenerare gli screenshot (§8) e rileggere i testi alternativi in `index.html`; se cambia il codice della camera, controllare `scripts/screens.mjs` (PN-10).
-6. Gioco online: se cambiano i testi del menu, della schermata «Gioca online» o della stanza (`T.online`), il codice o il link d'invito, il numero di computer per stanza o l'aspetto della stanza, aggiornare la sezione `#online` di `index.html` e `src/styles/online.css`.
+6. Gioco online: se cambiano i testi del menu, della schermata «Gioca online» o della stanza (`T.online`), il codice o il link d'invito, il numero di computer per stanza, l'aspetto della stanza o il modo di usare il microfono (`T.voice`, RF-32), aggiornare la sezione `#online` di `giocatori.html` e `src/styles/online.css`; se cambiano sala d'attesa, comandi o schemi di tasti, la sezione `#chi-gioca` della stessa pagina e `src/players/keyboard.ts`.
 7. Nemici: se cambiano nomi, frasi, colori o comportamento (`T.enemies`, `ENEMY_COLORS`, `ENEMY`, RF-34), aggiornare le schede della sezione `#nemici` di `avventura.html` e i colori di `src/styles/adventure.css`; per un nemico nuovo anche una scena in `scripts/screens.mjs`; se cambia l'aspetto di un nemico, rigenerare la sua immagine e rileggerne il testo alternativo.
 8. Avventura: se cambiano mondi, mappe, trappole o regole della modalità (`ADVENTURE_WORLDS` di `sim/adventure.ts`, `T.adventure`, `ADVENTURE`, `TRAP`, RF-36, RF-37), aggiornare le schede dei mondi e «Come funziona» in `avventura.html` e i mondi in fila di `avventura.html` e `index.html`; se cambia l'aspetto di una mappa, rigenerare la sua immagine (`world-<n>`) e rileggerne il testo alternativo.
 
 **Aggiungere una sezione alla landing page** (percorsi relativi a `apps/brm-web/`)
 
-1. Scrivere il contenuto in `index.html`, dentro `<main>`: una `section` con un id e `aria-labelledby` sul suo `h2`, senza salti nei livelli dei titoli. Il testo deve leggersi anche senza JavaScript (§5.6).
-2. Stili in un nuovo file di `src/styles/`, importato da `src/main.ts`, con i token di `tokens.css`; aggiungere, se serve, le regole per stampa e colori forzati.
-3. Se la sezione ha un comportamento, un modulo in una cartella di `src/` con una funzione di montaggio chiamata da `boot()` in `src/main.ts`, che non fa nulla se il suo elemento manca e controlla `reducedMotion()` prima di animare.
-4. Se va nella barra, un collegamento nel `nav` della barra della sua pagina (`index.html` o `avventura.html`).
+1. Scrivere il contenuto nella sua pagina (`index.html`, `giocatori.html` o `avventura.html`), dentro `<main>`: una `section` con un id e `aria-labelledby` sul suo `h2`, senza salti nei livelli dei titoli. Il testo deve leggersi anche senza JavaScript (§5.6).
+2. Stili in un nuovo file di `src/styles/`, importato dall'ingresso della pagina (`src/main.ts`, `src/players.ts` o `src/adventure.ts`), con i token di `tokens.css`; aggiungere, se serve, le regole per stampa e colori forzati.
+3. Se la sezione ha un comportamento, un modulo in una cartella di `src/` con una funzione di montaggio chiamata dall'ingresso della pagina (`boot()` in `src/main.ts`), che non fa nulla se il suo elemento manca e controlla `reducedMotion()` prima di animare.
+4. Se va nella barra, un collegamento nel `nav` della barra della sua pagina; le barre della pagina principale e di quella dei giocatori hanno le stesse voci.
 5. Aggiornare il [PRD di `brm-web`](./apps/brm-web/PRD.md) §4, il [PRD](./PRD.md) §4.2 e il [TSD](./TSD.md) §13.1.
 
 **Aggiungere un'app** (percorsi relativi alla root)
