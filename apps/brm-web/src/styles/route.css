@@ -1,5 +1,5 @@
 /*
- * The nine worlds of the adventure, on the home page and at the top of their own: a winding
+ * The ten worlds of the adventure, on the home page and at the top of their own: a winding
  * path of tiles, with Rosso as the pawn (src/adventure/path.ts).
  */
 
@@ -39,8 +39,12 @@
   grid-area: 3 / 3;
 }
 
+.route__stop:nth-child(10) {
+  grid-area: 4 / 3;
+}
+
 /* The path between one tile and the next. */
-.route__stop:not(:nth-child(9))::before {
+.route__stop:not(:nth-child(10))::before {
   content: '';
   position: absolute;
   top: calc(50% - 0.45rem);
@@ -57,7 +61,8 @@
 }
 
 .route__stop:nth-child(3)::before,
-.route__stop:nth-child(6)::before {
+.route__stop:nth-child(6)::before,
+.route__stop:nth-child(9)::before {
   top: 50%;
   left: calc(50% - 0.45rem);
   width: 0.9rem;
@@ -142,12 +147,13 @@
     hyphens: auto;
   }
 
-  .route__stop:not(:nth-child(9))::before {
+  .route__stop:not(:nth-child(10))::before {
     width: calc(100% + 0.8rem);
   }
 
   .route__stop:nth-child(3)::before,
-  .route__stop:nth-child(6)::before {
+  .route__stop:nth-child(6)::before,
+  .route__stop:nth-child(9)::before {
     width: 0.9rem;
   }
 
@@ -170,4 +176,60 @@
   max-width: 66rem;
   margin: 0 auto;
   padding: 3.4rem var(--gutter) 4.4rem;
+}
+
+/* There is room for five tiles in a row: there and back, with no tile left over. */
+@media (min-width: 58rem) {
+  .page-head__route {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-width: 78rem;
+  }
+
+  .page-head__route .route__stop:nth-child(-n + 5) {
+    grid-area: 1 / auto;
+  }
+
+  .page-head__route .route__stop:nth-child(6) {
+    grid-area: 2 / 5;
+  }
+
+  .page-head__route .route__stop:nth-child(7) {
+    grid-area: 2 / 4;
+  }
+
+  .page-head__route .route__stop:nth-child(8) {
+    grid-area: 2 / 3;
+  }
+
+  .page-head__route .route__stop:nth-child(9) {
+    grid-area: 2 / 2;
+  }
+
+  .page-head__route .route__stop:nth-child(10) {
+    grid-area: 2 / 1;
+  }
+
+  .page-head__route .route__stop:nth-child(-n + 4)::before {
+    top: calc(50% - 0.45rem);
+    right: auto;
+    left: 50%;
+    width: calc(100% + 1.5rem);
+    height: 0.9rem;
+  }
+
+  .page-head__route .route__stop:nth-child(5)::before {
+    top: 50%;
+    right: auto;
+    left: calc(50% - 0.45rem);
+    width: 0.9rem;
+    height: calc(100% + 1.9rem);
+  }
+
+  .page-head__route .route__stop:nth-child(n + 6):not(:nth-child(10))::before {
+    top: calc(50% - 0.45rem);
+    right: 50%;
+    left: auto;
+    width: calc(100% + 1.5rem);
+    height: 0.9rem;
+  }
 }

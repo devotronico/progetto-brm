@@ -473,6 +473,10 @@ kbd {
   --enemy: #cfeaff;
 }
 
+[data-enemy='mole'] {
+  --enemy: #b9825a;
+}
+
 [data-enemy='mummy'] {
   --enemy: #e6c98a;
 }

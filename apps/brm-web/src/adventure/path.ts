@@ -1,4 +1,4 @@
-/** The nine worlds as a board game: a winding path of tiles, with Rosso as the pawn. */
+/** The ten worlds as a board game: a winding path of tiles, with Rosso as the pawn. */
 import { reducedMotion } from '../ui/motion';
 
 /** From one tile to the next, in ms: as the transition of .pawn (src/styles/route.css). */

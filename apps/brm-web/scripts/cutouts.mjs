@@ -8,7 +8,7 @@
  *                                             pillar, wall, charges, automata), for src/hero
  *   cutouts/wall.webp              128x150    one block of the border wall, repeated between
  *                                             the sections
- *   tiles/world-<n>.webp           560x315    the screenshots of the nine worlds, small, for the
+ *   tiles/world-<n>.webp           560x315    the screenshots of the ten worlds, small, for the
  *                                             path of the adventure
  *
  * It runs inside the game's screenshot harness, which serves brm-game with Vite: the page
@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/assets');
-const WORLDS = 9;
+const WORLDS = 10;
 
 /** Runs in the page. Returns { name: dataUrl }. */
 async function draw() {
