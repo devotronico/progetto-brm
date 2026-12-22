@@ -231,7 +231,7 @@ const SHOTS = [
   enemyShot(
     'robot',
     [
-      ['robot', 6, 4, { dir: 1 }],
+      ['robot', 6, 4, { dir: 2 }],
       ['mine', 8, 3],
     ],
     [7.2, 3.6],
