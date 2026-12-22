@@ -170,6 +170,14 @@ const SHEET_FOLD = new Color(0.66, 0.71, 0.9);
 const GHOST_MIST = new Color(0.62, 0.7, 0.98);
 const GHOST_LIGHT = new Color(0.5, 0.68, 1);
 const FESTIVE_RED = new Color(1, 0.18, 0.16);
+const SNOW = new Color(0.93, 0.97, 1);
+const SNOW_SHADE = new Color(0.68, 0.8, 0.95);
+const ICE = new Color(0.55, 0.86, 1);
+const ICE_LIGHT = new Color(0.6, 0.9, 1);
+const CARROT = new Color(1, 0.5, 0.12);
+const WOOL_RED = new Color(0.86, 0.16, 0.18);
+const COAL = new Color(0.08, 0.075, 0.1);
+const TWIG = new Color(0.4, 0.25, 0.14);
 const VAMPIRE_CLOAK = new Color(0.15, 0.11, 0.2);
 const VAMPIRE_LINING = new Color(0.85, 0.12, 0.25);
 const VAMPIRE_ASH = new Color(0.34, 0.29, 0.38);
@@ -1526,6 +1534,284 @@ export class Effects {
   acidBubble(x: number, z: number): void {
     const r = this.rng;
     this.sparks.emit(EMBER, x + r.signed() * 0.3, 0.05, z + r.signed() * 0.3, 0, 0.5 + r.next() * 0.6, 0, ACID, 0.8);
+  }
+
+  /**
+   * A snowman taken out by a blast: lumps of snow flung about in a cloud of powder,
+   * and everything it was dressed with - carrot, twigs, coal, scraps of its wool.
+   */
+  snowmanBurst(x: number, z: number): void {
+    const r = this.rng;
+    const chunk = (
+      shape: 'shard' | 'splinter' | 'nut',
+      color: Color,
+      size: number,
+      y: number,
+      speed: number,
+      life: number,
+    ): void => {
+      const a = r.next() * TAU;
+      this.debris.spawn(
+        shape,
+        x + Math.cos(a) * 0.14,
+        y,
+        z + Math.sin(a) * 0.14,
+        Math.cos(a) * speed,
+        2.6 + r.next() * 3.4,
+        Math.sin(a) * speed,
+        color,
+        size,
+        life,
+      );
+    };
+    for (let i = 0; i < 14; i++) {
+      chunk(
+        'shard',
+        r.next() < 0.65 ? SNOW : SNOW_SHADE,
+        1 + r.next() * 0.9,
+        0.2 + r.next() * 0.7,
+        1 + r.next() * 2.8,
+        1.2,
+      );
+    }
+    chunk('splinter', CARROT, 1.3, 0.9, 1.6, 1.9);
+    for (let i = 0; i < 2; i++) chunk('splinter', TWIG, 1.4, 0.7, 2, 1.7);
+    for (let i = 0; i < 3; i++) chunk('shard', WOOL_RED, 0.9, 1, 1.8, 1.7);
+    for (let i = 0; i < 4; i++) chunk('nut', COAL, 0.5, 0.8, 2, 1.6);
+    for (let i = this.n(16); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.6 + r.next() * 1.8;
+      this.smoke.emit(
+        SMOKE,
+        x + Math.cos(a) * 0.2,
+        0.2 + r.next() * 0.7,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        0.4 + r.next() * 0.9,
+        Math.sin(a) * speed,
+        SNOW,
+        1.1,
+      );
+    }
+    this.iceSparks(x, 0.6, z, 14, 2.4);
+    this.lights.flash(x, 1, z, ICE_LIGHT, 6 * this.flashScale, 0.3);
+    this.shake(0.18);
+  }
+
+  /** Glints of ice thrown out from a point. */
+  private iceSparks(x: number, y: number, z: number, count: number, speed: number): void {
+    const r = this.rng;
+    for (let i = this.n(count); i > 0; i--) {
+      const a = r.next() * TAU;
+      const v = speed * (0.4 + 0.8 * r.next());
+      this.sparks.emit(
+        GLINT,
+        x + r.signed() * 0.12,
+        y + r.signed() * 0.15,
+        z + r.signed() * 0.12,
+        Math.cos(a) * v,
+        0.8 + r.next() * speed,
+        Math.sin(a) * v,
+        ICE_LIGHT,
+        0.9,
+      );
+    }
+  }
+
+  /** Powder kicked up from the floor: a snowman landing from a hop, feet sliding over ice. */
+  snowPuff(x: number, z: number, amount: number): void {
+    const r = this.rng;
+    for (let i = this.n(amount); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.5 + r.next() * 0.6;
+      this.smoke.emit(
+        DUST,
+        x + Math.cos(a) * 0.22,
+        0.06,
+        z + Math.sin(a) * 0.22,
+        Math.cos(a) * speed,
+        0.25 + r.next() * 0.4,
+        Math.sin(a) * speed,
+        SNOW,
+        0.6,
+      );
+    }
+  }
+
+  /** The powder a snowball sheds as it flies along (dx, dz). */
+  snowTrail(x: number, y: number, z: number, dx: number, dz: number): void {
+    const r = this.rng;
+    this.smoke.emit(
+      DUST,
+      x + r.signed() * 0.05,
+      y + r.signed() * 0.05,
+      z + r.signed() * 0.05,
+      -dx * 0.5 + r.signed() * 0.25,
+      -0.1 + r.next() * 0.3,
+      -dz * 0.5 + r.signed() * 0.25,
+      SNOW,
+      0.45,
+    );
+    if (r.next() < 0.5) this.sparks.emit(GLINT, x, y, z, r.signed() * 0.6, 0.4, r.signed() * 0.6, ICE_LIGHT, 0.55);
+  }
+
+  /** A snowball flying along (dx, dz) bursts: a splash of snow thrown back, or a puff of steam when a flame `melted` it. */
+  snowballBurst(x: number, y: number, z: number, dx: number, dz: number, melted: boolean): void {
+    const r = this.rng;
+    if (melted) {
+      for (let i = this.n(7); i > 0; i--) {
+        this.smoke.emit(
+          SMOKE,
+          x + r.signed() * 0.15,
+          y,
+          z + r.signed() * 0.15,
+          r.signed() * 0.5,
+          1.2,
+          r.signed() * 0.5,
+          PUFF_WHITE,
+          0.7,
+        );
+      }
+      for (let i = this.n(6); i > 0; i--) {
+        this.smoke.emit(DROPLET, x, y, z, r.signed() * 1.6, 1 + r.next(), r.signed() * 1.6, WATER, 0.7);
+      }
+      return;
+    }
+    for (let i = this.n(11); i > 0; i--) {
+      const side = r.signed();
+      const back = 0.4 + r.next() * 1.6;
+      this.smoke.emit(
+        DUST,
+        x,
+        y + r.signed() * 0.1,
+        z,
+        -dx * back + dz * side * 1.8,
+        0.4 + r.next() * 1.5,
+        -dz * back + dx * side * 1.8,
+        SNOW,
+        0.9,
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const side = r.signed();
+      this.debris.spawn(
+        'shard',
+        x,
+        y,
+        z,
+        -dx * (0.6 + r.next()) + dz * side * 1.6,
+        1.4 + r.next() * 1.6,
+        -dz * (0.6 + r.next()) + dx * side * 1.6,
+        SNOW,
+        0.5 + r.next() * 0.3,
+        0.8,
+      );
+    }
+    this.iceSparks(x, y, z, 6, 1.6);
+  }
+
+  /** An automaton caught by a snowball: frost shoots up around it as the block of ice closes. */
+  freeze(x: number, z: number): void {
+    const r = this.rng;
+    const count = Math.max(10, this.n(20));
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU;
+      this.sparks.emit(
+        GLINT,
+        x + Math.cos(a) * 0.42,
+        0.1 + r.next() * 0.9,
+        z + Math.sin(a) * 0.42,
+        Math.cos(a) * 0.6,
+        1.2 + r.next() * 1.6,
+        Math.sin(a) * 0.6,
+        i % 3 === 0 ? PUFF_WHITE : ICE_LIGHT,
+        1.2,
+      );
+    }
+    this.snowPuff(x, z, 6);
+    this.lights.flash(x, 1, z, ICE_LIGHT, 6 * this.flashScale, 0.3);
+  }
+
+  /** The block of ice around an automaton flying to pieces. */
+  iceShatter(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 11; i++) {
+      const a = r.next() * TAU;
+      const speed = 1.4 + r.next() * 2.2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.32,
+        0.2 + r.next() * 0.8,
+        z + Math.sin(a) * 0.32,
+        Math.cos(a) * speed,
+        1.6 + r.next() * 2.6,
+        Math.sin(a) * speed,
+        r.next() < 0.7 ? ICE : SNOW,
+        0.8 + r.next() * 0.6,
+        0.9 + r.next() * 0.5,
+      );
+    }
+    this.iceSparks(x, 0.6, z, 16, 2.6);
+    this.shake(0.05);
+  }
+
+  /** A slab of ice melted by a blast: splinters of it and a cloud of steam. */
+  iceBreak(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = 0; i < 6; i++) {
+      const a = r.next() * TAU;
+      const speed = 1 + r.next() * 2;
+      this.debris.spawn(
+        'shard',
+        x + Math.cos(a) * 0.2,
+        0.1,
+        z + Math.sin(a) * 0.2,
+        Math.cos(a) * speed,
+        2 + r.next() * 2.2,
+        Math.sin(a) * speed,
+        ICE,
+        0.7 + r.next() * 0.4,
+        0.9,
+      );
+    }
+    for (let i = this.n(6); i > 0; i--) {
+      this.smoke.emit(
+        SMOKE,
+        x + r.signed() * 0.3,
+        0.1,
+        z + r.signed() * 0.3,
+        r.signed() * 0.4,
+        1,
+        r.signed() * 0.4,
+        PUFF_WHITE,
+        0.8,
+      );
+    }
+    this.iceSparks(x, 0.15, z, 7, 1.8);
+  }
+
+  /** Under the feet of an automaton sliding along (dx, dz): shavings of ice thrown to its sides. */
+  iceSpray(x: number, z: number, dx: number, dz: number): void {
+    const r = this.rng;
+    const side = r.next() < 0.5 ? -1 : 1;
+    this.sparks.emit(
+      GLINT,
+      x - dx * 0.2 + dz * side * 0.12,
+      0.06,
+      z - dz * 0.2 + dx * side * 0.12,
+      -dx * 0.8 + dz * side * 1.4,
+      0.7 + r.next() * 0.8,
+      -dz * 0.8 + dx * side * 1.4,
+      ICE_LIGHT,
+      0.8,
+    );
+    if (r.next() < 0.5) this.snowPuff(x - dx * 0.2, z - dz * 0.2, 1);
+  }
+
+  /** A glint on a slab of ice. */
+  iceGlint(x: number, z: number): void {
+    const r = this.rng;
+    this.sparks.emit(GLINT, x + r.signed() * 0.3, 0.06, z + r.signed() * 0.3, 0, 0.12, 0, PUFF_WHITE, 0.8);
   }
 
   /** The shield bubble bursting: a ring of pale shards of light. */

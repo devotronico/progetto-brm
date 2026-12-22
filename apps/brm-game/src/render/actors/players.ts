@@ -1,6 +1,7 @@
 /**
  * The players: one tin automaton per participant, animated from the state
- * (position, facing, shield, invulnerability, zombie spell, death) and from visual time
+ * (position, facing, shield, invulnerability, zombie spell, the ice a snowball shuts it in,
+ * the slide on a slab of ice, death) and from visual time
  * (walk cycle, idle bob, blinking, squash, tumbling, the victory dance).
  */
 import {
@@ -13,15 +14,17 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Vector3,
+  type BufferGeometry,
   type Scene,
 } from 'three';
 import { TICK_RATE } from '../../config';
-import type { DeathCause, Dir, GameEvent, GameState } from '../../sim/types';
+import { DIR_DX, DIR_DY, type DeathCause, type Dir, type GameEvent, type GameState } from '../../sim/types';
 import { angleDelta, clamp, damp, easeOutBack, lerp, smoothstep, TAU, type Rng } from '../core/math';
 import type { SeatColors } from '../core/seats';
 import type { Effects } from '../fx/effects';
 import { DOOMED_SINK, fallDepth, type ArenaView } from '../world/arena';
 import { AUTOMATON, buildAutomaton, disposeAutomaton, type AutomatonModel } from './automaton';
+import { buildIceBlock } from './snowman';
 
 /** Heading of each sim direction (Up, Right, Down, Left): the model faces +Z at rest. */
 const FACING_YAW: readonly number[] = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
@@ -70,6 +73,15 @@ const _black = new Color(0, 0, 0);
 const ZOMBIE_EYES = new Color(2.2, 0.25, 0.15);
 /** Ticks before the acid finishes a zombie automaton off from which it flickers back to itself, faster over the last second. */
 const DOOM_WARNING_TICKS = 180;
+/** An automaton shut in ice: its paint through the blue of the block, its lamps low. */
+const FROZEN_SKIN = new Color(0.62, 0.86, 1.1);
+const FROZEN_GLOW = new Color(0.02, 0.1, 0.17);
+const FROZEN_EYES = new Color(0.35, 0.8, 1.1);
+/** Seconds the block of ice takes to close, and the last ticks before it breaks, in which it shakes. */
+const FREEZE_SECONDS = 0.22;
+const THAW_WARNING_TICKS = 32;
+/** Seconds between two sprays of ice from under the feet of an automaton that slides. */
+const SPRAY_SECONDS = 0.035;
 const _axis = new Vector3();
 const _quat = new Quaternion();
 
@@ -84,6 +96,8 @@ class Puppet {
   readonly key: Mesh;
   readonly spinner: Mesh | null;
   readonly bubble: Mesh;
+  /** The block of ice around it while it is frozen. */
+  readonly ice: Mesh;
   readonly skin = new MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x4a4a5c });
   readonly glow: MeshBasicMaterial;
   /** The colour of the eye lamps when the automaton is itself. */
@@ -96,6 +110,8 @@ class Puppet {
     seat: SeatColors,
     bubbleGeometry: SphereGeometry,
     bubbleMaterial: ShaderMaterial,
+    iceGeometry: BufferGeometry,
+    iceMaterial: MeshPhongMaterial,
   ) {
     const model = buildAutomaton(seat.look);
     this.model = model;
@@ -136,7 +152,10 @@ class Puppet {
     this.bubble.position.y = AUTOMATON.centerY;
     this.bubble.renderOrder = 24;
     this.bubble.visible = false;
-    this.root.add(this.rig, this.bubble);
+    this.ice = new Mesh(iceGeometry, iceMaterial);
+    this.ice.renderOrder = 23;
+    this.ice.visible = false;
+    this.root.add(this.rig, this.bubble, this.ice);
     this.root.visible = false;
 
     this.solid = [this.body, this.head, this.key, this.feet[0], this.feet[1], this.arms[0], this.arms[1]];
@@ -183,6 +202,14 @@ interface Actor {
   zombie: number;
   ghoul: number;
   dripIn: number;
+  /** Ticks left in the ice (state), seconds since it closed, and the visual time everything in it stopped at. */
+  frozen: number;
+  frostAge: number;
+  frostTime: number;
+  /** Is it sliding on ice (state), and how much it looks like it right now (0..1). */
+  sliding: boolean;
+  slide: number;
+  sprayIn: number;
   seed: number;
   dancing: boolean;
   danceTime: number;
@@ -195,6 +222,8 @@ interface Actor {
 }
 
 export class PlayersView {
+  /** Reduced motion: the ice does not shake before it breaks. */
+  calm = false;
   private readonly scene: Scene;
   private readonly effects: Effects;
   private readonly rng: Rng;
@@ -206,6 +235,17 @@ export class PlayersView {
     fragmentShader: BUBBLE_FRAGMENT,
     uniforms: { uTime: { value: 0 }, uColor: { value: new Color(0x8fe9ff) } },
     transparent: true,
+    depthWrite: false,
+  });
+  private readonly iceGeometry = buildIceBlock();
+  private readonly iceMaterial = new MeshPhongMaterial({
+    vertexColors: true,
+    color: 0x8fd8ff,
+    emissive: new Color(0.02, 0.1, 0.17),
+    specular: 0xffffff,
+    shininess: 130,
+    transparent: true,
+    opacity: 0.46,
     depthWrite: false,
   });
   private readonly haze = new Color();
@@ -241,7 +281,14 @@ export class PlayersView {
           this.scene.remove(puppet.root);
           puppet.dispose();
         }
-        puppet = new Puppet(seat.look.slot, seat, this.bubbleGeometry, this.bubbleMaterial);
+        puppet = new Puppet(
+          seat.look.slot,
+          seat,
+          this.bubbleGeometry,
+          this.bubbleMaterial,
+          this.iceGeometry,
+          this.iceMaterial,
+        );
         puppet.setShadows(this.shadows);
         this.puppets[p.index] = puppet;
         this.scene.add(puppet.root);
@@ -254,6 +301,7 @@ export class PlayersView {
       puppet.rig.scale.setScalar(1);
       puppet.root.visible = p.alive;
       puppet.bubble.visible = false;
+      puppet.ice.visible = false;
       this.actors.push({
         puppet,
         seat,
@@ -277,6 +325,12 @@ export class PlayersView {
         zombie: p.zombieTicks,
         ghoul: p.zombieTicks > 0 ? 1 : 0,
         dripIn: 0,
+        frozen: p.frozenTicks,
+        frostAge: FREEZE_SECONDS,
+        frostTime: 0,
+        sliding: p.slideDir !== null,
+        slide: 0,
+        sprayIn: 0,
         seed: this.rng.next() * 10,
         dancing: false,
         danceTime: 0,
@@ -303,6 +357,9 @@ export class PlayersView {
       actor.speed = Math.min(7, Math.hypot(actor.x - actor.prevX, actor.y - actor.prevY) * TICK_RATE);
       actor.invuln = p.invulnTicks;
       actor.zombie = p.zombieTicks;
+      if (actor.frozen === 0 && p.frozenTicks > 0) actor.frostAge = 0;
+      actor.frozen = p.frozenTicks;
+      actor.sliding = p.slideDir !== null;
       if (actor.phase === 'alive') {
         if (actor.shield && !p.shield && p.alive) {
           actor.bubble = 0;
@@ -318,6 +375,12 @@ export class PlayersView {
         if (actor) actor.squash = 0;
       } else if (event.type === 'playerZombified') {
         this.effects.puddleBurst(arena.cellX(event.cx), arena.cellZ(event.cy), false);
+      } else if (event.type === 'playerFrozen') {
+        this.effects.freeze(arena.cellX(event.x), arena.cellZ(event.y));
+      } else if (event.type === 'playerThawed') {
+        this.effects.iceShatter(arena.cellX(event.x), arena.cellZ(event.y));
+      } else if (event.type === 'playerSlipped') {
+        this.effects.snowPuff(arena.cellX(event.cx), arena.cellZ(event.cy), 4);
       } else if (event.type === 'playerTeleported') {
         const actor = this.actors[event.player];
         if (actor) {
@@ -344,6 +407,9 @@ export class PlayersView {
     actor.puppet.bubble.visible = false;
     const wx = arena.cellX(actor.x);
     const wz = arena.cellZ(actor.y);
+    // Whatever takes a frozen automaton takes the ice to pieces too.
+    if (actor.puppet.ice.visible) this.effects.iceShatter(wx, wz);
+    actor.puppet.ice.visible = false;
     if (cause !== 'fall') {
       actor.phase = 'gone';
       actor.puppet.root.visible = false;
@@ -386,9 +452,19 @@ export class PlayersView {
     return true;
   }
 
-  /** How every automaton is drawn right now (for the sandbox checks): world position, visibility, shield. */
-  probe(): { phase: string; shown: boolean; x: number; y: number; z: number; shield: boolean; zombie: number }[] {
-    return this.actors.map(({ phase, puppet, ghoul }) => ({
+  /** How every automaton is drawn right now (for the sandbox checks): world position, visibility, shield, ice, slide. */
+  probe(): {
+    phase: string;
+    shown: boolean;
+    x: number;
+    y: number;
+    z: number;
+    shield: boolean;
+    zombie: number;
+    ice: boolean;
+    slide: number;
+  }[] {
+    return this.actors.map(({ phase, puppet, ghoul, slide }) => ({
       phase,
       shown: puppet.root.visible && puppet.rig.visible,
       x: puppet.root.position.x,
@@ -396,6 +472,8 @@ export class PlayersView {
       z: puppet.root.position.z,
       shield: puppet.bubble.visible,
       zombie: ghoul,
+      ice: puppet.ice.visible,
+      slide,
     }));
   }
 
@@ -410,16 +488,22 @@ export class PlayersView {
     }
   }
 
-  private updateAlive(actor: Actor, wx: number, wz: number, dt: number, time: number): void {
+  private updateAlive(actor: Actor, wx: number, wz: number, dt: number, clock: number): void {
     const { puppet } = actor;
+    // Shut in ice it stops as it was, down to its clockwork.
+    const iced = actor.frozen > 0;
+    if (!iced) actor.frostTime = clock;
+    const time = iced ? actor.frostTime : clock;
     const { rig, head, eyes, feet, arms, key, spinner, bubble } = puppet;
     const dancing = actor.dancing;
 
+    actor.slide = damp(actor.slide, actor.sliding ? 1 : 0, 16, dt);
+    const slide = actor.slide;
     const targetYaw = dancing ? Math.sin(actor.danceTime * 2.6) * 0.55 : FACING_YAW[actor.facing]!;
     const turn = angleDelta(actor.yaw, targetYaw);
     actor.yaw += turn * (1 - Math.exp(-18 * dt));
-    actor.stride = damp(actor.stride, actor.moving && !dancing ? 1 : 0, 14, dt);
-    actor.walk += actor.speed * dt * STRIDE_RATE;
+    actor.stride = damp(actor.stride, actor.moving && !dancing && !actor.sliding ? 1 : 0, 14, dt);
+    if (!actor.sliding) actor.walk += actor.speed * dt * STRIDE_RATE;
     actor.squash += dt;
     const stride = actor.stride;
     const step = Math.sin(actor.walk);
@@ -461,10 +545,28 @@ export class PlayersView {
       }
     }
 
+    if (iced) {
+      puppet.skin.color.multiply(FROZEN_SKIN);
+      puppet.skin.emissive.add(FROZEN_GLOW);
+      puppet.glow.color.copy(FROZEN_EYES);
+    }
+    this.updateIce(actor, dt, clock);
+
+    // Sliding on ice: feet together, leaning back, arms flung out for balance.
+    lean -= 0.3 * slide;
+    const wobble = Math.sin(time * 19 + actor.seed) * slide;
+    if (actor.sliding) {
+      actor.sprayIn -= dt;
+      if (actor.sprayIn <= 0) {
+        actor.sprayIn = SPRAY_SECONDS;
+        this.effects.iceSpray(wx, wz, DIR_DX[actor.facing]!, DIR_DY[actor.facing]!);
+      }
+    }
+
     puppet.root.position.set(wx, 0, wz);
     puppet.root.rotation.y = actor.yaw;
     rig.position.y = hop;
-    rig.rotation.set(lean, 0, step * 0.055 * stride + Math.sin(time * 2.1 + actor.seed) * 0.09 * ghoul);
+    rig.rotation.set(lean, 0, step * 0.055 * stride + Math.sin(time * 2.1 + actor.seed) * 0.09 * ghoul + wobble * 0.07);
     rig.scale.set(1 + 0.2 * q, 1 - 0.3 * q, 1 + 0.2 * q);
 
     feet[0].position.z = step * 0.1 * stride;
@@ -474,8 +576,9 @@ export class PlayersView {
     const wave = dancing ? Math.sin(actor.danceTime * 10.8) * 0.35 : 0;
     const reach = -1.45 * ghoul;
     const swing = 0.75 * stride * (1 - 0.8 * ghoul);
-    arms[0].rotation.set(reach - step * swing, 0, -raise * (2.5 + wave));
-    arms[1].rotation.set(reach + step * swing, 0, raise * (2.5 - wave));
+    const balance = 1.75 * slide;
+    arms[0].rotation.set(reach - step * swing, 0, -raise * (2.5 + wave) - balance - wobble * 0.4);
+    arms[1].rotation.set(reach + step * swing, 0, raise * (2.5 - wave) + balance - wobble * 0.4);
 
     // The head is tipped back a little so that the face shows from the high camera.
     head.rotation.set(
@@ -483,10 +586,11 @@ export class PlayersView {
       clamp(turn * 0.35, -0.5, 0.5),
       Math.sin(time * 1.3 + actor.seed * 3) * 0.035 * (1 - stride) + step * 0.045 * stride,
     );
-    key.rotation.z += dt * (1.1 + 13 * stride + (dancing ? 16 : 0));
-    if (spinner) spinner.rotation.y += dt * (5 + 24 * stride + (dancing ? 26 : 0));
-
-    actor.blinkIn -= dt;
+    if (!iced) {
+      key.rotation.z += dt * (1.1 + 13 * stride + (dancing ? 16 : 0));
+      if (spinner) spinner.rotation.y += dt * (5 + 24 * stride + (dancing ? 26 : 0));
+      actor.blinkIn -= dt;
+    }
     if (actor.blinkIn <= 0) {
       actor.blinkIn = 1.6 + this.rng.next() * 3.2;
       actor.blink = 0.13;
@@ -505,6 +609,21 @@ export class PlayersView {
     // Invulnerability after a broken shield: the automaton flickers.
     rig.visible = actor.invuln === 0 || ((actor.invuln >> 2) & 1) === 0;
     this.effects.blobs.add(wx, wz, 0.74 - hop * 0.8);
+  }
+
+  /** The block of ice: it snaps shut, and shakes as it is about to break. */
+  private updateIce(actor: Actor, dt: number, time: number): void {
+    const { ice } = actor.puppet;
+    actor.frostAge += dt;
+    ice.visible = actor.frozen > 0;
+    if (!ice.visible) return;
+    const late = actor.frozen < THAW_WARNING_TICKS ? 1 - actor.frozen / THAW_WARNING_TICKS : 0;
+    const close = easeOutBack(Math.min(1, actor.frostAge / FREEZE_SECONDS));
+    const s = 0.6 + 0.4 * close;
+    ice.scale.set(s, s * (1 + 0.02 * late), s);
+    const shake = this.calm ? 0 : late * 0.022;
+    ice.position.set(Math.sin(time * 61 + actor.seed) * shake, 0, Math.cos(time * 53 + actor.seed) * shake);
+    ice.rotation.z = Math.sin(time * 47 + actor.seed) * shake * 0.8;
   }
 
   private updateFalling(actor: Actor, wx: number, wz: number, dt: number, time: number, arena: ArenaView): void {
@@ -558,5 +677,7 @@ export class PlayersView {
     this.actors.length = 0;
     this.bubbleGeometry.dispose();
     this.bubbleMaterial.dispose();
+    this.iceGeometry.dispose();
+    this.iceMaterial.dispose();
   }
 }

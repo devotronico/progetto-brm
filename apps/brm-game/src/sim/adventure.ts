@@ -1,5 +1,5 @@
 /**
- * The adventure: eight worlds of three maps each, played in order by up to four
+ * The adventure: nine worlds of three maps each, played in order by up to four
  * players on the same side. Every world has its enemy, its theme, its trap and
  * its music (the music track is named after the theme); every map is 21 × 17
  * cells and has an enemy generator (see ADVENTURE in types.ts).
@@ -8,8 +8,8 @@
  *   'G'  the enemy generator (on floor)
  *   'e'  an enemy of the world, at the start
  *   'T'  a cell trap of the world (hands, chandelier, sand, beam), on floor
- *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, lance, laser) on a wall,
- *        striking towards the arrow
+ *   '^' '>' 'v' '<'  a line trap of the world (rocket, fire, avalanche, lance, laser)
+ *        on a wall, striking towards the arrow
  * and turned into plain ArenaDefs here. Plain data and pure functions: the relay
  * imports this file (for the number of maps), so no enums or namespaces.
  * tests/sim/adventure.test.ts checks every map.
@@ -426,6 +426,87 @@ const WORLD_SOURCES: readonly WorldSource[] = [
           '#.#.#.####-####.#.#.#',
           '>------.......------<',
           '#.#.#.#.#.#.#.#.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+    ],
+  },
+  {
+    theme: 'montagna',
+    name: 'La Montagna Innevata',
+    blurb: 'Baite, abeti e pupazzi di neve che gelano: occhio alle valanghe.',
+    enemy: 'snowman',
+    trap: 'avalanche',
+    maps: [
+      {
+        name: 'Il rifugio',
+        hp: 4,
+        crateDensity: 0.55,
+        rows: [
+          '####v###########v####',
+          '#...-.....-.....-...#',
+          '#.#.-.#.#-G-#.#.-.#.#',
+          '#...-...e.-.e...-...#',
+          '#.#.-.#.##.##.#.-.#.#',
+          '#...-...........-...#',
+          '#.#.-.#########.-.#.#',
+          '#.....#...e...#.....#',
+          '#.#.#....###....#.#.#',
+          '#.....#.......#.....#',
+          '#.#.#.####.####.#.#.#',
+          '>------.......------<',
+          '#.#.#.#.#.#.#.#.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'Il lago ghiacciato',
+        hp: 4,
+        crateDensity: 0.6,
+        rows: [
+          '#####################',
+          '#.........-.........#',
+          '#.#.#.#.#-G-#.#.#.#.#',
+          '#....e....-....e....#',
+          '#.#.#.##.---.##.#.#.#',
+          '>------.-----.------<',
+          '#.#.#..-------..#.#.#',
+          '#.....----#----.....#',
+          '#.#.#.---e-e---.#.#.#',
+          '#.....----#----.....#',
+          '#.#.#..-------..#.#.#',
+          '>------.-----.------<',
+          '#.#.#.##.---.##.#.#.#',
+          '#.....---------.....#',
+          '#.#.#.#-#-#-#-#.#.#.#',
+          '#......3-1-2-4......#',
+          '#####################',
+        ],
+      },
+      {
+        name: 'La vetta',
+        hp: 5,
+        crateDensity: 0.6,
+        rows: [
+          '######v#######v######',
+          '#.....-.......-.....#',
+          '#.#.#.-.##-##.-.#.#.#',
+          '#.....-.#---#.-.....#',
+          '#.#.#.-.#-G-#.-.#.#.#',
+          '#.e...-...-...-...e.#',
+          '#.#.##-##.#.##-##.#.#',
+          '#....e....-....e....#',
+          '#.#.#.#.##.##.#.#.#.#',
+          '>------...e...------<',
+          '#.#.#.#.##.##.#.#.#.#',
+          '>------.......------<',
+          '#.###.#.#.#.#.#.###.#',
           '#.....---------.....#',
           '#.#.#.#-#-#-#-#.#.#.#',
           '#......3-1-2-4......#',

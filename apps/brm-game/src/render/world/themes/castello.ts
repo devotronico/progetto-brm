@@ -1,5 +1,5 @@
 /**
- * "Castello" (world 7 of the adventure, the vampires): the ward of a castle in
+ * "Castello" (world 8 of the adventure, the vampires): the ward of a castle in
  * the Carpathians under a blood-red moon. Grey flagstones carved with a gothic
  * rose, battlements for border walls, little chapels with stained-glass lancets
  * for pillars, mahogany coffins for crates; around it the wall of the keep with

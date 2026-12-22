@@ -7,6 +7,8 @@
  *   rocket (napoli)       a rack of firework tubes on a wall: a rocket streaks down
  *                         the line and a shower of coloured stars rains on it
  *   fire   (fiaba)        a stone dragon's head on a wall, breathing a jet of fire
+ *   avalanche (montagna)  snow heaped behind a fence on a wall: it swells, crumbles,
+ *                         breaks loose and comes down the whole line
  *   sand   (deserto)      a patch of quicksand that whirls and opens a pit
  *   beam   (astronave)    a landing pad; a small saucer comes down and beams it
  *   lance  (castello)     a suit of armour in a niche of a wall: it draws its lance
@@ -17,7 +19,7 @@
  * the exact cells it is about to strike are marked with hazard stripes in the
  * trap's colour that grow brighter and blink faster; while it strikes the
  * lethal effect covers those cells, outlined by a glowing border. Line traps
- * (rocket, fire, lance, laser) stand on the face of their wall cell.
+ * (rocket, fire, avalanche, lance, laser) stand on the face of their wall cell.
  */
 import {
   AdditiveBlending,
@@ -79,6 +81,13 @@ const LANCE_TIP = 0.94;
 const LANCE_DRAW = 0.14;
 const LANCE_THRUST = 0.09;
 const LANCE_RETURN = 0.5;
+/** The snow on its fence: how far the heap sticks out of the wall's face. */
+const DRIFT_TIP = 0.86;
+/** Seconds the avalanche takes to run down the line, and to settle and melt away after it. */
+const AVALANCHE_RUN = 0.2;
+const AVALANCHE_SETTLE = 0.45;
+/** Cells a front of snow takes to rise to its full height. */
+const AVALANCHE_FRONT = 0.8;
 /** Seconds the rocket takes to streak down the whole line. */
 const ROCKET_FLIGHT = 0.16;
 /** The fuse of the firework tubes, from where it enters them to its loose end (it burns from the end). */
@@ -106,6 +115,7 @@ const HAZARD: Readonly<Record<TrapKind, Color>> = {
   chandelier: new Color(1.3, 0.92, 0.36),
   rocket: new Color(1.3, 0.3, 1.05),
   fire: new Color(1.35, 0.45, 0.08),
+  avalanche: new Color(0.35, 0.85, 1.45),
   sand: new Color(1.15, 0.72, 0.22),
   beam: new Color(0.3, 1.0, 1.3),
   lance: new Color(1.02, 1.02, 1.42),
@@ -117,6 +127,7 @@ const HAZARD_Y: Readonly<Record<TrapKind, number>> = {
   chandelier: 0.018,
   rocket: 0.012,
   fire: 0.012,
+  avalanche: 0.012,
   sand: 0.018,
   beam: 0.018,
   lance: 0.012,
@@ -131,6 +142,8 @@ const CRYSTAL_GLOW = new Color(0.72, 0.84, 1);
 const BEAM_GLOW = new Color(0.45, 1, 1);
 const FIRE_GLOW = new Color(1, 0.55, 0.15);
 const LASER_GLOW = new Color(1, 0.1, 0.16);
+const POWDER = new Color(0.93, 0.97, 1);
+const FROST_SPARK = new Color(0.6, 0.88, 1);
 const VISOR_GLOW = new Color(1, 0.12, 0.14);
 const STEEL_SPARK = new Color(0.86, 0.88, 1);
 const ROCKET_GLOW = new Color(1, 0.74, 0.3);
@@ -572,6 +585,10 @@ interface TrapModels {
   readonly dragonEyes: BufferGeometry;
   readonly jet: BufferGeometry;
   readonly jetCore: BufferGeometry;
+  // avalanche
+  readonly fence: BufferGeometry;
+  readonly drift: BufferGeometry;
+  readonly heap: BufferGeometry;
   // lance
   readonly knight: BufferGeometry;
   readonly visor: BufferGeometry;
@@ -724,6 +741,62 @@ function buildKnight(): Pick<TrapModels, 'knight' | 'visor' | 'lanceShaft' | 'la
     visor,
     lanceShaft: mergeParts(shaft),
     lancePoint,
+  };
+}
+
+/**
+ * The fence of an avalanche: stakes and planks on the wall's face with icicles
+ * under them; the drift of snow heaped on it (origin on the wall's face, at the
+ * height of the mouth, so that it can swell); a heap of the avalanche, one cell
+ * long: lumps of snow of every size, with a rock and a broken branch in it.
+ */
+function buildAvalanche(): Pick<TrapModels, 'fence' | 'drift' | 'heap'> {
+  const SNOW = 0xf3f8ff;
+  const SNOW_BLUE = 0xd2e3f7;
+  const SNOW_DEEP = 0xa9c6e6;
+  const WOOD = 0x8a5a36;
+  const WOOD_DARK = 0x573621;
+  const ICE = 0xa8e2fa;
+  const Y = MOUTH_Y;
+  const fence = [
+    part(rbox(0.8, 0.05, 0.34, 0.015), WOOD, xf(0, Y - 0.13, 0.63)),
+    part(rbox(0.74, 0.07, 0.035, 0.012), WOOD, xf(0, Y - 0.055, 0.79, 0.12, 0, 0.02)),
+    part(rbox(0.03, 0.2, 0.03, 0.008), WOOD_DARK, xf(-0.27, Y - 0.2, 0.58, -0.8, 0, 0)),
+    part(rbox(0.03, 0.2, 0.03, 0.008), WOOD_DARK, xf(0.27, Y - 0.2, 0.58, -0.8, 0, 0)),
+  ];
+  for (const x of [-0.33, 0, 0.33]) fence.push(part(cyl(0.022, 0.026, 0.2, 7), WOOD_DARK, xf(x, Y - 0.06, 0.8)));
+  for (let i = 0; i < 7; i++) {
+    const h = 0.07 + 0.06 * hash2(i, 4);
+    fence.push(part(cyl(0.017, 0, h, 5), ICE, xf(-0.33 + i * 0.11, Y - 0.155 - h / 2, 0.77 + 0.02 * hash2(i, 9))));
+  }
+  const lump = (x: number, y: number, z: number, r: number, color: number, flat = 0.85): BufferGeometry =>
+    part(ball(r, 10, 7), color, xf(x, y, z, 0, x * 9, 0, 1.1, flat, 1));
+  const drift = mergeParts([
+    lump(-0.24, -0.03, 0.13, 0.17, SNOW_BLUE),
+    lump(0.24, -0.02, 0.13, 0.18, SNOW_BLUE),
+    lump(0, 0.02, 0.14, 0.21, SNOW),
+    lump(-0.15, 0.1, 0.1, 0.15, SNOW),
+    lump(0.16, 0.11, 0.09, 0.15, SNOW),
+    lump(0.02, 0.19, 0.07, 0.12, SNOW),
+    lump(-0.31, 0.06, 0.06, 0.1, SNOW),
+    lump(0.32, 0.07, 0.06, 0.09, SNOW),
+    lump(-0.08, -0.04, 0.29, 0.085, SNOW),
+    lump(0.13, -0.05, 0.28, 0.075, SNOW_BLUE),
+  ]);
+  const heap: BufferGeometry[] = [];
+  for (let i = 0; i < 17; i++) {
+    const x = (hash2(i, 21) - 0.5) * 0.66;
+    const z = (hash2(i, 22) - 0.5) * 0.86;
+    const r = 0.1 + 0.1 * hash2(i, 23);
+    const y = r * 0.6 + (0.34 - Math.abs(x) * 0.5) * hash2(i, 24);
+    heap.push(lump(x, y, z, r, i % 4 === 0 ? SNOW_DEEP : i % 3 === 0 ? SNOW_BLUE : SNOW, 0.92));
+  }
+  heap.push(part(rbox(0.15, 0.12, 0.13, 0.03), 0x66708a, xf(0.2, 0.3, 0.16, 0.5, 0.4, 0.3)));
+  heap.push(part(cyl(0.014, 0.02, 0.34, 5), WOOD_DARK, xf(-0.17, 0.36, -0.14, 0.7, 0.3, 0.9)));
+  return {
+    fence: shadeVertical(mergeParts(fence), Y - 0.28, Y + 0.02, 0.62),
+    drift: shadeVertical(drift, -0.18, 0.2, 0.74),
+    heap: shadeVertical(mergeParts(heap), 0, 0.42, 0.68),
   };
 }
 
@@ -927,6 +1000,7 @@ function buildModels(): TrapModels {
     dragonEyes,
     jet,
     jetCore,
+    ...buildAvalanche(),
     ...buildKnight(),
     turret: shadeVertical(mergeParts(turret), MOUTH_Y - 0.17, MOUTH_Y + 0.17, 0.65),
     turretLens,
@@ -958,9 +1032,14 @@ interface TrapActor {
   rise: number;
   spin: number;
   emitIn: number;
-  /** Rocket and chandelier: seconds since it struck (0 when it is not striking); lance: how far the last thrust went. */
+  /**
+   * Rocket, chandelier and avalanche: seconds since it struck (0 when it is not striking); lance: how
+   * far the last thrust went.
+   */
   clock: number;
   seed: number;
+  /** Avalanche: the cells the last one covered. */
+  covered: number;
 }
 
 /** The parts of the traps that throw a shadow. */
@@ -974,6 +1053,9 @@ const SHADOW_CASTERS = [
   'hands',
   'slabL',
   'slabR',
+  'fence',
+  'drift',
+  'heaps',
   'knight',
   'shaft',
   'point',
@@ -997,6 +1079,12 @@ export class TrapsView {
   private readonly rng: Rng;
   private readonly models = buildModels();
   private readonly solid = new MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x2c2a34 });
+  private readonly snow = new MeshPhongMaterial({
+    vertexColors: true,
+    shininess: 20,
+    specular: 0x3c4c62,
+    emissive: new Color(0.015, 0.025, 0.05),
+  });
   private readonly steel = new MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x8a90a8 });
   private readonly hazardTexture = paintHazard(128);
   private readonly strikeTexture = paintStrikeFrame(128);
@@ -1106,7 +1194,7 @@ export class TrapsView {
       mesh.visible = false;
     }
     traps.forEach((trap) => {
-      const actor = this.build(trap.kind, trap.cx, trap.cy, trap.dir, arena);
+      const actor = this.build(trap.kind, trap.cx, trap.cy, trap.dir, arena, Math.max(state.cols, state.rows));
       actor.stage = trap.stage;
       actor.cells = trap.cells.map(({ cx, cy }) => ({ cx, cy }));
       actor.progress = progressOf(trap.kind, trap.stage, trap.timer);
@@ -1128,7 +1216,8 @@ export class TrapsView {
     return mesh;
   }
 
-  private build(kind: TrapKind, cx: number, cy: number, dir: Dir, arena: ArenaView): TrapActor {
+  /** `longest`: the cells of the longest line a trap can strike on this map. */
+  private build(kind: TrapKind, cx: number, cy: number, dir: Dir, arena: ArenaView, longest: number): TrapActor {
     const m = this.models;
     const root = new Group();
     const line = LINE_TRAPS.includes(kind);
@@ -1268,6 +1357,19 @@ export class TrapsView {
         inner.renderOrder = 6;
         break;
       }
+      case 'avalanche': {
+        add('fence', m.fence, this.solid);
+        add('drift', m.drift, this.snow).position.set(0, MOUTH_Y, 0.5);
+        // The avalanche: a heap of snow for every cell it covers.
+        const heaps = new InstancedMesh(m.heap, this.snow, longest);
+        heaps.instanceMatrix.setUsage(DynamicDrawUsage);
+        heaps.frustumCulled = false;
+        heaps.receiveShadow = true;
+        heaps.visible = false;
+        root.add(heaps);
+        meshes.heaps = heaps;
+        break;
+      }
       case 'lance': {
         add('knight', m.knight, this.steel);
         add('visor', m.visor, glow);
@@ -1312,6 +1414,7 @@ export class TrapsView {
       emitIn: 0,
       clock: 0,
       seed: hash2(cx * 3 + 1, cy * 7 + 2) * 10,
+      covered: 0,
     };
     this.applyShadows(actor);
     return actor;
@@ -1323,6 +1426,7 @@ export class TrapsView {
       actor.glow.dispose();
       actor.strike?.dispose();
       actor.strikeCore?.dispose();
+      if (actor.meshes.heaps instanceof InstancedMesh) actor.meshes.heaps.dispose();
     }
     this.actors = [];
   }
@@ -1373,6 +1477,12 @@ export class TrapsView {
         this.effects.trapSparks(mx, MOUTH_Y, mz, FIRE_GLOW, 4, 0.8);
         break;
       }
+      case 'avalanche': {
+        // The first crumbs come off the drift.
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapDust(mx, mz, POWDER, 4);
+        break;
+      }
       case 'lance': {
         // Iron grates on iron as it couches the lance.
         const [mx, mz] = this.mouth(actor, arena);
@@ -1421,6 +1531,12 @@ export class TrapsView {
         if (!this.calm) this.effects.shake(0.06);
         break;
       }
+      case 'avalanche': {
+        const [mx, mz] = this.mouth(actor, arena);
+        this.effects.trapDust(mx, mz, POWDER, 9);
+        if (!this.calm) this.effects.shake(0.1);
+        break;
+      }
       case 'lance':
         // The clash comes when the point reaches the end of the line (updateLance).
         if (!this.calm) this.effects.shake(0.05);
@@ -1461,6 +1577,10 @@ export class TrapsView {
       case 'fire':
         this.effects.trapSparks(x, 0.4, z, FIRE_GLOW, 14, 2);
         break;
+      case 'avalanche':
+        this.effects.trapDust(x, z, POWDER, 16);
+        this.effects.trapSparks(x, 0.4, z, FROST_SPARK, 12, 2);
+        break;
       case 'lance':
         this.effects.trapSparks(x, MOUTH_Y, z, STEEL_SPARK, 10, 2.2);
         this.effects.trapSparks(x, MOUTH_Y, z, VISOR_GLOW, 8, 1.8);
@@ -1478,9 +1598,11 @@ export class TrapsView {
         ? DRAGON_TIP
         : actor.kind === 'rocket'
           ? LAUNCHER_TIP
-          : actor.kind === 'lance'
-            ? LANCE_TIP
-            : TURRET_TIP;
+          : actor.kind === 'avalanche'
+            ? DRIFT_TIP
+            : actor.kind === 'lance'
+              ? LANCE_TIP
+              : TURRET_TIP;
     return [arena.cellX(actor.cx) + DIR_DX[actor.dir]! * tip, arena.cellZ(actor.cy) + DIR_DY[actor.dir]! * tip];
   }
 
@@ -1532,6 +1654,8 @@ export class TrapsView {
         return m.trail?.visible === true;
       case 'fire':
         return m.jet?.visible === true;
+      case 'avalanche':
+        return m.heaps?.visible === true && actor.stage === 'active';
       case 'lance':
         return actor.rise > 0.9;
       case 'laser':
@@ -1567,6 +1691,9 @@ export class TrapsView {
           break;
         case 'fire':
           this.updateFire(actor, dt, time, arena);
+          break;
+        case 'avalanche':
+          this.updateAvalanche(actor, dt, time, arena);
           break;
         case 'lance':
           this.updateLance(actor, dt, time, arena);
@@ -1906,6 +2033,67 @@ export class TrapsView {
    * the whole line in a blink, stays out for as long as it is deadly, and is
    * pulled in again.
    */
+  /**
+   * The snow on the fence swells and trembles in the warning, then its front runs
+   * down the line leaving a heap on every cell; the heaps churn while they are
+   * lethal, sink when it is over, and new snow gathers on the fence.
+   */
+  private updateAvalanche(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
+    const { drift, heaps } = actor.meshes;
+    if (!drift || !(heaps instanceof InstancedMesh)) return;
+    const warning = actor.stage === 'warning';
+    const active = actor.stage === 'active' && actor.cells.length > 0;
+    if (active) actor.covered = Math.min(actor.cells.length, heaps.instanceMatrix.count);
+    actor.clock = active ? actor.clock + dt : 0;
+    // How much of it is there: all of it at once when it comes down, then it settles.
+    actor.rise = active ? 1 : Math.max(0, actor.rise - dt / AVALANCHE_SETTLE);
+    const { covered } = actor;
+    const front = active ? (actor.clock / AVALANCHE_RUN) * (covered + AVALANCHE_FRONT) : covered + AVALANCHE_FRONT;
+    const run = active && front < covered + AVALANCHE_FRONT;
+
+    // The drift: gone with the avalanche, back little by little.
+    const tremble = warning && !this.calm ? Math.sin(time * 46 + actor.seed) * 0.02 * actor.progress : 0;
+    actor.spin = active ? 0 : Math.min(1, actor.spin + dt / 1.6);
+    const heap = 0.25 + 0.75 * easeOutCubic(actor.spin);
+    const swell = warning ? 0.32 * easeOutCubic(actor.progress) : 0;
+    drift.scale.set(heap * (1 + swell * 0.35), heap * (1 + swell), heap * (1 + swell));
+    drift.position.set(tremble, MOUTH_Y + tremble * 0.5, 0.5);
+    drift.rotation.x = swell * 0.35;
+
+    heaps.visible = actor.rise > 0.001 && covered > 0;
+    if (heaps.visible) {
+      const sink = actor.rise * actor.rise * (3 - 2 * actor.rise);
+      for (let i = 0; i < covered; i++) {
+        const up = clamp01((front - i) / AVALANCHE_FRONT);
+        const churn = active && !this.calm ? Math.sin(time * 21 + i * 1.7 + actor.seed) : 0;
+        const crest = run ? Math.max(0, 1 - Math.abs(front - i - 0.6) * 0.8) * 0.35 : 0;
+        const h = Math.max(0.001, up * (0.9 + crest + churn * 0.07) * sink);
+        // Every other heap is turned around, so that they do not look alike.
+        _quat.setFromAxisAngle(_pos.set(0, 1, 0), (i % 2) * Math.PI + churn * 0.05);
+        const wide = Math.max(0.001, (0.5 + 0.5 * up) * (0.6 + 0.4 * sink));
+        _matrix.compose(_pos.set(churn * 0.02, 0, i + 1), _quat, _scale.set(wide, h, Math.max(0.001, up)));
+        heaps.setMatrixAt(i, _matrix);
+      }
+      heaps.count = covered;
+      heaps.instanceMatrix.needsUpdate = true;
+    }
+
+    actor.emitIn -= dt;
+    if (actor.emitIn > 0) return;
+    const dx = DIR_DX[actor.dir]!;
+    const dz = DIR_DY[actor.dir]!;
+    if (warning) {
+      actor.emitIn = 0.24 - 0.16 * actor.progress;
+      const [mx, mz] = this.mouth(actor, arena);
+      this.effects.trapDust(mx, mz, POWDER, 1.2);
+    } else if (active) {
+      // A cloud of powder rolls with the front, then hangs over the whole of it.
+      actor.emitIn = run ? 0.016 : 0.05;
+      const at = run ? Math.min(covered, front) : 0.6 + this.rng.next() * covered;
+      this.effects.trapDust(arena.cellX(actor.cx) + dx * at, arena.cellZ(actor.cy) + dz * at, POWDER, run ? 4 : 1.6);
+    }
+  }
+
   private updateLance(actor: TrapActor, dt: number, time: number, arena: ArenaView): void {
     const { shaft, point } = actor.meshes;
     if (!shaft || !point) return;
@@ -1995,6 +2183,7 @@ export class TrapsView {
     for (const geometry of Object.values(this.models)) geometry.dispose();
     this.solid.dispose();
     this.steel.dispose();
+    this.snow.dispose();
     this.sandMaterial.dispose();
     this.padMaterial.dispose();
     this.rosetteMaterial.dispose();

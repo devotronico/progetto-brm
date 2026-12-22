@@ -247,6 +247,27 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
   });
 
+  it('gets out of the lane of a snowman winding up, and is never frozen', () => {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 9, cy: 5, kind: 'snowman' }] }, { players: 2 });
+    teleport(state, 0, 4, 5);
+    teleport(state, 1, 11, 9).invulnTicks = 1_000_000;
+    state.enemies[0]!.dir = 3;
+    const log = drive(state, difficulty, 3000);
+    expect(log.some((e) => e.type === 'snowmanAiming')).toBe(true);
+    expect(log.filter((e) => e.type === 'playerFrozen' || e.type === 'playerDied')).toEqual([]);
+  });
+
+  it('does not walk onto ice', () => {
+    const state = newGame(FIELD, { players: 2 });
+    teleport(state, 0, 3, 5);
+    teleport(state, 1, 11, 9);
+    dropPickup(state, 'bomb', 7, 5);
+    for (let cy = 1; cy <= 9; cy++) state.ice.push({ cx: 5, cy });
+    const log = drive(state, difficulty, 400);
+    expect(log.filter((e) => e.type === 'playerSlipped' && e.player === 0)).toEqual([]);
+    expect(Math.round(player(state, 0).x)).toBeLessThan(5);
+  });
+
   it('does not walk into a portal', () => {
     const state = newGame(FIELD, { players: 2 });
     teleport(state, 0, 3, 5);

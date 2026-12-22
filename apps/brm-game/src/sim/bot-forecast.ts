@@ -6,7 +6,7 @@
  * burn away and let later blasts through, flames that are already burning, rings
  * about to collapse, acid puddles, the enemies walking about and the slimes about
  * to rise out of their puddles, the souls of the ghosts, the players
- * turned zombie and the robots' mines — and records for each cell when it will be lethal ("spans",
+ * turned zombie, the robots' mines, the snowmen's snowballs and their ice — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
  * forecast is rebuilt without allocating.
@@ -32,6 +32,7 @@ import {
   type EnemyState,
   type GameState,
   type MissileState,
+  type SnowballState,
 } from './types';
 
 /** Lethal spans kept per cell; any further one is merged into its neighbour (the cautious way round). */
@@ -351,7 +352,10 @@ export class BlastForecast {
    * a vampire counts as deadly too: it takes every pickup and is a vampire again. An
    * alien's laser is lethal down the line it aims along when it shoots, and down
    * the lines it looks along once it may take aim again, for a while: the time to
-   * aim and shoot.
+   * aim and shoot. A snowman's snowballs count as deadly too, on the lanes it may
+   * throw down and in flight, for as long as they can freeze the viewer: who stands
+   * frozen next to an enemy, or to a charge, is as good as lost. Ice is kept off like
+   * the portals: who slips on it does not choose where to stop.
    */
   private addEnemies(state: GameState, viewer: number): void {
     const { cols } = state;
@@ -368,6 +372,14 @@ export class BlastForecast {
     }
     for (const s of state.spikes) this.addSpan(s.cy * cols + s.cx, 0, NEVER);
     for (const p of state.portals) this.addSpan(p.cy * cols + p.cx, 0, NEVER);
+    // Who stands on ice already walks off it as off any floor.
+    const under = me ? Math.round(me.y) * cols + Math.round(me.x) : -1;
+    for (const i of state.ice) {
+      if (i.cy * cols + i.cx !== under) this.addSpan(i.cy * cols + i.cx, 0, NEVER);
+    }
+    // Ticks for which no snowball can freeze the viewer: still frozen, or just thawed.
+    const warm = me ? (me.frozenTicks > 0 ? me.frozenTicks + ENEMY.snowman.warmTicks : me.warmTicks) : 0;
+    for (const s of state.snowballs) this.addSnowball(state, s, warm);
     for (const e of state.enemies) {
       // At its fastest, a kind that chases may break into a run at any moment, as far down the lane ahead as it sees.
       const tuning = ENEMY[e.kind];
@@ -377,6 +389,7 @@ export class BlastForecast {
       const through = e.fadeTicks > 0 ? THROUGH_CRATES : e.fades > 0 ? THROUGH_CHARGES : BLOCKED_BY_ALL;
       if (e.kind === 'alien') this.addLaser(state, e);
       if (e.kind === 'robot') this.addLaunches(state, e);
+      if (e.kind === 'snowman') this.addThrows(state, e, warm);
       // A pyramid is solid for as long as the bot can tell.
       if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
       const floor = e.kind === 'zombie' ? spared : 0;
@@ -439,6 +452,43 @@ export class BlastForecast {
         if (k >= ENEMY.robot.minRange - 1) this.addSpan(cell, at, at + SIM.flameTicks);
         cell += stride;
       }
+    }
+  }
+
+  /**
+   * The lanes a snowman may throw down: the one it is aiming along, or ahead and
+   * to its sides once it may take aim again, each cell from when a snowball could
+   * get there; not before relative tick `warm`.
+   */
+  private addThrows(state: GameState, e: EnemyState, warm: number): void {
+    const { cols, grid } = state;
+    const here = Math.round(e.y) * cols + Math.round(e.x);
+    const perCell = TICK_RATE / ENEMY.snowman.snowballSpeed;
+    const aiming = e.aimTicks > 0;
+    const thrown = aiming ? e.aimTicks : e.reloadTicks + ENEMY.snowman.aimTicks;
+    for (const dir of aiming ? [e.dir] : [e.dir, (e.dir + 1) % 4, (e.dir + 3) % 4]) {
+      const stride = DIR_DX[dir]! + DIR_DY[dir]! * cols;
+      let cell = here + stride;
+      for (let k = 1; k <= ENEMY.snowman.sight && grid[cell] === CELL.Empty && this.chargeAt[cell] < 0; k++) {
+        const at = thrown + Math.floor((k - 1) * perCell);
+        const until = at + Math.ceil(perCell * 2) + (aiming ? 0 : ENEMY.snowman.aimTicks);
+        this.addSpan(cell, Math.max(at, warm), until);
+        cell += stride;
+      }
+    }
+  }
+
+  /** A snowball in flight: its lane, each cell while it passes; not before relative tick `warm`. */
+  private addSnowball(state: GameState, s: SnowballState, warm: number): void {
+    const { cols, grid } = state;
+    const stride = DIR_DX[s.dir]! + DIR_DY[s.dir]! * cols;
+    const perCell = TICK_RATE / ENEMY.snowman.snowballSpeed;
+    let cell = Math.round(s.y) * cols + Math.round(s.x);
+    for (let at = 0; ; at += perCell) {
+      this.addSpan(cell, Math.max(0, Math.floor(at - perCell), warm), Math.ceil(at + perCell));
+      const g = grid[cell + stride];
+      if ((g !== CELL.Empty && g !== CELL.Pit) || this.chargeAt[cell + stride] >= 0) return;
+      cell += stride;
     }
   }
 

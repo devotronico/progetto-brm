@@ -44,6 +44,7 @@ export const ENEMY_COLORS: Readonly<Record<EnemyKind, string>> = {
   ghost: '#a3b4ff',
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
+  snowman: '#cfeaff',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
   vampire: '#f0415c',
@@ -92,6 +93,21 @@ const ICONS: Readonly<Record<IconName, string>> = {
     <circle cx="9.6" cy="14.4" r="1" fill="${INK}"/>
     <circle cx="14.4" cy="14.4" r="1" fill="${INK}"/>
     <path d="M10.8 17.7c.8.5 1.6.5 2.4 0" fill="none" stroke="${INK}" stroke-width="1" stroke-linecap="round"/>`,
+
+  // Two balls of snow, a bobble hat, coal eyes, a carrot and a scarf blown aside.
+  snowman: `
+    <circle cx="12" cy="17" r="5.6" fill="currentColor"/>
+    <circle cx="12" cy="9.4" r="4.7" fill="currentColor"/>
+    <path d="M7.4 7.6c.3-3 2.2-4.9 4.6-4.9s4.3 1.9 4.6 4.9z" fill="#ff5a3c"/>
+    <path d="M7 7.7h10" fill="none" stroke="${CREAM}" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="12" cy="2.3" r="1.4" fill="${CREAM}"/>
+    <circle cx="10.1" cy="9.9" r=".85" fill="${INK}"/>
+    <circle cx="13.9" cy="9.9" r=".85" fill="${INK}"/>
+    <path d="M11.8 10.7l5 1.3-5 .7z" fill="#ff9a2e"/>
+    <path d="M7.9 13.4c2.6 1.3 5.6 1.3 8.2 0" fill="none" stroke="#ff5a3c" stroke-width="2" stroke-linecap="round"/>
+    <path d="M15.4 13.9l1.9 3.4" fill="none" stroke="#ff5a3c" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="12" cy="17.2" r=".7" fill="${INK}"/>
+    <circle cx="12" cy="19.8" r=".7" fill="${INK}"/>`,
 
   // A head wrapped in bandages, two glowing eyes in the gap.
   mummy: `

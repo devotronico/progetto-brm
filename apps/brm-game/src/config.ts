@@ -57,7 +57,17 @@ export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
-export const ENEMY_KINDS = ['zombie', 'ghost', 'pulcinella', 'slime', 'mummy', 'alien', 'vampire', 'robot'] as const;
+export const ENEMY_KINDS = [
+  'zombie',
+  'ghost',
+  'pulcinella',
+  'slime',
+  'snowman',
+  'mummy',
+  'alien',
+  'vampire',
+  'robot',
+] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 /** The enemies that custom maps place: creatures with a very simple mind of their own. */
@@ -86,6 +96,22 @@ export const ENEMY = {
     fades: 1,
     /** With nobody in sight it goes for the soul of another ghost at most this many steps away. */
     soulSense: 6,
+  },
+  snowman: {
+    /** Tiles per second: it wanders and never chases, it throws snowballs. The slowest of all. */
+    speed: 1.2,
+    /** How many cells far it sees, ahead and to its sides. */
+    sight: 6,
+    /** Ticks it stands still winding up, its arm raised, before the throw (0.4 s). */
+    aimTicks: 24,
+    /** Ticks between the start of one throw and the next (3 s). */
+    reloadTicks: 180,
+    /** Tiles per second of its snowballs: faster than any automaton but one with every speed pickup. */
+    snowballSpeed: 5.5,
+    /** Ticks an automaton hit by a snowball stays frozen: it neither moves nor lays charges (1.5 s). */
+    freezeTicks: 90,
+    /** Ticks after the thaw in which no snowball freezes it again (1.5 s). */
+    warmTicks: 90,
   },
   mummy: {
     /** Tiles per second while it wanders. */
@@ -206,6 +232,8 @@ export const ENEMY = {
   splitGuardTicks: 30,
   /** A player on a slime puddle walks at this share of its speed. */
   gooSlow: 0.5,
+  /** Tiles per second of a player sliding from the ice a snowman left: faster than it can run, a little slower than a kicked charge. */
+  iceSlideSpeed: 7,
   /**
    * Ticks after which a whole slime rises out of the puddle a slime left (10 s),
    * as soon as its cell is free; the puddle is gone. A blast wipes it before then.
@@ -241,11 +269,21 @@ export const MATCH_DEFAULTS = {
 // ───────────────────────────── adventure ─────────────────────────────
 
 /** The traps of the adventure, one kind per world (see ADVENTURE in sim/types.ts). */
-export const TRAP_KINDS = ['hands', 'chandelier', 'rocket', 'fire', 'sand', 'beam', 'lance', 'laser'] as const;
+export const TRAP_KINDS = [
+  'hands',
+  'chandelier',
+  'rocket',
+  'fire',
+  'avalanche',
+  'sand',
+  'beam',
+  'lance',
+  'laser',
+] as const;
 export type TrapKind = (typeof TRAP_KINDS)[number];
 
 /** Traps that strike a line of cells from a wall; the others strike their own floor cell. */
-export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'lance', 'laser'];
+export const LINE_TRAPS: readonly TrapKind[] = ['rocket', 'fire', 'avalanche', 'lance', 'laser'];
 
 /**
  * The cycle of every trap, in ticks: quiet (`idle`), warning (`warn`, it shows
@@ -260,6 +298,8 @@ export const TRAP: Readonly<Record<TrapKind, { idle: number; warn: number; activ
   rocket: { idle: 165, warn: 60, active: 40 },
   /** Fiaba: a stone dragon that breathes fire from a wall. */
   fire: { idle: 180, warn: 60, active: 45 },
+  /** Montagna: the snow piled up on a wall comes down and rolls along the line. */
+  avalanche: { idle: 170, warn: 70, active: 45 },
   /** Deserto: quicksand that swallows. */
   sand: { idle: 150, warn: 75, active: 50 },
   /** Astronave: a tractor beam that pulls up. */

@@ -1,5 +1,5 @@
 /**
- * "Fiaba" (world 2 of the adventure, the slimes): a dreamy fairy-tale castle at
+ * "Fiaba" (world 4 of the adventure, the slimes): a dreamy fairy-tale castle at
  * dusk, over a sea of pastel clouds. Pastel paving in bright moss, castle walls
  * with merlons, little round towers with pointed roofs, treasure chests; giant
  * spotted mushrooms, banners, corner towers, floating islands and sparkles.

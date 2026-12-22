@@ -40,12 +40,14 @@ import {
   type FlameState,
   type GameConfig,
   type GooState,
+  type IceState,
   type Leftover,
   type MissileState,
   type GameEvent,
   type GameState,
   type PickupState,
   type PortalState,
+  type SnowballState,
   type SoulState,
   type SpikesState,
   type PlayerInput,
@@ -136,6 +138,13 @@ export function gooAtCell(state: GameState, cx: number, cy: number): GooState | 
 export function soulAtCell(state: GameState, cx: number, cy: number): SoulState | null {
   for (const s of state.souls) {
     if (s.cx === cx && s.cy === cy) return s;
+  }
+  return null;
+}
+
+export function iceAtCell(state: GameState, cx: number, cy: number): IceState | null {
+  for (const i of state.ice) {
+    if (i.cx === cx && i.cy === cy) return i;
   }
   return null;
 }
@@ -496,6 +505,9 @@ export function createGame(config: GameConfig): GameState {
       invulnTicks: 0,
       slowed: false,
       zombieTicks: 0,
+      frozenTicks: 0,
+      warmTicks: 0,
+      slideDir: null,
       kills: 0,
       deathTick: out ? 0 : -1,
       deathCause: null,
@@ -530,7 +542,9 @@ export function createGame(config: GameConfig): GameState {
     spikes: [],
     portals: [],
     souls: [],
+    ice: [],
     missiles: [],
+    snowballs: [],
     collapse: {
       totalRings: roundTicks > 0 ? collapseRingCount(cols, rows) : 0,
       collapsedRings: 0,
@@ -735,6 +749,32 @@ function movePlayer(state: GameState, p: PlayerState, dir: Dir, events: GameEven
   return kicked ? KICKED : BLOCKED;
 }
 
+/**
+ * One tick of the slide of a player who slipped on ice (see Ice in types.ts).
+ * Returns false when it is over: the player did not get any further, and it walks
+ * again on this very tick.
+ */
+function slidePlayer(state: GameState, p: PlayerState, dir: Dir, events: GameEvent[]): boolean {
+  const startX = p.x;
+  const startY = p.y;
+  p.facing = dir;
+  const kicked = advance(state, p, dir, ENEMY.iceSlideSpeed / TICK_RATE, events);
+  p.moving = p.x !== startX || p.y !== startY;
+  if (p.moving) return true;
+  p.slideDir = null;
+  return kicked;
+}
+
+/** A player who has just walked from cell (fromX, fromY) onto another one, with ice on it, slips that way. */
+function slipOnIce(state: GameState, p: PlayerState, fromX: number, fromY: number, events: GameEvent[]): void {
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  if ((cx === fromX && cy === fromY) || !iceAtCell(state, cx, cy)) return;
+  const dir = cx > fromX ? DIR.Right : cx < fromX ? DIR.Left : cy > fromY ? DIR.Down : DIR.Up;
+  p.slideDir = dir;
+  events.push({ type: 'playerSlipped', player: p.index, dir, cx, cy });
+}
+
 function tryPlaceBomb(state: GameState, p: PlayerState, events: GameEvent[]): void {
   if (p.activeBombs >= p.maxBombs) return;
   const cx = Math.round(p.x);
@@ -819,13 +859,15 @@ const viewOf = (dir: Dir): Dir[] => [dir, ((dir + 1) % 4) as Dir, ((dir + 3) % 4
  * What an enemy on a cell centre sees: the nearest living player in a straight
  * line ahead or to its sides, within its sight, before the view is stopped by a
  * cell it could not enter: one that is not floor or holds a charge (a see-through
- * ghost looks through crates and charges). Zombies do not see zombie players.
+ * ghost looks through crates and charges). Zombies do not see zombie players,
+ * snowmen the players they cannot freeze right now.
  */
 function lookAround(state: GameState, e: EnemyState): Sighting | null {
   if (e.kind === 'slime') return null;
   let best: Sighting | null = null;
   const sight = ENEMY[e.kind].sight;
-  const blind = e.kind === 'zombie';
+  const ignores = (p: PlayerState): boolean =>
+    e.kind === 'zombie' ? p.zombieTicks > 0 : e.kind === 'snowman' && (p.frozenTicks > 0 || p.warmTicks > 0);
   for (const dir of viewOf(e.dir)) {
     let cx = e.x;
     let cy = e.y;
@@ -835,7 +877,7 @@ function lookAround(state: GameState, e: EnemyState): Sighting | null {
       cy += DIR_DY[dir]!;
       if (!mayEnter(state, e, cx, cy)) break;
       const player = state.players.find(
-        (p) => p.alive && (!blind || p.zombieTicks === 0) && Math.round(p.x) === cx && Math.round(p.y) === cy,
+        (p) => p.alive && Math.round(p.x) === cx && Math.round(p.y) === cy && !ignores(p),
       );
       if (player) {
         best = { player, dir, distance };
@@ -873,19 +915,20 @@ function steer(state: GameState, e: EnemyState, events: GameEvent[]): Dir | null
       (cx, cy) => mayEnter(state, e, cx, cy),
     );
   }
-  if (e.kind === 'alien') {
-    // It does not chase: it stops and takes aim.
+  if (e.kind === 'alien' || e.kind === 'snowman') {
+    // They do not chase: they stop and take aim.
     const target = e.reloadTicks === 0 ? lookAround(state, e) : null;
     if (target !== null) {
       e.dir = target.dir;
-      e.aimTicks = ENEMY.alien.aimTicks;
-      e.reloadTicks = ENEMY.alien.reloadTicks;
-      events.push({ type: 'alienAiming', enemyId: e.id, dir: target.dir, cx: e.x, cy: e.y });
+      e.aimTicks = ENEMY[e.kind].aimTicks;
+      e.reloadTicks = ENEMY[e.kind].reloadTicks;
+      const type = e.kind === 'alien' ? 'alienAiming' : 'snowmanAiming';
+      events.push({ type, enemyId: e.id, dir: target.dir, cx: e.x, cy: e.y });
       return null;
     }
   }
   if (e.kind === 'robot' && robotActs(state, e, events)) return null;
-  const seen = e.kind === 'alien' || e.kind === 'robot' ? null : lookAround(state, e);
+  const seen = e.kind === 'alien' || e.kind === 'snowman' || e.kind === 'robot' ? null : lookAround(state, e);
   if (e.fades > 0 && e.fadeTicks === 0 && (seen !== null || seesCharge(state, e))) {
     e.fades -= 1;
     e.fadeTicks = ENEMY.ghost.fadeTicks;
@@ -1070,7 +1113,7 @@ function robotActs(state: GameState, e: EnemyState, events: GameEvent[]): boolea
   return true;
 }
 
-/** May a missile fly towards the centre of cell (cx, cy)? Floor or pit, with no charge and no pyramid. */
+/** May a missile or a snowball fly towards the centre of cell (cx, cy)? Floor or pit, with no charge and no pyramid. */
 function missileCanEnter(state: GameState, cx: number, cy: number): boolean {
   if (!inBounds(state, cx, cy)) return false;
   const cell = state.grid[cy * state.cols + cx];
@@ -1102,6 +1145,57 @@ function flyMissile(state: GameState, m: MissileState, events: GameEvent[]): boo
     else m.y = moved;
     budget -= step;
     if (missileTouches(state, m)) return burst();
+  }
+  return false;
+}
+
+/** A snowman that has finished winding up throws a snowball along its heading (see Snowman in types.ts). */
+function throwSnowball(state: GameState, e: EnemyState, events: GameEvent[]): void {
+  const ball: SnowballState = { id: state.nextId++, x: e.x, y: e.y, dir: e.dir };
+  state.snowballs.push(ball);
+  events.push({ type: 'snowballThrown', enemyId: e.id, snowballId: ball.id, dir: e.dir, cx: e.x, cy: e.y });
+}
+
+/** A snowball hits this player: the shield takes it, or the player freezes, unless it cannot right now. */
+function freezePlayer(state: GameState, p: PlayerState, events: GameEvent[]): void {
+  if (p.invulnTicks > 0 || p.frozenTicks > 0 || p.warmTicks > 0) return;
+  if (p.shield) {
+    hurtPlayer(state, p, 'enemy', null, events);
+    return;
+  }
+  p.frozenTicks = ENEMY.snowman.freezeTicks;
+  p.slideDir = null;
+  p.moving = false;
+  events.push({ type: 'playerFrozen', player: p.index, x: p.x, y: p.y });
+}
+
+/** One tick of a snowball's flight; returns true when it burst. */
+function flySnowball(state: GameState, s: SnowballState, events: GameEvent[]): boolean {
+  const burst = (player: PlayerState | null, melted: boolean): true => {
+    const hit = player === null ? null : player.index;
+    events.push({ type: 'snowballBurst', snowballId: s.id, dir: s.dir, x: s.x, y: s.y, player: hit, melted });
+    if (player !== null) freezePlayer(state, player, events);
+    return true;
+  };
+  const stopped = (): boolean => {
+    if (flameAtCell(state, Math.round(s.x), Math.round(s.y))) return burst(null, true);
+    const player = state.players.find((p) => p.alive && touching(p, s.x, s.y));
+    return player !== undefined && burst(player, false);
+  };
+  if (stopped()) return true;
+  const horizontal = DIR_DX[s.dir] !== 0;
+  const sign = horizontal ? DIR_DX[s.dir]! : DIR_DY[s.dir]!;
+  let budget = ENEMY.snowman.snowballSpeed / TICK_RATE;
+  while (budget > EPS) {
+    const pos = horizontal ? s.x : s.y;
+    const next = sign > 0 ? Math.floor(pos) + 1 : Math.ceil(pos) - 1;
+    if (!missileCanEnter(state, horizontal ? next : s.x, horizontal ? s.y : next)) return burst(null, false);
+    const step = Math.min(budget, Math.abs(next - pos));
+    const moved = snap(pos + sign * step);
+    if (horizontal) s.x = moved;
+    else s.y = moved;
+    budget -= step;
+    if (stopped()) return true;
   }
   return false;
 }
@@ -1306,14 +1400,14 @@ function blastComing(state: GameState, bomb: BombState, lead: number): boolean {
 
 /**
  * May Pulcinella `e` raise a crate on (cx, cy)? Bare floor with nothing on it or
- * on its way into it: no charge, flame, pickup, puddle or missile, no living
+ * on its way into it: no charge, flame, pickup, puddle, missile or snowball, no living
  * player and no other enemy overlapping it.
  */
 function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boolean {
   if (getCell(state, cx, cy) !== CELL.Empty) return false;
   if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
   if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
-  if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) return false;
+  if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy) || iceAtCell(state, cx, cy)) return false;
   for (const b of state.bombs) {
     if (b.slideDir === null) continue;
     const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
@@ -1322,7 +1416,7 @@ function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boo
   }
   if (state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy))) return false;
   if (state.enemies.some((o) => o !== e && overlapsCell(o.x, o.y, cx, cy))) return false;
-  return !state.missiles.some((m) => overlapsCell(m.x, m.y, cx, cy));
+  return ![...state.missiles, ...state.snowballs].some((m) => overlapsCell(m.x, m.y, cx, cy));
 }
 
 /** Vampires: into mist with a charge close by (see Mist in types.ts). It does not stop them. */
@@ -1406,6 +1500,7 @@ function portalLanding(state: GameState): number | null {
       if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
       if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
       if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) continue;
+      if (iceAtCell(state, cx, cy)) continue;
       if (mines.some((m) => inMineCircle(m, cx, cy))) continue;
       // Neither on an enemy nor right next to one.
       if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
@@ -1417,7 +1512,7 @@ function portalLanding(state: GameState): number | null {
 
 /**
  * What an enemy leaves where it dies: a zombie acid, a ghost its soul, a slime goo,
- * a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
+ * a snowman ice, a mummy spikes, an alien a portal, a robot a mine, Pulcinella a firecracker
  * (neither of the last two when its cell already holds a charge), a vampire nothing.
  */
 function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): Leftover | null {
@@ -1481,6 +1576,10 @@ function spillPuddle(state: GameState, e: EnemyState, cx: number, cy: number): L
     if (goo) goo.timer = ENEMY.gooRiseTicks;
     else state.goo.push({ cx, cy, timer: ENEMY.gooRiseTicks });
     return 'goo';
+  }
+  if (kind === 'snowman') {
+    if (!iceAtCell(state, cx, cy)) state.ice.push({ cx, cy });
+    return 'ice';
   }
   if (kind === 'mummy') {
     if (!spikesAtCell(state, cx, cy)) state.spikes.push({ cx, cy });
@@ -1781,7 +1880,7 @@ function runTraps(state: GameState, adventure: AdventureState, events: GameEvent
   }
 }
 
-/** An explosion wipes the acid, the goo, the spikes, the portal and the souls on a cell it reaches. */
+/** An explosion wipes the acid, the goo, the spikes, the portal, the ice and the souls on a cell it reaches. */
 function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEvent[]): void {
   if (state.acid.length > 0) {
     const acid = acidAtCell(state, cx, cy);
@@ -1811,6 +1910,13 @@ function clearPuddlesAt(state: GameState, cx: number, cy: number, events: GameEv
       events.push({ type: 'puddleCleared', kind: 'portal', cx, cy });
     }
   }
+  if (state.ice.length > 0) {
+    const ice = iceAtCell(state, cx, cy);
+    if (ice) {
+      state.ice.splice(state.ice.indexOf(ice), 1);
+      events.push({ type: 'puddleCleared', kind: 'ice', cx, cy });
+    }
+  }
   if (state.souls.length > 0) {
     state.souls = state.souls.filter((s) => {
       if (s.cx !== cx || s.cy !== cy) return true;
@@ -1830,6 +1936,9 @@ function killPlayer(
   p.alive = false;
   p.moving = false;
   p.zombieTicks = 0;
+  p.frozenTicks = 0;
+  p.warmTicks = 0;
+  p.slideDir = null;
   p.deathTick = state.tick;
   p.deathCause = cause;
   p.killedBy = killedBy;
@@ -1897,6 +2006,7 @@ function collapseRing(state: GameState, ring: number, events: GameEvent[]): void
   state.spikes = state.spikes.filter((s) => !inRing(s.cx, s.cy));
   state.portals = state.portals.filter((p) => !inRing(p.cx, p.cy));
   state.souls = state.souls.filter((s) => !inRing(s.cx, s.cy));
+  state.ice = state.ice.filter((i) => !inRing(i.cx, i.cy));
   state.bombs = state.bombs.filter((b) => {
     if (!inRing(Math.round(b.x), Math.round(b.y))) return true;
     const owner = state.players[b.owner];
@@ -1949,15 +2059,27 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       // Its time as a zombie is up and nothing brought it back: the acid finishes it off.
       if (p.zombieTicks === 0) killPlayer(state, p, 'acid', null, events);
     }
+    if (p.warmTicks > 0) p.warmTicks -= 1;
+    if (p.frozenTicks > 0) {
+      p.frozenTicks -= 1;
+      if (p.frozenTicks === 0) {
+        p.warmTicks = ENEMY.snowman.warmTicks;
+        events.push({ type: 'playerThawed', player: p.index, x: p.x, y: p.y });
+      }
+    }
   }
 
-  // 2. players: movement, then charge placement
+  // 2. players: movement (or the slide on ice), then charge placement
   for (const p of state.players) {
     p.moving = false;
-    if (!p.alive) continue;
+    if (!p.alive || p.frozenTicks > 0) continue;
     const input = inputs[p.index] ?? NO_INPUT;
     const move = asDir(input.move);
-    if (move !== null) {
+    const fromX = Math.round(p.x);
+    const fromY = Math.round(p.y);
+    if (p.slideDir !== null && slidePlayer(state, p, p.slideDir, events)) {
+      // It goes wherever the ice sent it, whatever it presses.
+    } else if (move !== null) {
       p.facing = move;
       let result = movePlayer(state, p, move, events);
       const alt = asDir(input.alt);
@@ -1966,6 +2088,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
         if (result === MOVED) p.facing = alt;
       }
       p.moving = result === MOVED;
+      if (p.moving && state.ice.length > 0) slipOnIce(state, p, fromX, fromY, events);
     }
     if (input.bomb && p.zombieTicks === 0) tryPlaceBomb(state, p, events);
   }
@@ -1987,7 +2110,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       if (e.aimTicks > 0) {
         e.moving = false;
         e.aimTicks -= 1;
-        if (e.aimTicks === 0) fireLaser(state, e, events);
+        if (e.aimTicks === 0) {
+          if (e.kind === 'snowman') throwSnowball(state, e, events);
+          else fireLaser(state, e, events);
+        }
         continue;
       }
       moveEnemy(state, e, events);
@@ -2091,6 +2217,10 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       if (!flyMissile(state, m, events)) state.missiles.push(m);
     }
   }
+  // 6c. snowballs
+  if (state.snowballs.length > 0) {
+    state.snowballs = state.snowballs.filter((s) => !flySnowball(state, s, events));
+  }
 
   // 7. blast damage, then acid, then zombie players touching, then spikes, then portals, then goo
   if (state.flames.length > 0) {
@@ -2146,6 +2276,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       const fromY = p.y;
       p.x = landing % state.cols;
       p.y = (landing - p.x) / state.cols;
+      p.slideDir = null;
       events.push({ type: 'playerTeleported', player: p.index, fromX, fromY, cx: p.x, cy: p.y });
     }
   }

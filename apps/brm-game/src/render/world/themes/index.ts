@@ -8,6 +8,7 @@ import { createFiabaKit } from './fiaba';
 import { createGiardinoKit } from './giardino';
 import { createLaboratorioKit } from './laboratorio';
 import { createMoloKit } from './molo';
+import { createMontagnaKit } from './montagna';
 import { createNapoliKit } from './napoli';
 import { createPiazzaKit } from './piazza';
 import { createTettiKit } from './tetti';
@@ -18,11 +19,12 @@ const FACTORIES: Readonly<Record<ThemeId, (env: KitEnv) => ThemeKit>> = {
   giardino: createGiardinoKit,
   molo: createMoloKit,
   tetti: createTettiKit,
-  // The eight worlds of the adventure.
+  // The nine worlds of the adventure.
   cimitero: createCimiteroKit,
   villa: createVillaKit,
   napoli: createNapoliKit,
   fiaba: createFiabaKit,
+  montagna: createMontagnaKit,
   deserto: createDesertoKit,
   astronave: createAstronaveKit,
   castello: createCastelloKit,

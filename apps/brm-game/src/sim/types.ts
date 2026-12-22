@@ -20,14 +20,16 @@
  * TICK ORDER — one call to stepGame, while phase !== 'over':
  *   1. tick += 1; the event list is cleared; invulnerability timers tick down;
  *      zombie timers of the living players tick down (at 0 the player dies, see
- *      ZOMBIE PLAYERS).
- *   2. Players, in index order: movement, then charge placement (never while
- *      the player is a zombie).
+ *      ZOMBIE PLAYERS), and so do the timers of the frozen ones (see Snowman).
+ *   2. Players, in index order: movement, or the slide of one that has slipped
+ *      on ice (see Ice), then charge placement (never while the player is a
+ *      zombie). A frozen player does neither.
  *   3. Sliding charges advance; then enemies, in id order: a mummy shelters
  *      under its pyramid or comes out of it, an alien teleports away, a
  *      Pulcinella raises a crate, a vampire turns into mist; then each one, in id order, looks around and
  *      moves (a Pulcinella then smashes the pickup on its cell), or an aiming
- *      alien counts down and shoots, or a robot kicks a charge or fires a
+ *      alien counts down and shoots, or an aiming snowman counts down and throws,
+ *      or a robot kicks a charge or fires a
  *      missile (see ENEMIES); then every living enemy that touches a player
  *      bites it (a zombie cures a zombie player instead, see ZOMBIE PLAYERS; a
  *      bat drains it, see Vampire's bat);
@@ -36,7 +38,7 @@
  *      loses the right to walk through it; one out of the circle of a robot's
  *      mine leaves its list, see Robot's mine).
  *   5. Flames, burning crates, the flame guard of split slimes and new bats, the
- *      power of mummies, aliens and vampires, the reload of aliens and robots, the
+ *      power of mummies, aliens and vampires, the reload of aliens, robots and snowmen, the
  *      time a ghost stays see-through and a vampire mist: timers tick down,
  *      expired ones are removed (a crate that finishes burning becomes Empty and
  *      reveals its loot). Acid puddles count down to their spread, slime
@@ -47,8 +49,9 @@
  *      every timer ticks down, except the one of a mine no flame has set off,
  *      which goes off at once with an automaton in its circle; charges at 0
  *      (and those mines) explode in ascending id order; an explosion wipes the acid and goo on every cell it
- *      reaches (event puddleCleared): acid, goo, spikes, portals and souls. Then the
- *      missiles fly, in id order, and one that hits explodes (see Robot).
+ *      reaches (event puddleCleared): acid, goo, spikes, portals, souls and ice. Then the
+ *      missiles fly, in id order, and one that hits explodes (see Robot); then the
+ *      snowballs, in id order, and one that hits bursts (see Snowman).
  *      (Flames created now are processed from the next tick,
  *      so a chained charge explodes exactly SIM.chainTicks ticks after the flame
  *      that reached it.)
@@ -207,6 +210,26 @@
  *    not Empty, holds a charge or a pyramid, and at the first living player whose
  *    cell it covers, who loses the shield or dies (cause 'laser', killedBy null;
  *    an invulnerable player stops the beam unharmed).
+ *  - Snowman: wanders at ENEMY.snowman.speed and never chases. On a cell centre
+ *    with reloadTicks === 0 it looks around like a zombie (ENEMY.snowman.sight,
+ *    zombie players included) for a player it can freeze: neither frozen nor just
+ *    thawed (`warmTicks` > 0). Seeing one it turns that way, stops and winds up:
+ *    aimTicks = ENEMY.snowman.aimTicks, reloadTicks = ENEMY.snowman.reloadTicks
+ *    (event snowmanAiming). Meanwhile it does not move; its aimTicks count down in
+ *    step 3 and at 0 a snowball starts from its cell centre along its heading (event
+ *    snowballThrown); then it goes on that way.
+ *      · A snowball flies ENEMY.snowman.snowballSpeed tiles/s along its lane, over
+ *        pits, through enemies, until it bursts (event snowballBurst): on a cell
+ *        with a flame, which melts it; on the first living player (index order)
+ *        closer than ENEMY.reach along both axes; or when, on a cell centre, the
+ *        next cell is not Empty or Pit, holds a charge or a pyramid.
+ *      · The player it hits freezes: `frozenTicks` = ENEMY.snowman.freezeTicks
+ *        (event playerFrozen); a shield takes the snowball instead (invulnTicks =
+ *        SIM.shieldInvulnTicks), and one that is invulnerable, frozen or just
+ *        thawed comes to no harm. A frozen player neither moves nor lays charges,
+ *        its slide ends, and everything else hurts it as usual. `frozenTicks` ticks
+ *        down in step 1; at 0 it moves again on that very tick (event
+ *        playerThawed) and `warmTicks` = ENEMY.snowman.warmTicks.
  *  - Pulcinella: on every cell centre it looks around like a zombie
  *    (ENEMY.pulcinella.sight, zombie players included): seeing somebody it turns
  *    that way and walks at ENEMY.pulcinella.chaseSpeed (`chasing`, event
@@ -226,7 +249,7 @@
  *    it off; not a mine no flame has set off) is coming. For the nearest one
  *    (ties: Up, Right, Down, Left), if the cell next to it that way is Empty with
  *    no charge (resting or sliding into it), flame, pickup, puddle (acid, goo,
- *    spikes, portal, soul) or missile, and no living player nor other enemy overlaps
+ *    spikes, portal, soul, ice), missile or snowball, and no living player nor other enemy overlaps
  *    it, it snaps to the centre of its cell, that cell becomes a Crate hiding
  *    nothing, `crates` goes down by one (event crateRaised) and it does not move
  *    on that tick. The crate burns like any other. A newborn Pulcinella has
@@ -347,14 +370,26 @@
  *    (cause 'spikes', killedBy null). An alien leaves a portal, one per cell, until the round
  *    ends: a living player on it is moved to the centre of a free floor cell
  *    picked with the round's random generator (event playerTeleported): Empty,
- *    with no charge, flame, puddle, portal, soul, pyramid or pickup, not threatened
+ *    with no charge, flame, puddle, portal, soul, ice, pyramid or pickup, not threatened
  *    (ENEMY.alien.dodgeLeadTicks), not on the ring flashing its warning, with no
  *    enemy on it or next to it, its centre out of the circle of every robot's
- *    mine no flame has set off. With no such cell nothing happens. Puddles block nobody and no blast,
+ *    mine no flame has set off. With no such cell nothing happens. A snowman leaves
+ *    ice (see Ice). Puddles block nobody and no blast,
  *    and do not affect enemies. An explosion wipes the puddles on the cells it
  *    reaches as it goes off (event puddleCleared, before step 7): the puddle of
  *    an enemy that blast kills is left afterwards and stays; lingering flames
  *    wipe nothing.
+ *  - Ice: a snowman leaves a slab of ice, one per cell, until the round ends, an
+ *    explosion melts it or its cell collapses. A living player whose rounded cell
+ *    becomes a cell with ice while it walks (step 2) slips: `slideDir` = the way it
+ *    came onto it (event playerSlipped). From the next tick on it moves
+ *    ENEMY.iceSlideSpeed tiles/s that way, whatever its input and whatever it
+ *    stands in, facing it, over the ice and the floor beyond, for as long as the
+ *    cell ahead is enterable (see MOVEMENT); with the kick it kicks the charge that
+ *    stops it. On the first tick it does not get any further the slide is over
+ *    (`slideDir` = null) and its input counts again. It can lay charges as it
+ *    slides. Standing on ice, or walking off it, does nothing; a portal ends the
+ *    slide. Ice does not affect enemies nor charges.
  *  - Sudden death: an enemy on a collapsing ring falls (no puddle), a see-through
  *    ghost and a sheltered mummy too; puddles and souls on it are removed.
  *  - Enemies do not count for the end of the round: only players do (except
@@ -425,7 +460,7 @@
  *    the generator (event enemySpawned) and `cooldown` = ADVENTURE.spawnTicks.
  *    Without room, or at the limit, it waits with `cooldown` 0.
  *  - Traps (TRAP in config.ts): a cell trap (hands, chandelier, sand, beam)
- *    strikes its own floor cell; a line trap (rocket, fire, lance, laser) sits in a wall
+ *    strikes its own floor cell; a line trap (rocket, fire, avalanche, lance, laser) sits in a wall
  *    and strikes the cells in its direction, up to ADVENTURE.lineLength, stopping
  *    before the first cell that is Wall or Crate (the generator is Wall). In step 7, after the
  *    portals, every trap's `timer` ticks down; at 0 it goes idle → warning
@@ -493,7 +528,7 @@ export const NO_INPUT: Readonly<PlayerInput> = Object.freeze({ move: null, bomb:
 
 /**
  * Visual theme of an arena (the renderer owns the actual look): the four of the
- * village, then the eight worlds of the adventure (adventure.ts), in their order.
+ * village, then the nine worlds of the adventure (adventure.ts), in their order.
  */
 export type ThemeId =
   | 'piazza'
@@ -504,6 +539,7 @@ export type ThemeId =
   | 'villa'
   | 'napoli'
   | 'fiaba'
+  | 'montagna'
   | 'deserto'
   | 'astronave'
   | 'castello'
@@ -517,6 +553,7 @@ export const THEME_IDS: readonly ThemeId[] = [
   'villa',
   'napoli',
   'fiaba',
+  'montagna',
   'deserto',
   'astronave',
   'castello',
@@ -683,6 +720,12 @@ export interface PlayerState {
   slowed: boolean;
   /** Ticks left as a zombie, after stepping into acid, before the acid finishes it off; 0 = itself. */
   zombieTicks: number;
+  /** Ticks left frozen by a snowball: it neither moves nor lays charges; 0 = free. */
+  frozenTicks: number;
+  /** Ticks left, after a thaw, in which no snowball freezes it. */
+  warmTicks: number;
+  /** The way it is sliding after stepping onto ice, whatever its input; null = on its own feet. */
+  slideDir: Dir | null;
   kills: number;
   /** Tick of death, -1 while alive. */
   deathTick: number;
@@ -769,9 +812,9 @@ export interface EnemyState {
   sheltered: boolean;
   /** Mummy, alien and vampire: ticks before it can raise its pyramid, teleport or turn into mist again; 0 = ready (its eyes glow). */
   powerTicks: number;
-  /** Alien: ticks left aiming before the shot, standing still; 0 = not aiming. */
+  /** Alien and snowman: ticks left aiming before the shot or the throw, standing still; 0 = not aiming. */
   aimTicks: number;
-  /** Alien: ticks before it may start aiming again; robot: before it may fire again. */
+  /** Alien and snowman: ticks before it may start aiming again; robot: before it may fire again. */
   reloadTicks: number;
   /** Pulcinella: crates it may still raise against a blast (0 for the other kinds). */
   crates: number;
@@ -831,6 +874,21 @@ export interface SoulState {
   fades: number;
 }
 
+/** A slab of ice left by a snowman: it stays until the round ends, a blast melts it or its cell collapses. */
+export interface IceState {
+  cx: number;
+  cy: number;
+}
+
+/** A snowman's snowball in flight. */
+export interface SnowballState {
+  id: number;
+  /** Position in tile units, on a lane. */
+  x: number;
+  y: number;
+  dir: Dir;
+}
+
 /** A robot's missile in flight. */
 export interface MissileState {
   id: number;
@@ -841,8 +899,8 @@ export interface MissileState {
 }
 
 /** What a dead enemy leaves on its cell and a blast can wipe. */
-export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal' | 'soul';
-/** What a dead enemy leaves on its cell: a puddle, a ghost's soul, a robot's mine or Pulcinella's firecracker. */
+export type PuddleKind = 'acid' | 'goo' | 'spikes' | 'portal' | 'soul' | 'ice';
+/** What a dead enemy leaves on its cell: a puddle, a ghost's soul, a snowman's ice, a robot's mine or Pulcinella's firecracker. */
 export type Leftover = PuddleKind | 'mine' | 'firecracker';
 
 export interface CollapseState {
@@ -931,8 +989,12 @@ export interface GameState {
   portals: PortalState[];
   /** Souls of the dead ghosts, in the order they were left; a cell can hold more than one. */
   souls: SoulState[];
+  /** Slabs of ice left by the snowmen, at most one per cell. */
+  ice: IceState[];
   /** Robots' missiles in flight, ascending id. */
   missiles: MissileState[];
+  /** Snowmen's snowballs in flight, ascending id. */
+  snowballs: SnowballState[];
   collapse: CollapseState;
   /** The generator, the traps and the outcome of a map of the adventure; null in a battle. */
   adventure: AdventureState | null;
@@ -985,6 +1047,26 @@ export type GameEvent =
   | { type: 'laserFired'; enemyId: number; dir: Dir; cx: number; cy: number; length: number; player: number | null }
   /** An alien teleported away from (fromX, fromY) to the centre of (cx, cy). */
   | { type: 'alienTeleported'; enemyId: number; fromX: number; fromY: number; cx: number; cy: number }
+  /** A snowman saw somebody, stopped and raised its arm to throw along `dir` from its cell. */
+  | { type: 'snowmanAiming'; enemyId: number; dir: Dir; cx: number; cy: number }
+  /** A snowman threw a snowball from (cx, cy) along `dir`. */
+  | { type: 'snowballThrown'; enemyId: number; snowballId: number; dir: Dir; cx: number; cy: number }
+  /** A snowball flying along `dir` burst at (x, y): on `player` (null: on a wall and the like), or in a flame that `melted` it. */
+  | {
+      type: 'snowballBurst';
+      snowballId: number;
+      dir: Dir;
+      x: number;
+      y: number;
+      player: number | null;
+      melted: boolean;
+    }
+  /** A snowball froze a player. */
+  | { type: 'playerFrozen'; player: number; x: number; y: number }
+  /** The time of a frozen player is up: it moves again. */
+  | { type: 'playerThawed'; player: number; x: number; y: number }
+  /** A player stepped onto the ice on (cx, cy) and slides along `dir`. */
+  | { type: 'playerSlipped'; player: number; dir: Dir; cx: number; cy: number }
   /** A robot fired a missile from (cx, cy) along `dir`. */
   | { type: 'missileFired'; enemyId: number; missileId: number; dir: Dir; cx: number; cy: number }
   /** Pulcinella raised a crate on (cx, cy), between itself and the charge whose blast was coming. */
@@ -1013,7 +1095,7 @@ export type GameEvent =
   | { type: 'playerCured'; player: number }
   /** The acid puddle on (cx, cy) spread onto `cells`, the cells next to it. */
   | { type: 'acidSpread'; cx: number; cy: number; cells: CellPos[] }
-  /** An explosion wiped a puddle, or a ghost's soul (one event each). */
+  /** An explosion wiped a puddle, a ghost's soul or a slab of ice (one event each). */
   | { type: 'puddleCleared'; kind: PuddleKind; cx: number; cy: number }
   | { type: 'shieldBroken'; player: number }
   /** An enemy saw a player it was not chasing yet. */

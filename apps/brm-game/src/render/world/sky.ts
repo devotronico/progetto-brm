@@ -5,7 +5,8 @@
  * world under every map of the adventure. All are single full-screen-ish
  * shaders; they never need textures. Over the bay of Naples, New Year's
  * fireworks burst around and below the stage, where the camera looking down
- * sees them: one cloud of points animated wholly on the GPU.
+ * sees them; over the snowy mountain it snows. Each is one cloud of points
+ * animated wholly on the GPU.
  */
 import {
   AdditiveBlending,
@@ -389,9 +390,8 @@ void main() {
 }
 `;
 
-/** The valley around the castle: fir forests in the fog, a few lit windows, a river that shines red under the moon. */
-const FOREST_FRAGMENT = /* glsl */ `
-${GROUND_COMMON}
+/** Woods of firs seen from above, for the valley of the castle and the one under the mountain. */
+const FIRS = /* glsl */ `
 // One layer of firs seen from above: x = how much of a tree covers the point, y = how high up the tree it is.
 vec2 firs(vec2 p, float size, float density) {
   vec2 g = p / size;
@@ -413,6 +413,12 @@ vec2 firs(vec2 p, float size, float density) {
   }
   return best;
 }
+`;
+
+/** The valley around the castle: fir forests in the fog, a few lit windows, a river that shines red under the moon. */
+const FOREST_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+${FIRS}
 void main() {
   vec2 p = vWorld.xz;
   float dist = length(p);
@@ -453,6 +459,86 @@ void main() {
   fog = smoothstep(0.42, 0.9, fog);
   col = mix(col, uHaze * 1.25 + vec3(0.03, 0.02, 0.05), fog * 0.6);
   col = mix(col, uHaze, smoothstep(50.0, 220.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * A mountain valley under the snow at the blue hour: rolling snowfields that catch
+ * the last light on one side, woods of firs with their tips in white, a frozen lake,
+ * the double tracks of skis, and cabins with warm windows.
+ */
+const SNOW_FRAGMENT = /* glsl */ `
+${GROUND_COMMON}
+${FIRS}
+float relief(vec2 p) {
+  return vnoise(p * 0.055 + 4.0) * 4.6 + vnoise(p * 0.16) * 1.5 + vnoise(p * 0.5 + 9.0) * 0.28;
+}
+// The two parallel lines a skier leaves, weaving downhill along x.
+float skiTrack(vec2 p, float at, float phase) {
+  float bend = p.y - at - sin(p.x * 0.42 + phase) * 1.5 - sin(p.x * 0.13 + phase * 2.0) * 2.4;
+  float slope = 1.0 + abs(cos(p.x * 0.42 + phase)) * 0.4;
+  float w = 0.05;
+  return (smoothstep(w, w * 0.4, abs(bend - 0.1 * slope)) + smoothstep(w, w * 0.4, abs(bend + 0.1 * slope)));
+}
+void main() {
+  vec2 p = vWorld.xz;
+  float dist = length(p);
+  float h = relief(p);
+  vec2 slope = vec2(relief(p + vec2(0.35, 0.0)) - h, relief(p + vec2(0.0, 0.35)) - h) / 0.35;
+  // The light comes low from the side where the sun went down.
+  float lit = clamp(0.5 + dot(slope, -normalize(uSunDir.xz)) * 0.9, 0.0, 1.0);
+  vec3 shade = uNadir * 0.82;
+  vec3 snow = mix(shade, uHaze * 0.92, smoothstep(0.15, 0.75, lit));
+  snow += uGlow * vec3(0.34, 0.17, 0.12) * smoothstep(0.62, 1.0, lit);
+  snow *= 0.94 + 0.12 * vnoise(p * 2.1);
+
+  // A frozen lake, swept by the wind, cracked.
+  vec2 lp = p - vec2(-15.0, 9.0);
+  float shore = length(lp * vec2(0.75, 1.0)) - 7.0 - (vnoise(p * 0.24) - 0.5) * 4.0;
+  float lake = smoothstep(0.3, -0.3, shore);
+  float veins = abs(vnoise(p * 0.55 + 20.0) - 0.5);
+  vec3 ice = mix(vec3(0.05, 0.2, 0.36), vec3(0.16, 0.42, 0.6), vnoise(p * vec2(0.14, 0.4) + 6.0));
+  ice = mix(ice, uHaze, smoothstep(0.022, 0.006, veins) * 0.5);
+  ice = mix(ice, snow, smoothstep(0.5, 0.72, vnoise(p * vec2(0.2, 0.5) + 2.0)) * 0.75);
+
+  float tracks = skiTrack(p, -9.0, 0.6) + skiTrack(p, 14.5, 2.9) + skiTrack(p * vec2(1.0, -1.0), 21.0, 1.7);
+  vec3 col = mix(snow, shade * 0.72, clamp(tracks, 0.0, 1.0) * 0.6);
+  col = mix(col, ice, lake);
+
+  float wood = smoothstep(0.52, 0.66, vnoise(p * 0.075 + 14.0)) * smoothstep(0.2, 1.4, shore);
+  vec2 small = firs(p, 0.8, 0.75 * wood);
+  vec2 tall = firs(p + 31.0, 1.25, 0.6 * wood);
+  vec3 needles = vec3(0.008, 0.075, 0.07);
+  // Snow lies on the outer edge of every tier and on the tip.
+  float whiteS = smoothstep(0.45, 0.1, fract(small.y * 3.0)) * 0.8 + smoothstep(0.7, 1.0, small.y);
+  float whiteT = smoothstep(0.45, 0.1, fract(tall.y * 4.0)) * 0.85 + smoothstep(0.7, 1.0, tall.y);
+  col = mix(col, mix(needles, uHaze * 0.85, clamp(whiteS, 0.0, 0.85)), small.x);
+  col = mix(col, mix(needles * 1.2, uHaze * 0.95, clamp(whiteT, 0.0, 0.9)), tall.x);
+
+  // Cabins: a snowy roof with its ridge, and the light of the windows on the snow around it.
+  vec2 g = p / 7.4;
+  vec2 id = floor(g);
+  float rnd = hash21(id + 5.5);
+  vec2 off = (vec2(hash21(id + 1.1), hash21(id + 7.9)) - 0.5) * 0.5;
+  vec2 q = (fract(g) - 0.5 - off) * 7.4;
+  float turn = rnd * 6.0;
+  q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q;
+  float here = step(0.62, rnd) * (1.0 - lake);
+  float roof = here * step(abs(q.x), 0.62) * step(abs(q.y), 0.46);
+  float glowD = length(max(abs(q) - vec2(0.6, 0.42), 0.0));
+  float flick = 0.88 + 0.12 * sin(uTime * (0.8 + rnd) + rnd * 50.0);
+  float warm = smoothstep(1.5, 0.0, glowD);
+  col += vec3(1.0, 0.5, 0.16) * here * flick * warm * warm * 0.75;
+  vec3 tile = mix(shade * 0.9, uHaze * 1.05, step(0.0, q.y)) * (1.0 - 0.45 * smoothstep(0.04, 0.0, abs(q.y)));
+  col = mix(col, tile, roof);
+
+  // Low clouds crossing the valley.
+  float fog = vnoise(p * 0.05 + vec2(uTime * 0.04, 0.0)) * 0.6 + vnoise(p * 0.14 - vec2(uTime * 0.03, uTime * 0.02)) * 0.4;
+  col = mix(col, uHaze * 1.05, smoothstep(0.5, 0.95, fog) * 0.55);
+  col = mix(col, uHaze, smoothstep(45.0, 210.0, dist));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -741,6 +827,62 @@ function buildFireworks(): BufferGeometry {
   return geometry;
 }
 
+/**
+ * Falling snow: flakes in a box around the stage, each drifting down at its own pace
+ * and coming back in at the top. `position` carries where in the box a flake starts
+ * (0..1) and `aFlake` its size, speed and phase.
+ */
+const SNOWFALL_VERTEX = /* glsl */ `
+uniform float uTime;
+uniform float uCalm;
+uniform float uHalfHeight;
+attribute vec3 aFlake;
+varying float vAlpha;
+void main() {
+  float pace = mix(1.0, 0.45, uCalm);
+  float y = fract(position.y - uTime * pace * (0.055 + 0.05 * aFlake.y));
+  float sway = uTime * pace * (0.5 + 0.5 * aFlake.y) + aFlake.z * 6.2831853;
+  vec3 pos = vec3(
+    (fract(position.x + uTime * pace * 0.012) - 0.5) * 36.0 + sin(sway) * 0.35,
+    y * 15.0 - 8.0,
+    (position.z - 0.5) * 30.0 + cos(sway * 0.8) * 0.35
+  );
+  vAlpha = smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.88, y) * step(uCalm * 0.5, aFlake.z);
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = max(1.5, (0.055 + 0.07 * aFlake.x) * projectionMatrix[1][1] * uHalfHeight / -mv.z);
+}
+`;
+
+const SNOWFALL_FRAGMENT = /* glsl */ `
+varying float vAlpha;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  float d = dot(q, q);
+  if (d > 1.0) discard;
+  gl_FragColor = vec4(vec3(0.92, 0.96, 1.0), (1.0 - d) * vAlpha * 0.8);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+const SNOWFLAKES = 420;
+
+function buildSnowfall(): BufferGeometry {
+  const seeds = new Float32Array(SNOWFLAKES * 3);
+  const flakes = new Float32Array(SNOWFLAKES * 3);
+  const spread = (i: number, step: number): number => (i * step) % 1;
+  for (let i = 0; i < SNOWFLAKES; i++) {
+    // Low-discrepancy sequences: no clumps and no holes.
+    seeds.set([spread(i + 1, 0.8191725134), spread(i + 1, 0.6710436067), spread(i + 1, 0.5497004779)], i * 3);
+    flakes.set([spread(i + 1, 0.3819660113), spread(i + 1, 0.7548776662), spread(i + 1, 0.4142135624)], i * 3);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(seeds, 3));
+  geometry.setAttribute('aFlake', new BufferAttribute(flakes, 3));
+  return geometry;
+}
+
 /** Themes whose land is the bay of Naples, with New Year's fireworks over it. */
 const BAY_THEMES: ReadonlySet<ThemeId> = new Set<ThemeId>(['napoli']);
 
@@ -755,6 +897,7 @@ const GROUND_DEPTH: Readonly<Record<Exclude<GroundKind, 'water'>, number>> = {
   mist: 6,
   maze: 7,
   clouds: 8,
+  snow: 9,
   dunes: 4.5,
   crater: 11,
   forest: 10,
@@ -767,6 +910,7 @@ const GROUND_FRAGMENTS: Readonly<Record<GroundKind, string>> = {
   mist: MIST_FRAGMENT,
   maze: MAZE_FRAGMENT,
   clouds: CLOUDS_FRAGMENT,
+  snow: SNOW_FRAGMENT,
   dunes: DUNES_FRAGMENT,
   crater: CRATER_FRAGMENT,
   forest: FOREST_FRAGMENT,
@@ -784,7 +928,8 @@ export class SkyView {
   /** The bay of Naples, shown in place of the ground of the themes in BAY_THEMES. */
   private readonly bay: Mesh<CircleGeometry, ShaderMaterial>;
   private readonly fireworks: Points<BufferGeometry, ShaderMaterial>;
-  /** Reduced motion (the browser preference): the fireworks thin out and stop flashing. */
+  private readonly snowfall: Points<BufferGeometry, ShaderMaterial>;
+  /** Reduced motion (the browser preference): the fireworks thin out and stop flashing, the snow falls slower and thinner. */
   private readonly motion: MediaQueryList | null;
   private readonly calm = { value: 0 };
   /** Direction towards the afterglow (the sun has just set behind the far side of the stage). */
@@ -860,13 +1005,28 @@ export class SkyView {
     this.fireworks.frustumCulled = false;
     this.fireworks.visible = false;
     this.fireworks.renderOrder = 11;
+    this.snowfall = new Points(
+      buildSnowfall(),
+      new ShaderMaterial({
+        vertexShader: SNOWFALL_VERTEX,
+        fragmentShader: SNOWFALL_FRAGMENT,
+        uniforms: { uTime: shared.uTime, uCalm: this.calm, uHalfHeight: { value: 360 } },
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.snowfall.frustumCulled = false;
+    this.snowfall.visible = false;
+    this.snowfall.renderOrder = 26;
     // Point sizes are in pixels: they follow the height of whatever is being drawn (canvas or glow buffer).
-    this.fireworks.onBeforeRender = (renderer: WebGLRenderer) => {
-      const target = renderer.getRenderTarget();
-      const height = target ? target.height : renderer.getDrawingBufferSize(_bufferSize).y;
-      this.fireworks.material.uniforms.uHalfHeight!.value = height * 0.5;
-    };
-    scene.add(this.fireworks);
+    for (const points of [this.fireworks, this.snowfall]) {
+      points.onBeforeRender = (renderer: WebGLRenderer) => {
+        const target = renderer.getRenderTarget();
+        const height = target ? target.height : renderer.getDrawingBufferSize(_bufferSize).y;
+        points.material.uniforms.uHalfHeight!.value = height * 0.5;
+      };
+      scene.add(points);
+    }
 
     this.motion =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -893,6 +1053,7 @@ export class SkyView {
     this.bay.visible = bay;
     this.bay.position.y = spec.waterLevel;
     this.fireworks.visible = bay;
+    this.snowfall.visible = spec.ground === 'snow';
     this.fireworks.material.uniforms.uWaterY!.value = spec.waterLevel;
   }
 
@@ -904,7 +1065,7 @@ export class SkyView {
   }
 
   dispose(): void {
-    for (const mesh of [this.dome, ...this.grounds.values(), this.bay, this.fireworks]) {
+    for (const mesh of [this.dome, ...this.grounds.values(), this.bay, this.fireworks, this.snowfall]) {
       this.scene.remove(mesh);
       mesh.geometry.dispose();
       mesh.material.dispose();

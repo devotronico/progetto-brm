@@ -17,6 +17,9 @@
  *                castanets and firecrackers at the end of the phrases
  *   fiaba       D Dorian in 3/4: ringing harp arpeggios, a recorder tune, a soft
  *                tabor and a music box that sparkles
+ *   montagna     a sleigh ride in G major: sleigh bells and hooves all along, a
+ *                glockenspiel tune over an accordion, then an alphorn in C whose notes
+ *                come back from the other side of the valley
  *   deserto      E Phrygian dominant (Hijaz) in 4/4: a drone, darbuka (maqsum),
  *                oud plucks and a sliding, breathy ney
  *   astronave    C Lydian with augmented chords: a pulsing bass, a warbling arpeggio,
@@ -83,7 +86,17 @@ const bar = (chordName: string, lead: string): Bar => ({
 });
 
 type Style =
-  'evening' | 'dance' | 'graveyard' | 'waltz' | 'tarantella' | 'fairy' | 'desert' | 'space' | 'csardas' | 'machine';
+  | 'evening'
+  | 'dance'
+  | 'graveyard'
+  | 'waltz'
+  | 'tarantella'
+  | 'fairy'
+  | 'sleigh'
+  | 'desert'
+  | 'space'
+  | 'csardas'
+  | 'machine';
 
 export interface TrackDef {
   style: Style;
@@ -294,6 +307,46 @@ const SPACE_BARS: readonly Bar[] = [
 ];
 
 /**
+ * Montagna: a sleigh ride, eight eighths to the bar. The first half trots along in
+ * G major, with a side step to E minor; the second is an alphorn's, in C, built on
+ * the notes such a horn has, and the F sharp of its D7 brings the sleigh back.
+ */
+const SLEIGH_BARS: readonly Bar[] = [
+  bar('G', 'D5 . G5 A5 B5 . G5 .'),
+  bar('G', 'D6 . B5 . G5 . D5 .'),
+  bar('C', 'E6 . D6 C6 B5 . A5 .'),
+  bar('G', 'B5 . . . D5 . . .'),
+  bar('Em', 'G5 . B5 A5 G5 . E5 .'),
+  bar('Am', 'A5 . C6 B5 A5 . E5 .'),
+  bar('D7', 'F#5 . A5 . C6 B5 A5 F#5'),
+  bar('G', 'G5 . B5 . D5 . . .'),
+  bar('G', 'D5 . G5 A5 B5 . G5 .'),
+  bar('B7', 'D#6 . B5 . F#5 . B5 .'),
+  bar('Em', 'E6 . D6 B5 G5 . E5 .'),
+  bar('C', 'C6 . . B5 C6 . G5 .'),
+  bar('Am', 'C6 . B5 A5 E6 . C6 .'),
+  bar('G', 'D6 . B5 . G5 . B5 .'),
+  bar('D7', 'A5 B5 A5 F#5 D5 . F#5 .'),
+  bar('G', 'G5 . . . . . G4 .'),
+  bar('C', 'G4 . . C5 E5 . . .'),
+  bar('C', 'G5 . . . E5 . C5 .'),
+  bar('F', 'A5 . . G5 F5 . C5 .'),
+  bar('C', 'E5 . . . . . G4 .'),
+  bar('C', 'C5 . E5 . G5 . C6 .'),
+  bar('Am', 'A5 . . . E5 . A5 .'),
+  bar('D7', 'F#5 . A5 . D6 . C6 .'),
+  bar('G', 'B5 . . . G5 . . .'),
+  bar('C', 'G5 . E5 G5 C6 . G5 .'),
+  bar('C', 'E6 . D6 C6 G5 . E5 .'),
+  bar('F', 'F5 . A5 . C6 . A5 .'),
+  bar('C', 'G5 . . . E5 . . .'),
+  bar('Am', 'C6 . B5 A5 E5 . A5 .'),
+  bar('G', 'D6 . B5 . G5 . D5 .'),
+  bar('D7', 'F#5 . A5 . C6 . A5 .'),
+  bar('G', 'G5 . . . . . . .'),
+];
+
+/**
  * Castello: a csárdás in C minor with the F# and the B natural of the gypsy scale,
  * eight eighths to the bar. The slow half (lassú) weeps in long notes, the fast half
  * (friss) runs in eighths, up to E flat major and back.
@@ -361,6 +414,7 @@ export const TRACKS: Readonly<Record<MusicTrack, TrackDef>> = {
   villa: { style: 'waltz', stepSeconds: 0.21, stepsPerBar: 6, transpose: 0, drive: 0.4, bars: WALTZ_BARS },
   napoli: { style: 'tarantella', stepSeconds: 0.125, stepsPerBar: 6, transpose: 0, drive: 0.7, bars: TARANTELLA_BARS },
   fiaba: { style: 'fairy', stepSeconds: 0.2, stepsPerBar: 6, transpose: 0, drive: 0.3, bars: FAIRY_BARS },
+  montagna: { style: 'sleigh', stepSeconds: 0.152, stepsPerBar: 8, transpose: 0, drive: 0.5, bars: SLEIGH_BARS },
   deserto: { style: 'desert', stepSeconds: 0.16, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: DESERT_BARS },
   astronave: { style: 'space', stepSeconds: 0.17, stepsPerBar: 8, transpose: 0, drive: 0.4, bars: SPACE_BARS },
   castello: { style: 'csardas', stepSeconds: 0.172, stepsPerBar: 8, transpose: 0, drive: 0.6, bars: CSARDAS_BARS },
@@ -645,6 +699,32 @@ function cimbalom(band: Band, pitch: number, at: number, gain: number, ring = 0.
   note(band, 'sawtooth', pitch + 12, at, 0.09, gain * 0.35, 0.002, 5, 5000);
 }
 
+/** Sleigh bells: a collar of tiny bells shaken once. */
+function sleighBells(band: Band, at: number, gain: number): void {
+  hiss(band, at, 'bandpass', 8800, 2.2, gain, 0.09);
+  note(band, 'square', 113, at, 0.06, gain * 0.1, 0.002);
+}
+
+/** A hoof on packed snow, played on a temple block. */
+const hoof = (band: Band, pitch: number, at: number, gain: number): void =>
+  note(band, 'sine', pitch, at, 0.07, gain, 0.002);
+
+/** A glockenspiel: a bar of steel that rings high and clear, its overtone gone at once. */
+function glockenspiel(band: Band, pitch: number, at: number, duration: number, gain: number): void {
+  note(band, 'sine', pitch + 12, at, Math.max(0.45, duration), gain, 0.002);
+  note(band, 'sine', pitch + 29.6, at, 0.12, gain * 0.35, 0.002);
+}
+
+/** An alphorn: a round, woody tone that takes its time to speak and leans into the note. */
+const alphorn = (band: Band, pitch: number, from: number, at: number, duration: number, gain: number): void =>
+  glide(band, 'sawtooth', pitch, from, at, duration, gain, {
+    glide: 0.05,
+    vibratoHz: 4.4,
+    vibratoCents: 9,
+    attack: 0.06,
+    lowpass: 1150,
+  });
+
 /** A mandolin pick: a bright saw that fades fast; `detune` tells the two strings of the course apart. */
 const mandolin = (band: Band, pitch: number, at: number, gain: number, detune: number): void =>
   note(band, 'sawtooth', pitch, at, 0.2, gain, 0.002, detune, 3400);
@@ -739,6 +819,9 @@ export function scheduleStep(band: Band, def: TrackDef, index: number, at: numbe
       return;
     case 'fairy':
       scheduleFairy(band, def, place, at);
+      return;
+    case 'sleigh':
+      scheduleSleigh(band, def, place, at);
       return;
     case 'desert':
       scheduleDesert(band, def, place, at);
@@ -989,6 +1072,57 @@ function scheduleFairy(band: Band, def: TrackDef, place: StepPlace, at: number):
   }
   recorder(band, leadPitch + t, at, s * held * 0.95, 0.09);
   if (secondPass) pluck(band, leadPitch - 12 + t, at, 0.04, s * held);
+}
+
+/**
+ * Montagna, a sleigh ride. The bells of the horse shake on every eighth, louder on
+ * the beats, and its hooves go clip-clop under them; a double bass and an accordion
+ * play oom-pah. The first half is a glockenspiel's; in the second an alphorn sings
+ * and the valley answers, softer, three eighths later, over chords the accordion
+ * holds. On the second pass the accordion takes the first tune with a second voice
+ * below and a whip cracks at the head of the phrases, while the glockenspiel rings
+ * through the chords of the alphorn's half.
+ */
+function scheduleSleigh(band: Band, def: TrackDef, place: StepPlace, at: number): void {
+  const { barIndex, step, secondPass, firstHalf } = place;
+  const { chord: c, lead } = def.bars[barIndex]!;
+  const t = def.transpose;
+  const s = def.stepSeconds;
+  const leadPitch = lead[step] ?? null;
+  const beat = step % 2 === 0;
+
+  sleighBells(band, at, step % 4 === 0 ? 0.13 : beat ? 0.09 : 0.05);
+  if (step % 4 !== 1) hoof(band, (beat ? 76 : 71) + t, at, beat ? 0.07 : 0.045);
+  if (step % 4 === 0) {
+    bassNote(band, c.bass + (step === 4 ? 7 : 0) + t, at, s * 2.4, step === 0 ? 0.24 : 0.17);
+    if (step === 0) thump(band, at, 0.16 + 0.08 * def.drive, 104, 50, 0.16);
+  }
+  if (secondPass && firstHalf && step === 0 && barIndex % 4 === 0) hiss(band, at, 'highpass', 2600, 0.8, 0.16, 0.05);
+
+  if (firstHalf) {
+    if (step % 4 === 2)
+      for (const tone of c.tones) note(band, 'sawtooth', tone + t, at, s * 1.1, 0.022, 0.012, 5, 1900);
+    if (leadPitch === null) return;
+    const duration = s * heldSteps(lead, step, 5);
+    if (!secondPass) {
+      glockenspiel(band, leadPitch + t, at, duration * 1.7, 0.085);
+      return;
+    }
+    reed(band, leadPitch + t, at, duration * 0.98, 0.05);
+    note(band, 'sawtooth', harmonyBelow(c, leadPitch) + t, at, duration * 0.98, 0.032, 0.015, 6, 1900);
+    return;
+  }
+
+  // The accordion holds the chord, swelling, half a bar at a time.
+  if (step % 4 === 0) for (const tone of c.tones) note(band, 'sawtooth', tone + t, at, s * 4.1, 0.017, 0.12, -6, 1300);
+  if (secondPass && !beat) glockenspiel(band, c.tones[((step - 1) / 2 + barIndex) % 3]! + 12 + t, at, s * 2, 0.032);
+  if (leadPitch === null) return;
+  const duration = s * heldSteps(lead, step, 7) * 1.05;
+  const from = (previousPitch(def, barIndex, step) ?? leadPitch) + t;
+  // The horn leans into its note from a little below or above, wherever it comes from.
+  const lean = leadPitch + t + Math.max(-1.5, Math.min(1.5, from - leadPitch - t));
+  alphorn(band, leadPitch + t, lean, at, duration, 0.105);
+  alphorn(band, leadPitch + t, leadPitch + t, at + s * 3, duration, 0.024);
 }
 
 /** The drone of the desert: E2. */

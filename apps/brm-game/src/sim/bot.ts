@@ -349,6 +349,13 @@ class Brain {
     const me = state.players[this.index];
     if (!me || !me.alive || state.phase !== 'playing') return NO_INPUT;
     this.watch(state);
+    if (me.frozenTicks > 1 || me.slideDir !== null) {
+      // Frozen, or carried away by the ice: nothing to steer. It plans again from where it finds itself.
+      this.pathLength = 0;
+      this.layNow = false;
+      this.nextThink = state.tick;
+      return NO_INPUT;
+    }
     if (state.tick >= this.nextThink) this.think(state, me);
     return this.act(state, me);
   }
@@ -1171,6 +1178,9 @@ class Brain {
     }
     for (const p of state.portals) {
       if (p.cx === cx && p.cy === cy) return true;
+    }
+    for (const i of state.ice) {
+      if (i.cx === cx && i.cy === cy) return true;
     }
     for (const f of state.flames) {
       if (f.cx !== cx || f.cy !== cy) continue;

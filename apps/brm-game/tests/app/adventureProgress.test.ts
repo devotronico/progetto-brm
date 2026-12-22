@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EIGHT_WORLDS_STORAGE_KEY,
   FIVE_WORLDS_STORAGE_KEY,
   NO_PROGRESS,
   PROGRESS_STORAGE_KEY,
@@ -46,27 +47,34 @@ describe('the progress of the adventure', () => {
     expect(done).toEqual({ worlds: WORLD_COUNT, completed: true });
   });
 
-  it('reads the progress of the seven, the six and the five worlds once, with the worlds that came in between open too', () => {
+  it('reads the progress of the eight, the seven, the six and the five worlds once, with the worlds that came in between open too', () => {
     expect(movedUp(NO_PROGRESS, 2, 1)).toBe(NO_PROGRESS);
     expect(movedUp({ worlds: 2, completed: false }, 2, 1)).toEqual({ worlds: 3, completed: false });
     expect(movedUp({ worlds: 6, completed: false }, 7, 1)).toEqual({ worlds: 6, completed: false });
     expect(movedUp({ worlds: 7, completed: true }, 7, 1)).toEqual({ worlds: 8, completed: true });
     expect(movedUp({ worlds: WORLD_COUNT, completed: true }, 2, 1)).toEqual({ worlds: WORLD_COUNT, completed: true });
     const storage = memoryStorage();
-    // Zombies, slimes and mummies: Napoli and the villa come in between.
+    // Zombies, slimes and mummies: Napoli, the villa and the mountain come in between.
     storage.setItem(FIVE_WORLDS_STORAGE_KEY, '{"worlds":3,"completed":false}');
-    expect(loadProgress(storage)).toEqual({ worlds: 5, completed: false });
+    expect(loadProgress(storage)).toEqual({ worlds: 6, completed: false });
     // The six worlds are newer: zombies, Pulcinella and slimes, with the villa in between.
     storage.setItem(SIX_WORLDS_STORAGE_KEY, '{"worlds":3,"completed":false}');
     expect(loadProgress(storage)).toEqual({ worlds: 4, completed: false });
-    // All six open: the castle, seventh now, is open as well.
+    // All six open: the mountain and the castle are open as well.
     storage.setItem(SIX_WORLDS_STORAGE_KEY, '{"worlds":6,"completed":true}');
-    expect(loadProgress(storage)).toEqual({ worlds: 8, completed: true });
-    // The seven worlds are newer still: only the robots, seventh then, move up.
+    expect(loadProgress(storage)).toEqual({ worlds: 9, completed: true });
+    // The seven worlds are newer still: the robots, seventh then, move up by two, the aliens by one.
     storage.setItem(SEVEN_WORLDS_STORAGE_KEY, '{"worlds":6,"completed":false}');
-    expect(loadProgress(storage)).toEqual({ worlds: 6, completed: false });
+    expect(loadProgress(storage)).toEqual({ worlds: 7, completed: false });
     storage.setItem(SEVEN_WORLDS_STORAGE_KEY, '{"worlds":7,"completed":false}');
-    expect(loadProgress(storage)).toEqual({ worlds: 8, completed: false });
+    expect(loadProgress(storage)).toEqual({ worlds: 9, completed: false });
+    // The eight worlds are the newest: whoever had reached the mummies, fifth then, has the mountain too.
+    storage.setItem(EIGHT_WORLDS_STORAGE_KEY, '{"worlds":4,"completed":false}');
+    expect(loadProgress(storage)).toEqual({ worlds: 4, completed: false });
+    storage.setItem(EIGHT_WORLDS_STORAGE_KEY, '{"worlds":5,"completed":false}');
+    expect(loadProgress(storage)).toEqual({ worlds: 6, completed: false });
+    storage.setItem(EIGHT_WORLDS_STORAGE_KEY, '{"worlds":8,"completed":true}');
+    expect(loadProgress(storage)).toEqual({ worlds: 9, completed: true });
     // Once saved under the new key, that one counts.
     saveProgress(storage, { worlds: 2, completed: false });
     expect(loadProgress(storage)).toEqual({ worlds: 2, completed: false });

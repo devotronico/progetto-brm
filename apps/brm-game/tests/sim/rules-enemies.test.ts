@@ -1683,6 +1683,7 @@ describe('enemies · rounds', () => {
       zombie(6, 4),
       slime(10, 4),
       slime(2, 4),
+      { cx: 4, cy: 7, kind: 'snowman' },
       mummy(6, 1),
       alien(6, 7),
       robot(5, 7),

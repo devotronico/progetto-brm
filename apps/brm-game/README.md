@@ -3,7 +3,7 @@
 Gioco d'arena in 3D per 2–4 giocatori, sullo stesso schermo o in rete. Alla sagra dei botti, automi
 di latta a molla si sfidano a colpi di mortaretti: piazza la carica, mettiti al riparo e fai in modo
 che l'ultimo automa in piedi sia il tuo. Oppure, nell'**Avventura**, giocate insieme contro i nemici
-di otto mondi.
+di nove mondi.
 
 È un gioco originale: regole, arene, personaggi, grafica e musiche sono stati creati per questo
 progetto. Tutto gira nel browser (TypeScript, three.js, Web Audio), senza file audio o modelli esterni;
@@ -127,19 +127,19 @@ chi ha creato la stanza può sceglierla allo stesso modo: gli altri computer la 
 
 ## Avventura
 
-Dal menu, **Avventura** apre la sala d'attesa dell'Avventura (la riga **Modalità** passa da Battaglia
-ad Avventura e viceversa, anche nella stanza online). Da 1 a 4 giocatori, senza CPU, giocano dalla
-stessa parte attraverso otto mondi da tre mappe: il Cimitero degli zombie, la Villa Stregata dei
-fantasmi, Napoli a Capodanno di Pulcinella, il Regno Incantato degli slime, il Deserto dei Faraoni delle
-mummie, il Pianeta Alieno degli alieni, il Castello del Vampiro e il Laboratorio dei robot, ognuno con le
-sue trappole e la sua musica.
+Dal menu, **Avventura** apre la sala d'attesa dell'Avventura (la riga **Modalità** passa da Battaglia ad
+Avventura e viceversa, anche nella stanza online). Da 1 a 4 giocatori, senza CPU, giocano dalla stessa
+parte attraverso nove mondi da tre mappe: il Cimitero degli zombie, la Villa Stregata dei fantasmi,
+Napoli a Capodanno di Pulcinella, il Regno Incantato degli slime, la Montagna Innevata dei pupazzi di
+neve, il Deserto dei Faraoni delle mummie, il Pianeta Alieno degli alieni, il Castello del Vampiro e il
+Laboratorio dei robot, ognuno con le sue trappole e la sua musica.
 
 - In ogni mappa un **generatore di nemici** manda un nemico ogni 5 secondi, finché in campo ce ne sono
   meno di 10. Si distrugge colpendolo con gli scoppi, più volte.
 - La mappa è vinta quando il generatore è distrutto e non resta nessun nemico; poi si passa alla mappa
   dopo e, finito un mondo, al mondo dopo.
 - Le trappole avvisano prima di colpire: mani dalla tomba, lampadari pericolanti, razzi di Capodanno,
-  draghi di pietra, sabbie mobili, raggi traenti, lance delle armature, barriere laser.
+  draghi di pietra, valanghe, sabbie mobili, raggi traenti, lance delle armature, barriere laser.
 - Gli scoppi colpiscono anche i compagni. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa
   ricomincia.
 - Superato un mondo, si sblocca il successivo, e si può ripartire da lì.

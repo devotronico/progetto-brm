@@ -144,7 +144,7 @@ export default async function (ctx) {
   await snap(ctx, '08-ash');
 
   // The castle: its coffin standing, cracked, in ruins; its lances drawn back and out.
-  await open(ctx, 'adventure=18&driver=0&players=4&seed=7');
+  await open(ctx, 'adventure=21&driver=0&players=4&seed=7');
   const castle = await run(ctx, (s) => {
     s.stage((state, t) => t.generator({ cooldown: 30 }));
     s.settle(0.8);

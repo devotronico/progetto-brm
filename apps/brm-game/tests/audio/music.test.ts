@@ -25,6 +25,7 @@ describe('music tracks', () => {
         'finale',
         'laboratorio',
         'menu',
+        'montagna',
         'napoli',
         'villa',
       ].sort(),
@@ -92,6 +93,17 @@ describe('music tracks', () => {
     expect(last.lead[0]! % 12).toBe(7);
     expect(last.chord.bass % 12).toBe(7);
     expect(last.chord.tones.map((tone) => tone % 12)).toContain(10);
+  });
+
+  it('the sleigh ride of the mountain trots in G major, wanders off to C for the alphorn and comes home', () => {
+    const def = TRACKS.montagna;
+    expect(def.stepsPerBar).toBe(8);
+    const last = def.bars[def.bars.length - 1]!;
+    // G major: the tune and the bass end on G, over a chord with the major third (B).
+    expect(last.lead[0]! % 12).toBe(7);
+    expect(last.chord.bass % 12).toBe(7);
+    expect(last.chord.tones.map((tone) => tone % 12)).toContain(11);
+    expect(def.bars[def.bars.length / 2]!.chord.bass % 12).toBe(0);
   });
 
   it("the csárdás of the vampire's castle weeps in long notes, then runs, and lands on its minor tonic", () => {

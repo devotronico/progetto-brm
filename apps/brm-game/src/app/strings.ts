@@ -101,7 +101,7 @@ export const T = {
     failedDetail: (tries: number): string => `La mappa ricomincia da capo: tentativo n. ${tries}.`,
     defeated: (count: number): string => (count === 1 ? '1 nemico sconfitto' : `${count} nemici sconfitti`),
     completeTitle: 'Avventura completata!',
-    completeSubtitle: 'Otto mondi liberati',
+    completeSubtitle: 'Nove mondi liberati',
     statsEnemies: 'Nemici sconfitti',
     statsStrikes: 'Colpi al generatore',
     restart: 'Ricomincia',
@@ -113,6 +113,7 @@ export const T = {
       chandelier: 'Lampadario pericolante',
       rocket: 'Razzo di Capodanno',
       fire: 'Drago di pietra',
+      avalanche: 'Valanga',
       sand: 'Sabbie mobili',
       beam: 'Raggio traente',
       lance: 'Lancia dell’armatura',
@@ -275,6 +276,7 @@ export const T = {
       villa: 'Villa',
       napoli: 'Napoli',
       fiaba: 'Fiaba',
+      montagna: 'Montagna',
       deserto: 'Deserto',
       astronave: 'Astronave',
       castello: 'Castello',
@@ -395,6 +397,10 @@ export const T = {
     slime: {
       name: 'Slime',
       effect: 'Morde, si sdoppia, rinasce dalla melma.',
+    },
+    snowman: {
+      name: 'Pupazzo di neve',
+      effect: 'Lancia palle di neve, lascia ghiaccio.',
     },
     mummy: {
       name: 'Mummia',

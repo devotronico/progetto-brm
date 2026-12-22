@@ -987,6 +987,111 @@ export function paintPavers(size: number, stones: readonly string[], moss: strin
   return p;
 }
 
+/**
+ * Montagna: slabs of blue-grey mountain stone, uneven, with trodden snow packed in
+ * the joints and drifted over the corners, and a few scratches of the ice.
+ */
+export function paintSnowyStones(size: number, stones: readonly string[], snow: string, shade: string): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(709);
+  ctx.fillStyle = snow;
+  ctx.fillRect(0, 0, size, size);
+  const slabs: readonly [number, number, number, number][] = [
+    [0.03, 0.03, 0.55, 0.4],
+    [0.63, 0.03, 0.34, 0.52],
+    [0.03, 0.48, 0.36, 0.49],
+    [0.44, 0.6, 0.53, 0.37],
+    [0.435, 0.475, 0.155, 0.085],
+  ];
+  for (const [x, y, w, h] of slabs) {
+    const px = x * size;
+    const py = y * size;
+    const pw = w * size;
+    const ph = h * size;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, size * 0.045);
+    ctx.fillStyle = rng.pick(stones);
+    ctx.fill();
+    bevelShade(ctx, px, py, pw, ph, 0.9);
+    ctx.clip();
+    // Veins of the stone, then the snow blown over its edges.
+    ctx.strokeStyle = 'rgba(30, 42, 66, 0.28)';
+    ctx.lineWidth = size * 0.007;
+    crack(ctx, rng, px + pw * rng.next(), py + ph * 0.2, Math.max(pw, ph) * 0.9, 0.8 + rng.signed() * 0.7);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    crack(ctx, rng, px + pw * 0.2, py + ph * rng.next(), pw, rng.signed() * 0.5);
+    for (let i = 0; i < 7; i++) {
+      const edge = Math.floor(rng.next() * 4);
+      const t = rng.next();
+      const ex = edge === 0 ? px : edge === 1 ? px + pw : px + pw * t;
+      const ey = edge === 2 ? py : edge === 3 ? py + ph : py + ph * t;
+      const r = size * (0.018 + rng.next() * 0.034);
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.ellipse(ex + size * 0.004, ey + size * 0.006, r * 1.35, r, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = snow;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, r * 1.3, r * 0.92, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  speckle(ctx, size, rng, 170, 0.06, size * 0.006);
+  return p;
+}
+
+/** Montagna: the wall of a log cabin, round trunks one over the other with snow caught between them (tiles both ways). */
+export function paintLogs(size: number, logs: readonly string[], gap: string, snow: string, rows = 4): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(733);
+  ctx.fillStyle = gap;
+  ctx.fillRect(0, 0, size, size);
+  const h = size / rows;
+  for (let row = 0; row < rows; row++) {
+    const y = row * h;
+    const inset = h * 0.07;
+    ctx.fillStyle = logs[row % logs.length]!;
+    ctx.fillRect(0, y + inset, size, h - inset * 2);
+    // Round: lit along the top, dark along the bottom.
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(255, 236, 200, 0.32)');
+    g.addColorStop(0.45, 'rgba(255, 236, 200, 0)');
+    g.addColorStop(1, 'rgba(20, 8, 4, 0.5)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y + inset, size, h - inset * 2);
+    ctx.lineWidth = size * 0.006;
+    for (let i = 0; i < 4; i++) {
+      const gy = y + h * (0.25 + 0.55 * rng.next());
+      ctx.strokeStyle = 'rgba(40, 18, 8, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.bezierCurveTo(size * 0.33, gy + rng.signed() * h * 0.1, size * 0.66, gy + rng.signed() * h * 0.1, size, gy);
+      ctx.stroke();
+    }
+    const kx = size * (0.15 + 0.7 * rng.next());
+    ctx.fillStyle = 'rgba(40, 18, 8, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(kx, y + h * 0.52, h * 0.13, h * 0.09, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = snow;
+    for (let i = 0; i < 4; i++) {
+      const sx = size * rng.next();
+      const sw = size * (0.05 + 0.09 * rng.next());
+      wrapped(size, sx, y + inset, sw, (wx, wy) => {
+        ctx.beginPath();
+        ctx.ellipse(wx, wy, sw, h * 0.07, 0, 0, TAU);
+        ctx.fill();
+      });
+    }
+  }
+  speckle(ctx, size, rng, 90, 0.05, size * 0.005);
+  return p;
+}
+
 /** A side of a treasure chest: boards held by two metal bands with studs. */
 export function paintChestSide(size: number, boards: readonly string[], band: string, stud: string): Painting {
   const p = createPainting(size);
@@ -1844,6 +1949,71 @@ export function paintGooPuddle(size: number): Painting {
   ctx.beginPath();
   ctx.ellipse(c + size * 0.12, c + size * 0.08, size * 0.035, size * 0.018, -0.5, 0, TAU);
   ctx.fill();
+  return p;
+}
+
+/** A slab of ice seen from above: pale blue, clearer in the middle, frosted at the rim, scratched and shining. */
+export function paintIce(size: number): Painting {
+  const p = createPainting(size);
+  const { ctx } = p;
+  const rng = new Rng(677);
+  const c = size / 2;
+  const body = ctx.createRadialGradient(c, c, 0, c, c, size * 0.48);
+  body.addColorStop(0, '#5cc3ee');
+  body.addColorStop(0.55, '#86d9f8');
+  body.addColorStop(0.82, '#c4f0ff');
+  body.addColorStop(1, '#ffffff');
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, size, size);
+  // Deep blue cracks, each with a bright edge.
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + rng.next();
+    const x = c + Math.cos(a) * size * 0.05;
+    const y = c + Math.sin(a) * size * 0.05;
+    const state = rng.next() * TAU * 0.05;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a + state);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    let px = 0;
+    for (let k = 0; k < 4; k++) {
+      px += size * (0.05 + rng.next() * 0.05);
+      ctx.lineTo(px, rng.signed() * size * 0.035);
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = size * 0.016;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(28, 116, 178, 0.7)';
+    ctx.lineWidth = size * 0.006;
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Broad reflections, all the same way: that is what makes it look slippery.
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.rotate(-Math.PI / 4);
+  for (const [y, w, h, alpha] of [
+    [-0.16, 0.5, 0.055, 0.8],
+    [-0.08, 0.3, 0.022, 0.7],
+    [0.17, 0.4, 0.035, 0.55],
+  ] as const) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.beginPath();
+    ctx.roundRect((-w * size) / 2, y * size, w * size, h * size, h * size * 0.5);
+    ctx.fill();
+  }
+  ctx.restore();
+  // Bubbles caught inside.
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.lineWidth = size * 0.006;
+  for (let i = 0; i < 9; i++) {
+    const a = rng.next() * TAU;
+    const d = rng.next() * size * 0.28;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, size * (0.006 + rng.next() * 0.012), 0, TAU);
+    ctx.stroke();
+  }
   return p;
 }
 

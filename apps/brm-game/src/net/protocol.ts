@@ -40,8 +40,9 @@ import type { AdventureOutcome, ArenaDef, Dir, PlayerInput } from '../sim/types'
  * 10: the slime's goo - a whole slime rises out of it after 10 s, unless a blast wipes it first.
  * 11: the ghost - a seventh enemy, which turns see-through once and leaves a soul, and its world, the haunted villa, second of seven: the worlds after it moved up.
  * 12: the vampire - an eighth enemy, with its mist and its bat, and its world, the castle, seventh of eight: the robots' moved up.
+ * 13: the snowman - a ninth enemy, with its snowballs, the players they freeze and the ice it leaves, and its world, the snowy mountain, fifth of nine: the worlds after it moved up.
  */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';

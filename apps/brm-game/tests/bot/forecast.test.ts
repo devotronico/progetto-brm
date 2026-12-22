@@ -5,7 +5,7 @@
  * that circle, or right after a flame that sets it off; around Pulcinella's
  * firecracker, which only its own fuse sets off; around a ghost, which may walk
  * through crates and charges, and around the soul of a dead one; around a vampire's
- * bat, which is faster than any other enemy.
+ * bat, which is faster than any other enemy; around a snowman's snowballs and its ice.
  */
 import { describe, expect, it } from 'vitest';
 import { ENEMY, SIM, TICK_RATE } from '../../src/config';
@@ -185,6 +185,46 @@ describe('bot forecast · ghosts and their souls', () => {
     // Too far for the ghost to feel it: a sphere of light and nothing more.
     const far = withSoul(10, 8);
     expect(forecast(far).isThreatened(cell(far, 4, 2))).toBe(false);
+  });
+});
+
+describe('bot forecast · snowmen', () => {
+  /** FIELD with the viewer at (1, 1), the other player in a corner and a snowman at (4, 5) heading right. */
+  function snowy(): GameState {
+    const state = newGame({ ...FIELD, enemies: [{ cx: 4, cy: 5, kind: 'snowman' }] }, { players: 2 });
+    teleport(state, 0, 1, 1);
+    teleport(state, 1, 1, 9);
+    state.enemies[0]!.dir = 1;
+    return state;
+  }
+
+  it('keeps off the lane of a snowman winding up and of a snowball in flight, while it can freeze the viewer', () => {
+    const state = snowy();
+    Object.assign(state.enemies[0]!, { aimTicks: 10, reloadTicks: ENEMY.snowman.reloadTicks });
+    const lane = cell(state, 9, 5);
+    expect(forecast(state).firstThreat(lane)).toBeGreaterThanOrEqual(10);
+    expect(forecast(state).isThreatened(lane)).toBe(true);
+    expect(forecast(state).isThreatened(cell(state, 9, 3))).toBe(false);
+    // Just thawed for long enough: the lane is clear, as far as the snowball goes.
+    state.players[0]!.warmTicks = ENEMY.snowman.warmTicks;
+    expect(forecast(state).isThreatened(lane)).toBe(false);
+
+    const flying = snowy();
+    flying.enemies = [];
+    flying.snowballs.push({ id: 900, x: 4, y: 5, dir: 1 });
+    expect(forecast(flying).isThreatened(cell(flying, 8, 5))).toBe(true);
+    expect(forecast(flying).isThreatened(cell(flying, 3, 5))).toBe(false);
+    setCrate(flying, 7, 5);
+    expect(forecast(flying).isThreatened(cell(flying, 8, 5))).toBe(false);
+  });
+
+  it('keeps off the ice, but not off the slab the viewer stands on', () => {
+    const state = snowy();
+    state.enemies = [];
+    state.ice.push({ cx: 6, cy: 5 }, { cx: 1, cy: 1 });
+    expect(forecast(state).firstThreat(cell(state, 6, 5))).toBe(0);
+    expect(forecast(state).isThreatened(cell(state, 7, 5))).toBe(false);
+    expect(forecast(state).isThreatened(cell(state, 1, 1))).toBe(false);
   });
 });
 

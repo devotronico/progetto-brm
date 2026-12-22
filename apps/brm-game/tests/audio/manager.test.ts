@@ -82,6 +82,16 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'batRisen', enemyId: 16, by: null, x: 7, y: 6 },
   ],
   playerDrained: [{ type: 'playerDrained', player: 2, enemyId: 15, x: 6, y: 6 }],
+  snowmanAiming: [{ type: 'snowmanAiming', enemyId: 17, dir: 1, cx: 2, cy: 6 }],
+  snowballThrown: [{ type: 'snowballThrown', enemyId: 17, snowballId: 18, dir: 1, cx: 2, cy: 6 }],
+  snowballBurst: [
+    { type: 'snowballBurst', snowballId: 18, dir: 1, x: 5.4, y: 6, player: null, melted: false },
+    { type: 'snowballBurst', snowballId: 19, dir: 1, x: 4.2, y: 6, player: null, melted: true },
+    { type: 'snowballBurst', snowballId: 20, dir: 3, x: 3, y: 6, player: 1, melted: false },
+  ],
+  playerFrozen: [{ type: 'playerFrozen', player: 1, x: 3, y: 6 }],
+  playerThawed: [{ type: 'playerThawed', player: 1, x: 3, y: 6 }],
+  playerSlipped: [{ type: 'playerSlipped', player: 2, dir: 1, cx: 4, cy: 3 }],
   ghostFaded: [{ type: 'ghostFaded', enemyId: 13, x: 8, y: 6 }],
   ghostSolid: [{ type: 'ghostSolid', enemyId: 13, x: 5.2, y: 6 }],
   ghostRevived: [{ type: 'ghostRevived', enemyId: 15, soul: 14, by: 13, cx: 3, cy: 6 }],
@@ -117,6 +127,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     },
     { type: 'enemyDied', enemyId: 13, kind: 'ghost', cause: 'blast', killedBy: 0, x: 5, y: 6, puddle: 'soul' },
     { type: 'enemyDied', enemyId: 15, kind: 'vampire', cause: 'blast', killedBy: 2, x: 7, y: 6, puddle: null },
+    { type: 'enemyDied', enemyId: 17, kind: 'snowman', cause: 'blast', killedBy: 1, x: 2, y: 6, puddle: 'ice' },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
   slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
@@ -139,6 +150,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     { type: 'puddleCleared', kind: 'spikes', cx: 6, cy: 2 },
     { type: 'puddleCleared', kind: 'portal', cx: 2, cy: 5 },
     { type: 'puddleCleared', kind: 'soul', cx: 5, cy: 6 },
+    { type: 'puddleCleared', kind: 'ice', cx: 2, cy: 6 },
   ],
   playerDied: [
     { type: 'playerDied', player: 2, cause: 'blast', killedBy: 0, x: 3.2, y: 4 },
@@ -536,6 +548,7 @@ describe('sound effects', () => {
     mine: true,
     firecracker: true,
     soul: true,
+    ice: true,
   };
 
   it('gives every enemy kind its own touch when the generator sends it out', () => {
@@ -563,6 +576,17 @@ describe('sound effects', () => {
       recipeOf((v) => sfx.enemyDied(v, 0, puddle)),
     );
     expect(new Set([bare, ...recipes]).size).toBe(recipes.length + 1);
+  });
+
+  it('lets a snowman fall apart softly, with or without its slab of ice', () => {
+    const bare = recipeOf((v) => sfx.enemyDied(v, 0, null));
+    const fallen = recipeOf((v) => sfx.enemyDied(v, 0, null, 'snowman'));
+    expect(fallen).not.toBe(bare);
+    expect(recipeOf((v) => sfx.enemyDied(v, 0, 'ice', 'snowman'))).not.toBe(fallen);
+  });
+
+  it('tells a snowball that bursts from one that a flame melts', () => {
+    expect(recipeOf((v) => sfx.snowballBurst(v, 0, false))).not.toBe(recipeOf((v) => sfx.snowballBurst(v, 0, true)));
   });
 
   it('lets a vampire crumble to ash, which leaves nothing behind but is not a wet splat', () => {

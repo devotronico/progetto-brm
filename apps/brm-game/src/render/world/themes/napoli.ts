@@ -1,5 +1,5 @@
 /**
- * "Napoli" (world 2 of the adventure, Pulcinella): an alley of Naples on New
+ * "Napoli" (world 3 of the adventure, Pulcinella): an alley of Naples on New
  * Year's Eve, floating over the bay. Basoli of grey lava stone, pillars of
  * yellow tuff with a lit votive niche and a red lucky horn on top, low houses
  * with little iron balconies and lit windows, crates of fireworks; arches of

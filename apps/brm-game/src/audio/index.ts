@@ -153,6 +153,27 @@ class WebAudioManager implements AudioManager {
         case 'playerDrained':
           sfx.playerDrained(voice, panOf(event.x));
           break;
+        case 'snowmanAiming':
+          sfx.snowmanAiming(voice, panOf(event.cx));
+          break;
+        case 'snowballThrown':
+          sfx.snowballThrown(voice, panOf(event.cx));
+          break;
+        case 'snowballBurst':
+          // The ice closing around whoever it hit has a sound of its own.
+          if (!events.some((e) => e.type === 'playerFrozen' && e.player === event.player)) {
+            sfx.snowballBurst(voice, panOf(event.x), event.melted);
+          }
+          break;
+        case 'playerFrozen':
+          sfx.playerFrozen(voice, panOf(event.x));
+          break;
+        case 'playerThawed':
+          sfx.playerThawed(voice, panOf(event.x));
+          break;
+        case 'playerSlipped':
+          sfx.playerSlipped(voice, panOf(event.cx));
+          break;
         case 'crateRaised':
           sfx.crateRaised(voice, panOf(event.cx));
           break;

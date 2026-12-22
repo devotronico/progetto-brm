@@ -4,7 +4,7 @@
  * independently of) the real one. Every call is also counted on
  * `window.__renderLog`, for the flow scripts.
  */
-import { ADVENTURE, ENEMY } from '../../src/config';
+import { ADVENTURE, ENEMY, type EnemyKind } from '../../src/config';
 import {
   SLOT_LOOKS,
   type CameraMode,
@@ -65,15 +65,18 @@ const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {
   fire: '255, 122, 32',
   sand: '224, 180, 106',
   beam: '95, 227, 240',
+  avalanche: '178, 218, 250',
   lance: '196, 202, 226',
   laser: '255, 50, 70',
 };
 
-const GENERATOR_STYLE: Readonly<Record<string, string>> = {
+/** The colour of every enemy, and of the generator that sends it out. */
+const ENEMY_STYLE: Readonly<Record<EnemyKind, string>> = {
   zombie: '#86d94a',
   ghost: '#a3b4ff',
   pulcinella: '#f4efe2',
   slime: '#f25fd0',
+  snowman: '#cfeaff',
   mummy: '#e6c98a',
   alien: '#5fe3f0',
   vampire: '#f0415c',
@@ -218,7 +221,7 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.fillRect(gx, gy, cell, cell);
       ctx.fillStyle = '#2a1f3d';
       ctx.fillRect(gx + cell * 0.1, gy + cell * 0.1, cell * 0.8, cell * 0.8);
-      ctx.fillStyle = GENERATOR_STYLE[generator.kind] ?? '#ffffff';
+      ctx.fillStyle = ENEMY_STYLE[generator.kind];
       ctx.beginPath();
       ctx.arc(
         gx + cell / 2,
@@ -255,6 +258,13 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.fillStyle = 'rgba(242, 95, 208, 0.6)';
       ctx.beginPath();
       ctx.arc(px(goo.cx) + cell / 2, py(goo.cy) + cell / 2, cell * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const ice of current.ice) {
+      ctx.fillStyle = 'rgba(150, 224, 255, 0.7)';
+      ctx.beginPath();
+      ctx.arc(px(ice.cx) + cell / 2, py(ice.cy) + cell / 2, cell * 0.45, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -303,20 +313,7 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
         continue;
       }
       ctx.fillStyle = enemy.chasing ? '#e5484d' : '#2a1f3d';
-      ctx.strokeStyle =
-        enemy.kind === 'slime'
-          ? '#f25fd0'
-          : enemy.kind === 'mummy'
-            ? '#e6c98a'
-            : enemy.kind === 'alien'
-              ? '#5fe3f0'
-              : enemy.kind === 'robot'
-                ? '#ff9a3c'
-                : enemy.kind === 'pulcinella'
-                  ? '#f4efe2'
-                  : enemy.kind === 'vampire'
-                    ? '#f0415c'
-                    : '#86d94a';
+      ctx.strokeStyle = ENEMY_STYLE[enemy.kind];
       ctx.lineWidth = Math.max(2, cell * 0.09);
       // A vampire turned into mist shows through, its bat is smaller.
       ctx.globalAlpha = enemy.mistTicks > 0 ? 0.4 : 1;
@@ -384,6 +381,13 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.stroke();
     }
 
+    for (const snowball of current.snowballs) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(px(snowball.x) + cell / 2, py(snowball.y) + cell / 2, cell * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     for (const missile of current.missiles) {
       const horizontal = missile.dir === 1 || missile.dir === 3;
       ctx.fillStyle = '#ff9a3c';
@@ -421,6 +425,11 @@ export function createCanvasRenderer(container: HTMLElement, options: RendererOp
       ctx.font = `700 ${Math.round(cell * 0.3)}px sans-serif`;
       ctx.fillStyle = '#ffffff';
       ctx.fillText(winner === index ? `${label} ★` : label, x, y + 1);
+      // Frozen: a block of ice over it.
+      if (player.frozenTicks > 0) {
+        ctx.fillStyle = 'rgba(150, 224, 255, 0.6)';
+        ctx.fillRect(x - cell * 0.45, y - cell * 0.45, cell * 0.9, cell * 0.9);
+      }
     });
   }
 

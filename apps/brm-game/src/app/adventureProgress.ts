@@ -4,16 +4,19 @@
  * the last map of a world opens the next one. Kept in the same storage as the
  * settings, and treated the same way: anything odd found there means one world
  * open, and a storage that throws only costs the persistence. The progress kept
- * when the adventure had fewer worlds - seven before the vampire's castle, which
- * came in seventh, six before the haunted villa and five before Napoli, each of
- * which came in second - is read once, with the worlds after the new ones moved up.
+ * when the adventure had fewer worlds - eight before the snowy mountain, which came
+ * in fifth, seven before the vampire's castle, which came in seventh, six before the
+ * haunted villa and five before Napoli, each of which came in second - is read once,
+ * with the worlds after the new ones moved up.
  */
 import { MAPS_PER_WORLD, WORLD_COUNT } from '../sim/adventure';
 import type { SettingsStorage } from './settings';
 
 /** Bump the suffix when the stored shape or the order of the worlds changes incompatibly. */
-export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v4';
+export const PROGRESS_STORAGE_KEY = 'miccia-corta.adventure.v5';
 
+/** The progress of the eight worlds: zombies, ghosts, Pulcinella, slimes, mummies, aliens, vampires, robots. */
+export const EIGHT_WORLDS_STORAGE_KEY = 'miccia-corta.adventure.v4';
 /** The progress of the seven worlds: zombies, ghosts, Pulcinella, slimes, mummies, aliens, robots. */
 export const SEVEN_WORLDS_STORAGE_KEY = 'miccia-corta.adventure.v3';
 /** The progress of the six worlds: zombies, Pulcinella, slimes, mummies, aliens, robots. */
@@ -49,14 +52,23 @@ export function loadProgress(storage: SettingsStorage | null): AdventureProgress
   try {
     const text = storage.getItem(PROGRESS_STORAGE_KEY);
     if (text !== null) return parseProgress(text);
-    return movedUp(loadSevenWorlds(storage), CASTLE_WORLD, 1);
+    return movedUp(loadEightWorlds(storage), MOUNTAIN_WORLD, 1);
   } catch {
     return NO_PROGRESS;
   }
 }
 
-/** The vampire's castle came in seventh, when there were seven worlds. */
+/** The snowy mountain came in fifth, when there were eight worlds. */
+const MOUNTAIN_WORLD = 5;
+/** The vampire's castle came in seventh, when there were seven. */
 const CASTLE_WORLD = 7;
+
+/** The progress in the eight worlds there were before the mountain, moved up from the older ones when there is none. */
+function loadEightWorlds(storage: SettingsStorage): AdventureProgress {
+  const eight = storage.getItem(EIGHT_WORLDS_STORAGE_KEY);
+  if (eight !== null) return parseProgress(eight);
+  return movedUp(loadSevenWorlds(storage), CASTLE_WORLD, 1);
+}
 
 /** The progress in the seven worlds there were before the castle, moved up from the older ones when there is none. */
 function loadSevenWorlds(storage: SettingsStorage): AdventureProgress {

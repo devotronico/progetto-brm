@@ -20,6 +20,7 @@ const THEME_TINTS: Readonly<Record<string, MapTint>> = {
   villa: { floor: '#8a6f86', wall: '#3a2b4e', crate: '#a8713f' },
   napoli: { floor: '#857f7a', wall: '#a8663a', crate: '#c79a52' },
   fiaba: { floor: '#ecdcf4', wall: '#6a5a8c', crate: '#c08a5a' },
+  montagna: { floor: '#9fb0c4', wall: '#4d5f7c', crate: '#a8703f' },
   deserto: { floor: '#f2dcae', wall: '#a8743c', crate: '#8a5a32' },
   astronave: { floor: '#a2a8c0', wall: '#3a2f5c', crate: '#7a4fa8' },
   castello: { floor: '#a08d90', wall: '#3d1f2e', crate: '#8a2f3a' },

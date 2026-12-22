@@ -444,6 +444,121 @@ function buildCauldron(): GeneratorLook {
   };
 }
 
+/**
+ * Montagna: an igloo of blocks of snow, its tunnel facing the camera with a cold
+ * light at the end of it; crystals of ice around it, skis stuck in the snow behind,
+ * and a great snowflake turning above.
+ */
+function buildIgloo(): GeneratorLook {
+  const SNOW = 0xf0f6ff;
+  const SNOW_BLUE = 0xd3e4f6;
+  const SEAM = 0x86a8cc;
+  const ICE = 0x8fd6f5;
+  const SKI = 0xd8383c;
+  const WOOD = 0x8a5a34;
+  const R = 0.47;
+  const parts: BufferGeometry[] = [part(cyl(0.5, 0.54, 0.09, 24), SNOW_BLUE, xf(0, 0.045, -0.04))];
+  // Courses of blocks closing in on the top, over a dome of darker joints: an ellipse, TALL times as high as it is wide.
+  const TALL = 1.32;
+  parts.push(part(ball(R * 0.97, 24, 16), SEAM, xf(0, 0.09, -0.05, 0, 0, 0, 1, TALL, 1)));
+  const courses = 5;
+  for (let row = 0; row < courses; row++) {
+    const step = ((Math.PI / 2) * 0.9) / courses;
+    const up = (row + 0.5) * step;
+    const count = Math.max(4, Math.round(12 * Math.cos(up)));
+    const r = R * Math.cos(up);
+    const y = 0.09 + R * TALL * Math.sin(up);
+    // How far the wall leans back there, and how long a course is along it.
+    const tilt = Math.atan2(Math.sin(up) / TALL, Math.cos(up));
+    const tall = Math.hypot(R * Math.sin(up), R * TALL * Math.cos(up)) * step * 0.92;
+    const width = 2 * r * Math.tan(Math.PI / count) * 0.93;
+    for (let i = 0; i < count; i++) {
+      const a = ((i + (row % 2) * 0.5) / count) * TAU + 0.26;
+      // The tunnel goes in at the front.
+      if (row < 3 && Math.cos(a) > 0.86) continue;
+      parts.push(
+        part(
+          rbox(width, tall, 0.075, 0.022),
+          (i + row) % 3 === 0 ? SNOW_BLUE : SNOW,
+          xf(0, 0, -0.05, 0, a, 0).multiply(xf(0, y, r, -tilt, 0, 0)),
+        ),
+      );
+    }
+  }
+  parts.push(part(cyl(0.09, 0.13, 0.06, 10), SNOW, xf(0, 0.71, -0.05)));
+  // The tunnel: an arch of blocks standing out of the dome.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6) * Math.PI;
+    parts.push(
+      part(
+        rbox(0.1, 0.125, 0.24, 0.024),
+        i % 2 === 0 ? SNOW : SNOW_BLUE,
+        xf(Math.cos(a) * 0.25, 0.16 + Math.sin(a) * 0.25, 0.44, 0, 0, a),
+      ),
+    );
+  }
+  for (const side of [-1, 1]) parts.push(part(rbox(0.1, 0.15, 0.24, 0.024), SNOW, xf(side * 0.25, 0.07, 0.44)));
+  // Two skis stuck in the snow behind it, one at each side, their tips curling.
+  for (const side of [-1, 1]) {
+    const m = xf(side * 0.36, 0.02, -0.36, -0.05, 0, side * -0.16);
+    parts.push(part(rbox(0.075, 0.9, 0.022, 0.01), side < 0 ? SKI : 0xf2b33a, m.clone().multiply(xf(0, 0.45, 0))));
+    parts.push(part(rbox(0.07, 0.13, 0.02, 0.009), SNOW, m.clone().multiply(xf(0, 0.95, 0.025, 0.42, 0, 0))));
+    parts.push(part(rbox(0.09, 0.1, 0.04, 0.012), WOOD, m.clone().multiply(xf(0, 0.55, 0.012))));
+  }
+  // Crystals of ice pushing out of the snow.
+  for (const [x, z, h, lean] of [
+    [-0.46, 0.26, 0.34, 0.3],
+    [-0.52, 0.12, 0.22, 0.5],
+    [0.47, 0.28, 0.28, -0.35],
+    [0.54, 0.08, 0.36, -0.28],
+    [0.4, 0.42, 0.17, -0.2],
+  ] as const) {
+    parts.push(part(cyl(0, 0.055, h * 0.45, 6), ICE, xf(x, 0, z, 0.12, 0, lean).multiply(xf(0, h * 0.86, 0))));
+    parts.push(part(cyl(0.055, 0.04, h * 0.65, 6), ICE, xf(x, 0, z, 0.12, 0, lean).multiply(xf(0, h * 0.32, 0))));
+  }
+  const core = mergeParts([
+    // The light that fills the mouth of the tunnel and spills on the snow before it.
+    part(cyl(0.2, 0.2, 0.02, 20), 0xffffff, xf(0, 0.17, 0.52, Math.PI / 2, 0, 0)),
+    part(rbox(0.4, 0.17, 0.02, 0.005), 0xffffff, xf(0, 0.085, 0.52)),
+    part(cyl(0.17, 0.17, 0.012, 18), 0xffffff, xf(0, 0.012, 0.6, 0, 0, 0, 1, 1, 0.6)),
+  ]);
+  const flake: BufferGeometry[] = [part(cyl(0.045, 0.045, 0.022, 6), 0xffffff, xf(0, 0, 0, Math.PI / 2, 0, 0))];
+  for (let i = 0; i < 6; i++) {
+    const arm = xf(0, 0, 0, 0, 0, (i / 6) * TAU);
+    flake.push(part(rbox(0.026, 0.2, 0.02, 0.006), 0xffffff, arm.clone().multiply(xf(0, 0.11, 0))));
+    for (const side of [-1, 1]) {
+      flake.push(
+        part(
+          rbox(0.018, 0.075, 0.018, 0.005),
+          0xffffff,
+          arm.clone().multiply(xf(side * 0.026, 0.155, 0, 0, 0, side * -0.9)),
+        ),
+      );
+    }
+  }
+  return {
+    body: shadeVertical(mergeParts(parts), 0, 0.75, 0.66),
+    core,
+    orb: mergeParts(flake),
+    orbY: 1.13,
+    coreY: 0.42,
+    height: 1.3,
+    glow: new Color(0.36, 1.25, 2.3),
+    spark: new Color(0.5, 0.85, 1),
+    crack: new Color(0.3, 1.3, 2.5),
+    palette: [new Color(SNOW), new Color(SNOW_BLUE), new Color(ICE), new Color(SEAM)],
+    cracks: [
+      crackAt(-0.33, 0.43, 0.28, -0.8, 0.3),
+      crackAt(0.35, 0.4, 0.26, 0.85, -0.6),
+      crackAt(-0.14, 0.62, 0.25, -0.35, 2.1, 0.9),
+      crackAt(0.18, 0.59, 0.26, 0.45, 1.1, 0.9),
+      crackAt(-0.5, 0.25, 0.06, -1.3, -0.7),
+      crackAt(0.0, 0.45, 0.58, 0, 1.6, 0.7),
+    ],
+    rubble: buildRubble([SNOW, SNOW_BLUE, ICE, SNOW]),
+  };
+}
+
 /** Deserto: an obelisk on a stepped sandstone shrine, a glowing eye carved in its face. */
 function buildObelisk(): GeneratorLook {
   const SAND = 0xd6b47c;
@@ -712,6 +827,7 @@ const BUILDERS: Readonly<Record<EnemyKind, () => GeneratorLook>> = {
   ghost: buildMirror,
   pulcinella: buildTeatrino,
   slime: buildCauldron,
+  snowman: buildIgloo,
   mummy: buildObelisk,
   alien: buildHatchery,
   vampire: buildCoffin,

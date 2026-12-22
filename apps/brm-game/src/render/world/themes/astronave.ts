@@ -1,5 +1,5 @@
 /**
- * "Astronave" (world 4 of the adventure, the aliens): the deck of a spaceship
+ * "Astronave" (world 7 of the adventure, the aliens): the deck of a spaceship
  * landed on an alien planet, under a violet sky with a ringed planet. Riveted
  * deck plates with light strips, hull bulkheads, energy pylons crowned with
  * crystals, cargo pods; glowing crystals, alien plants, a radar dish and a

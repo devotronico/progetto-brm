@@ -70,7 +70,7 @@ Da OB-1 a OB-5 sono dedotti da ciò che il codice fa; la loro priorità è _(da 
 - partite locali da 2 a 4 partecipanti, di cui almeno uno umano, con tastiere e controller;
 - partite online fino a 4 giocatori su computer diversi, in stanze private con un codice di quattro lettere, attraverso il relay incluso nell'app, con le voci dei giocatori che accendono il microfono ([PRD](./PRD.md) RF-28…RF-30, RF-32);
 - avversari controllati dal computer su tre livelli di difficoltà;
-- l'Avventura, una modalità in squadra: da 1 a 4 giocatori umani insieme, sullo stesso schermo o online, attraverso otto mondi da tre mappe, ognuno con il suo nemico, le sue trappole e la sua musica ([PRD](./PRD.md) RF-36, RF-37);
+- l'Avventura, una modalità in squadra: da 1 a 4 giocatori umani insieme, sullo stesso schermo o online, attraverso nove mondi da tre mappe, ognuno con il suo nemico, le sue trappole e la sua musica ([PRD](./PRD.md) RF-36, RF-37);
 - sei arene su quattro temi, sei potenziamenti, tre musiche, effetti sonori ([PRD](./PRD.md) §5);
 - impostazioni salvate nel browser;
 - interfaccia in italiano;
