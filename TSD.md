@@ -32,7 +32,7 @@ Le versioni dichiarate con un intervallo sono riportate come major.minor. La ver
 | TypeScript, compilatore `tsc`                                                         | 7.0                    | catalog, voce `@typescript/native`; `apps/brm-game` e `apps/brm-web` |
 | TypeScript, API JavaScript                                                            | 6.0                    | catalog, voce `typescript`; root e `packages/eslint-config`          |
 | ESLint                                                                                | 10.16                  | catalog; `apps/brm-game`, `apps/brm-web` e `packages/eslint-config`  |
-| typescript-eslint, `@eslint/js`                                                       | 8.75, 10.0             | `packages/eslint-config`                                             |
+| typescript-eslint, `@eslint/js`                                                       | 8.76, 10.0             | `packages/eslint-config`                                             |
 | `eslint-config-prettier`, `eslint-plugin-only-warn`, `eslint-plugin-turbo`, `globals` | 10.2, 1.2, 2.11, 17.15 | `packages/eslint-config`                                             |
 | Prettier                                                                              | 3.10                   | root                                                                 |
 | Husky, lint-staged, commitlint, validate-branch-name                                  | 9.1, 17.7, 21.3, 1.3   | root                                                                 |
@@ -154,7 +154,7 @@ Ogni script di root che chiama `turbo` ha il suo task in `turbo.json`; `pnpm bui
 
 ## 6. Turborepo
 
-`turbo.json` usa lo schema della versione 2.11.14. La cache remota non è configurata.
+`turbo.json` usa lo schema della versione 2.11.17. La cache remota non è configurata.
 
 - `globalDependencies`: `**/.env.*local`, `.env`
 - `globalEnv`, `globalPassThroughEnv`: vuoti
@@ -177,7 +177,7 @@ L'aggiunta di `brm-web` non ha cambiato `turbo.json`: i task sono gli stessi per
 
 Le regole complete sono in [`AGENTS.md`](./AGENTS.md), sezione «Dipendenze esterne condivise (catalog pnpm)». In sintesi:
 
-- ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione nel `catalog:` di `pnpm-workspace.yaml` e si dichiara con `"catalog:"`; oggi le voci sono `@fontsource/fredoka`, `@fontsource/titan-one`, `@typescript/native`, `eslint`, `typescript`, `vite`, `vitest`. I due font, Vite e Vitest sono entrati nel catalog il 2026-12-14, quando li ha dichiarati anche `brm-web`; `pnpm why -r vite` mostra una sola versione (8.4.2);
+- ogni dipendenza esterna dichiarata in almeno due workspace (root compresa) ha la versione nel `catalog:` di `pnpm-workspace.yaml` e si dichiara con `"catalog:"`; oggi le voci sono `@fontsource/fredoka`, `@fontsource/titan-one`, `@typescript/native`, `eslint`, `typescript`, `vite`, `vitest`. I due font, Vite e Vitest sono entrati nel catalog il 2026-12-14, quando li ha dichiarati anche `brm-web`; `pnpm why -r vite` mostra una sola versione (8.4.5);
 - `catalogMode: strict`: `pnpm add` con una versione fuori dal range del catalog fallisce con `ERR_PNPM_CATALOG_VERSION_MISMATCH`;
 - le dipendenze di un solo workspace (`turbo` e gli altri strumenti di root; `three`, `@types/three`, `playwright-core`, `ws`, `@types/ws`, `@types/node` in `brm-game`; …) hanno la versione nel loro `package.json`;
 - `@types/node` segue la major di Node.js di `engines` (24);

@@ -19,7 +19,7 @@
     "@fontsource/fredoka": "catalog:",
     "@fontsource/titan-one": "catalog:",
     "three": "^0.187.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
@@ -29,7 +29,7 @@
     "@types/ws": "^8.18.2",
     "@typescript/native": "catalog:",
     "eslint": "catalog:",
-    "playwright-core": "^1.66.0",
+    "playwright-core": "^1.66.1",
     "vite": "catalog:",
     "vitest": "catalog:"
   },

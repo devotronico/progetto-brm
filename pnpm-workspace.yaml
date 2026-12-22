@@ -26,7 +26,7 @@ catalog:
   # API TS 6, vedi "@typescript/native".
   typescript: npm:@typescript/typescript6@^6.0.2
   # Build, dev server e test di brm-game e brm-web.
-  vite: ^8.4.2
+  vite: ^8.4.5
   vitest: ^5.1.2
 
 # `pnpm add` accetta solo le versioni del catalog: una versione fuori dal range
