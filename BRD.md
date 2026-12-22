@@ -17,7 +17,7 @@ I fatti di questo documento vengono dal repository e citano il file da cui sono 
 
 - **Prodotto:** l'app `brm-game`, versione 0.1.0 (`apps/brm-game/package.json`). Gira nel browser, in italiano; per il gioco online si appoggia a un piccolo server di inoltro incluso nell'app, il relay ([PRD](./PRD.md) §2).
 - **Landing page:** l'app `brm-web`, versione 0.1.0 (`apps/brm-web/package.json`). Presenta il gioco, ne fa provare la regola principale su un campo di prova e porta a giocarlo nel browser ([PRD](./PRD.md) §4.2).
-- **Pubblicazione:** il gioco e la landing page sono su Vercel, su https://brm-game.vercel.app e https://brm-web.vercel.app. Il relay del gioco online va su Render, con la configurazione nel repository ma il servizio ancora da creare: fino ad allora il gioco pubblicato non gioca online ([TSD](./TSD.md) §18).
+- **Pubblicazione:** il gioco e la landing page sono su Vercel, su https://brm-game.vercel.app e https://brm-web.vercel.app. Il relay del gioco online è su Render, e il gioco pubblicato gioca online ([TSD](./TSD.md) §18).
 - **Storia:** fino al 2026-12-14 il gioco era un pacchetto autonomo, `miccia-corta`, nella radice della cartella. Il 2026-12-14 è stato spostato in `apps/brm-game` e attorno è stato costruito il monorepo; lo stesso giorno, su richiesta del titolare, sono state aggiunte la landing page in `apps/brm-web` e la modalità online del gioco (§11). La storia git e le scelte della migrazione sono nel [SDD](./SDD.md) §7.1.
 
 ## 2. Problema e opportunità

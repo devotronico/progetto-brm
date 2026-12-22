@@ -1460,13 +1460,13 @@ Il torneo tra CPU (`tests/bot/tournament.test.ts`) non è stato eseguito: parte 
 
 ## 18. Rilascio
 
-Gioco e landing page sono pubblicati su Vercel. Per il relay del gioco online il repository contiene la configurazione di Render, ma il servizio non è ancora creato: fino ad allora, in produzione, «Gioca online» non trova il relay. Il repository è su GitHub (remote `origin`, `devotronico/progetto-brm`), da cui Vercel e Render prendono il codice. La configurazione di Vercel sta nelle impostazioni dei progetti, non nel repository (nessun `vercel.json`, nessuna cartella `.vercel`); quella di Render è in `render.yaml`. Non c'è un workflow in `.github/` (PN-05).
+Gioco e landing page sono pubblicati su Vercel, il relay del gioco online su Render. Il repository è su GitHub (remote `origin`, `devotronico/progetto-brm`), da cui Vercel e Render prendono il codice. La configurazione di Vercel sta nelle impostazioni dei progetti, non nel repository (nessun `vercel.json`, nessuna cartella `.vercel`); quella di Render è in `render.yaml`. Non c'è un workflow in `.github/` (PN-05).
 
-| Parte                                            | Dove                                                                         | Configurazione                                                                                                                                                                                                    |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gioco (`apps/brm-game`)                          | Progetto Vercel `progetto-brm-game`: https://brm-game.vercel.app             | Cartella `apps/brm-game`, preset Vite, che esegue lo script `build` dell'app (`tsc --noEmit && vite build`), Node 26.x; produzione da `main`, anteprime dagli altri branch. Manca `VITE_NET_URL` (passaggi sotto) |
-| Landing page (`apps/brm-web`)                    | Progetto Vercel `brm-web`: https://brm-web.vercel.app                        | Come il gioco, con la cartella `apps/brm-web`. I pulsanti «Gioca nel browser» puntano a https://brm-game.vercel.app/, da `apps/brm-web/.env.production` (§11)                                                     |
-| Relay del gioco online (`apps/brm-game/server/`) | Servizio web Docker `miccia-corta-relay` su Render, a Francoforte; da creare | `render.yaml` alla root, immagine da `apps/brm-game/Dockerfile` (§12.12). Perché non su Vercel: DD-63 del [SDD](./SDD.md)                                                                                         |
+| Parte                                            | Dove                                                                                                       | Configurazione                                                                                                                                                                                                                                                  |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gioco (`apps/brm-game`)                          | Progetto Vercel `progetto-brm-game`: https://brm-game.vercel.app                                           | Cartella `apps/brm-game`, preset Vite, che esegue lo script `build` dell'app (`tsc --noEmit && vite build`), Node 26.x; produzione da `main`, anteprime dagli altri branch. In produzione `VITE_NET_URL` vale `wss://miccia-corta-relay.onrender.com/net` (§11) |
+| Landing page (`apps/brm-web`)                    | Progetto Vercel `brm-web`: https://brm-web.vercel.app                                                      | Come il gioco, con la cartella `apps/brm-web`. I pulsanti «Gioca nel browser» puntano a https://brm-game.vercel.app/, da `apps/brm-web/.env.production` (§11)                                                                                                   |
+| Relay del gioco online (`apps/brm-game/server/`) | Servizio web Docker `miccia-corta-relay` su Render, a Francoforte: https://miccia-corta-relay.onrender.com | `render.yaml` alla root, immagine da `apps/brm-game/Dockerfile` (§12.12). Perché non su Vercel: DD-63 del [SDD](./SDD.md)                                                                                                                                       |
 
 **Il servizio su Render** (`render.yaml`):
 
@@ -1479,7 +1479,7 @@ Gioco e landing page sono pubblicati su Vercel. Per il relay del gioco online il
 | `healthCheckPath`                            | `/healthz`                                                                                                                                                                                      | Render considera pronto il servizio quando risponde 200 (§12.12)                                                                                                                                                                         |
 | `autoDeployTrigger`, `buildFilter.paths`     | `commit`; `Dockerfile`, `Dockerfile.dockerignore`, `package.json`, `server/**` e `src/**` dell'app; `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc` e `render.yaml` alla root | Un nuovo rilascio a ogni commit su `main` che cambia qualcosa dell'immagine                                                                                                                                                              |
 
-Per accendere il gioco online in produzione, una volta sola:
+Per ricreare il gioco online in produzione, se il servizio va rifatto:
 
 1. portare `render.yaml` e `apps/brm-game/Dockerfile` su `main`;
 2. su Render, **New › Blueprint**: collegare il repository GitHub e scegliere `main`; Render legge `render.yaml` e crea `miccia-corta-relay`;
@@ -1494,6 +1494,8 @@ docker build -f apps/brm-game/Dockerfile -t miccia-corta-relay .
 docker run --rm -p 10000:10000 miccia-corta-relay                 # relay su ws://localhost:10000/net
 VITE_NET_URL=ws://localhost:10000/net pnpm --filter brm-game dev  # il gioco usa il relay del container
 ```
+
+Il 2026-12-22 il gioco online è stato provato sul gioco pubblicato (`PROTOCOL_VERSION` 12, da `main`), con due pagine di Chrome guidate da `apps/brm-game/scripts/shot.mjs`: stanza creata, ingresso con il link d'invito, voce del microfono finto sentita dall'altra pagina, un round finito sulle due pagine nello stesso stato, nessun errore di console. Il risveglio del relay fermo, visto dal gioco, resta da provare.
 
 Limiti del rilascio:
 
@@ -1510,7 +1512,7 @@ Ciò che il codice permette di dire:
 - la landing page prende, al momento della build, l'indirizzo pubblico del gioco da `VITE_GAME_URL`, impostata in `apps/brm-web/.env.production` (§11). L'indirizzo è scritto nell'HTML, quindi cambiarlo richiede di aggiornare il file e una nuova build;
 - alla landing page mancano `og:image` e `og:url`, che dipendono dal suo indirizzo pubblico (§13.2).
 
-Mancano: i domini; un'integrazione continua che esegua test e lint prima del rilascio (Vercel esegue solo la build, che comprende il type check, e Render solo la build dell'immagine); il servizio su Render con `VITE_NET_URL` nel progetto del gioco. Le voci aperte sono B-12 (landing page) e B-16 (gioco online) del [PRD](./PRD.md).
+Mancano: i domini; un'integrazione continua che esegua test e lint prima del rilascio (Vercel esegue solo la build, che comprende il type check, e Render solo la build dell'immagine). La voce aperta è B-12 (landing page) del [PRD](./PRD.md).
 
 ## 19. Problemi noti e debito tecnico
 
