@@ -36,7 +36,8 @@
  *   5. Flames, burning crates, the flame guard of split slimes, the power of
  *      mummies and aliens and the reload of aliens and robots: timers tick down,
  *      expired ones are removed (a crate that finishes burning becomes Empty and
- *      reveals its loot). Acid puddles count down to their spread (see Puddles).
+ *      reveals its loot). Acid puddles count down to their spread, slime
+ *      puddles to the slime that rises out of them (see Puddles).
  *   6. Charges: any charge standing on a flame has its timer clamped to
  *      SIM.chainTicks (a robot's mine only by a flame newer than itself,
  *      Pulcinella's firecracker never); then
@@ -263,9 +264,17 @@
  *    no acid gets a puddle with `timer` 0, which never spreads (event acidSpread,
  *    only when at least one cell got acid). Acid never dries: it stays until a
  *    blast wipes it or its cell collapses. Acid turns players into zombies (see
- *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one per cell, until the round
- *    ends: a player whose `slowed` is set walks at ENEMY.gooSlow times its speed
- *    (event playerSlowed when it turns on). A mummy leaves spikes, one per cell,
+ *    ZOMBIE PLAYERS); the shield takes it like a flame. A slime leaves goo, one
+ *    per cell, with `timer` = ENEMY.gooRiseTicks; a newer puddle on the same cell
+ *    restarts the timer. A player whose `slowed` is set walks at ENEMY.gooSlow
+ *    times its speed (event playerSlowed when it turns on). In step 5, after the
+ *    acid, every goo puddle, in list order, ticks down while its `timer` is > 0;
+ *    at 0 a whole slime (next id, appended to the list) rises out of it, on the
+ *    centre of its cell heading Down, and the puddle is gone (event slimeRisen)
+ *    - as soon as the cell is free (Empty, with no charge, flame or enemy on it
+ *    and no living player overlapping it, as for the generator) and the map has
+ *    room: enemyLoad + 2 at most ADVENTURE.maxEnemies in the adventure,
+ *    ENEMY.gooMaxLoad elsewhere. Until then it waits with `timer` 0. A mummy leaves spikes, one per cell,
  *    until the round ends: they hurt players like a flame (cause 'spikes',
  *    killedBy null). An alien leaves a portal, one per cell, until the round
  *    ends: a living player on it is moved to the centre of a free floor cell
@@ -359,7 +368,7 @@
  *    The first warning of trap k comes after ADVENTURE.trapLeadTicks +
  *    (k · ADVENTURE.trapStaggerTicks) mod TRAP.idle ticks.
  *  - Round end: no time limit and no sudden death. While 'playing', as soon as
- *    the generator is destroyed and no enemy is left the map is cleared
+ *    the generator is destroyed and no enemy nor slime puddle is left the map is cleared
  *    (outcome 'cleared'); otherwise, as soon as no player is alive it is lost
  *    (outcome 'failed'). Either way phase becomes 'ending' for SIM.roundEndTicks
  *    ticks, then 'over' with winner null.
@@ -695,10 +704,12 @@ export interface AcidState {
   timer: number;
 }
 
-/** A slime puddle: it stays until the round ends (or its cell collapses). */
+/** A slime puddle: a whole slime rises out of it when its time is up, unless a blast wipes it or its cell collapses first. */
 export interface GooState {
   cx: number;
   cy: number;
+  /** Ticks left before a slime rises out of it; at 0 it rises as soon as the cell is free and the map has room. */
+  timer: number;
 }
 
 /** A floor of spikes left by a mummy: it stays until the round ends, a blast breaks it or its cell collapses. */
@@ -888,6 +899,8 @@ export type GameEvent =
   | { type: 'enemySplit'; enemyId: number; newId: number; kind: EnemyKind; x: number; y: number }
   /** A player stepped into a slime puddle. */
   | { type: 'playerSlowed'; player: number; cx: number; cy: number }
+  /** A whole slime, `enemyId`, rose out of the slime puddle on (cx, cy), which is gone. */
+  | { type: 'slimeRisen'; enemyId: number; cx: number; cy: number }
   | {
       type: 'enemyDied';
       enemyId: number;

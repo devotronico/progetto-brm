@@ -19,6 +19,7 @@ import {
   type BombState,
   type EnemyState,
   type GameState,
+  type GooState,
   type PlacedEnemy,
 } from '../../src/sim/types';
 import {
@@ -58,6 +59,8 @@ function withEnemies(def: ArenaDef, enemies: PlacedEnemy[]): ArenaDef {
 const zombie = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'zombie' });
 const slime = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'slime' });
 const SLIME_STEP = ENEMY.slime.speed / TICK_RATE;
+/** A slime puddle whose slime rises in `timer` ticks (default: just spilled). */
+const goo = (cx: number, cy: number, timer: number = ENEMY.gooRiseTicks): GooState => ({ cx, cy, timer });
 const mummy = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'mummy' });
 const alien = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'alien' });
 const robot = (cx: number, cy: number): PlacedEnemy => ({ cx, cy, kind: 'robot' });
@@ -529,7 +532,7 @@ describe('enemies · slime', () => {
       ['slime', 'blast', 0, 'goo'],
     ]);
     expect(s.enemies).toEqual([]);
-    expect(s.goo).toEqual(died.map((e) => ({ cx: Math.round(e.x), cy: Math.round(e.y) })));
+    expect(s.goo).toEqual(died.map((e) => ({ cx: Math.round(e.x), cy: Math.round(e.y), timer: ENEMY.gooRiseTicks })));
     expect(s.players.map((p) => p.kills)).toEqual([0, 0]);
   });
 
@@ -545,10 +548,10 @@ describe('enemies · slime', () => {
     expect(s.enemies).toHaveLength(2);
   });
 
-  it('goo stays for the rest of the round and halves the speed of whoever walks in it', () => {
+  it('goo halves the speed of whoever walks in it', () => {
     const s = newGame(HALL, { players: 2 });
     teleport(s, 1, 1, 7);
-    s.goo.push({ cx: 4, cy: 4 }, { cx: 5, cy: 4 }, { cx: 6, cy: 4 });
+    s.goo.push(goo(4, 4), goo(5, 4), goo(6, 4));
     teleport(s, 0, 4, 4);
     let log = step(s, only(0, go(DIR.Right)));
     expect(theEvent(log, 'playerSlowed')).toMatchObject({ player: 0, cx: 4, cy: 4 });
@@ -561,22 +564,99 @@ describe('enemies · slime', () => {
     teleport(s, 0, 8, 4);
     step(s);
     expect(player(s, 0).slowed).toBe(false);
-    run(s, 2000);
     expect(s.goo).toHaveLength(3);
+  });
+
+  it('a whole slime rises out of its goo ENEMY.gooRiseTicks after it burst, and the puddle is gone', () => {
+    const s = newGame(withEnemies(HALL, [slime(6, 4)]), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    enemy(s).split = true;
+    stageFlame(s, 6, 4, 0, 1);
+    const burst = theEvent(step(s), 'enemyDied');
+    expect(burst.puddle).toBe('goo');
+    expect(s.goo).toEqual([goo(6, 4)]);
+    const id = s.nextId;
+    expect(eventsOf(run(s, ENEMY.gooRiseTicks - 1), 'slimeRisen')).toEqual([]);
+    expect(s.goo).toEqual([goo(6, 4, 1)]);
+    const log = step(s);
+    expect(theEvent(log, 'slimeRisen')).toMatchObject({
+      tick: burst.tick + ENEMY.gooRiseTicks,
+      enemyId: id,
+      cx: 6,
+      cy: 4,
+    });
+    expect(s.goo).toEqual([]);
+    expect(s.enemies).toHaveLength(1);
+    expect(enemy(s)).toMatchObject({ id, kind: 'slime', x: 6, y: 4, dir: DIR.Down, split: false, guardTicks: 0 });
+    expect(s.nextId).toBe(id + 1);
+    // Whole again: the next blast splits it.
+    stageFlame(s, Math.round(enemy(s).x), 4, 0, 1);
+    expect(eventsOf(step(s), 'enemySplit')).toHaveLength(1);
+  });
+
+  it('a slime bursting on its puddle again starts the wait over', () => {
+    const s = newGame(withEnemies(HALL, [slime(6, 4)]), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    enemy(s).split = true;
+    s.goo.push(goo(6, 4, 50));
+    stageFlame(s, 6, 4, 0, 1);
+    step(s);
+    expect(s.goo).toEqual([goo(6, 4)]);
+  });
+
+  it('waits while its cell is taken - a player overlapping it, a charge on it - and rises as soon as it is free', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 0, 5.5, 4);
+    teleport(s, 1, 1, 7);
+    s.goo.push(goo(5, 4, 1), goo(3, 4, 1));
+    stageCharge(s, 1, 3, 4, { timer: 900 });
+    let log = run(s, 30);
+    expect(eventsOf(log, 'slimeRisen')).toEqual([]);
+    expect(s.goo).toEqual([goo(5, 4, 0), goo(3, 4, 0)]);
+    // The player steps off: up it comes, on that very tick; the charge still holds the other.
+    teleport(s, 0, 7, 4);
+    log = step(s);
+    expect(eventsOf(log, 'slimeRisen').map((e) => [e.cx, e.cy])).toEqual([[5, 4]]);
+    expect(s.goo).toEqual([goo(3, 4, 0)]);
     expect(player(s, 0).alive).toBe(true);
+  });
+
+  it('waits while the map is full: twelve whole slimes, ENEMY.gooMaxLoad', () => {
+    const s = newGame(withEnemies(HALL, [slime(6, 4)]), { players: 2 });
+    teleport(s, 0, 1, 1);
+    teleport(s, 1, 1, 7);
+    for (let k = 1; k < ENEMY.gooMaxLoad / 2; k++) s.enemies.push({ ...enemy(s), id: s.nextId++ });
+    s.goo.push(goo(10, 4, 1));
+    expect(eventsOf(run(s, 5), 'slimeRisen')).toEqual([]);
+    s.enemies.pop();
+    expect(eventsOf(step(s), 'slimeRisen')).toHaveLength(1);
+    expect(s.enemies).toHaveLength(ENEMY.gooMaxLoad / 2);
+  });
+
+  it('a player on the next cell does not hold it back, and the slime bites one that comes too close', () => {
+    const s = newGame(HALL, { players: 2 });
+    teleport(s, 0, 6, 4);
+    teleport(s, 1, 1, 7);
+    s.goo.push(goo(5, 4, 1));
+    expect(eventsOf(step(s), 'slimeRisen')).toHaveLength(1);
+    expect(player(s, 0).alive).toBe(true);
+    teleport(s, 0, 5.5, 4);
+    expect(theEvent(step(s), 'playerDied')).toMatchObject({ player: 0, cause: 'enemy' });
   });
 
   it('a collapsing ring takes a slime without goo, and wipes the goo on it', () => {
     const s = newGame(withEnemies(HALL, [slime(1, 4)]), { players: 2, roundSeconds: 1 });
     teleport(s, 0, 4, 4);
     teleport(s, 1, 8, 4);
-    s.goo.push({ cx: 1, cy: 2 }, { cx: 5, cy: 4 });
+    s.goo.push(goo(1, 2), goo(5, 4));
     s.grid[3 * s.cols + 1] = CELL.Wall;
     s.grid[5 * s.cols + 1] = CELL.Wall;
     s.grid[4 * s.cols + 2] = CELL.Wall;
     const log = runTo(s, s.roundTicks + SIM.ringWarningTicks);
     expect(theEvent(log, 'enemyDied')).toMatchObject({ kind: 'slime', cause: 'fall', puddle: null });
-    expect(s.goo).toEqual([{ cx: 5, cy: 4 }]);
+    expect(s.goo.map(({ cx, cy }) => ({ cx, cy }))).toEqual([{ cx: 5, cy: 4 }]);
   });
 });
 
@@ -863,7 +943,7 @@ describe('enemies · alien', () => {
     // Every cell but (5, 3) is taken by something to keep clear of.
     s.portals.push({ cx: 2, cy: 1 });
     s.acid.push({ cx: 1, cy: 1, timer: 900 }, { cx: 3, cy: 3, timer: 900 });
-    s.goo.push({ cx: 3, cy: 1 }, { cx: 2, cy: 2 }, { cx: 4, cy: 3 });
+    s.goo.push({ cx: 3, cy: 1, timer: 900 }, { cx: 2, cy: 2, timer: 900 }, { cx: 4, cy: 3, timer: 900 });
     s.spikes.push({ cx: 1, cy: 2 }, { cx: 4, cy: 2 });
     stageFlame(s, 3, 2, 1, 900);
     dropPickup(s, 'bomb', 1, 3);
@@ -1119,7 +1199,7 @@ describe('enemies · robot', () => {
       firecracker: false,
     });
     s.portals.push({ cx: 4, cy: 1 });
-    s.goo.push({ cx: 5, cy: 1 }, { cx: 4, cy: 2 });
+    s.goo.push({ cx: 5, cy: 1, timer: 900 }, { cx: 4, cy: 2, timer: 900 });
     s.spikes.push({ cx: 5, cy: 2 });
     s.acid.push({ cx: 4, cy: 3, timer: 900 });
     teleport(s, 0, 4, 2);
@@ -1504,7 +1584,7 @@ describe('enemies · blasts wipe puddles', () => {
     teleport(s, 0, 1, 1);
     teleport(s, 1, 1, 7);
     s.acid.push({ cx: 4, cy: 4, timer: ENEMY.acidSpreadTicks }, { cx: 10, cy: 4, timer: ENEMY.acidSpreadTicks });
-    s.goo.push({ cx: 7, cy: 4 }, { cx: 1, cy: 4 }, { cx: 6, cy: 2 });
+    s.goo.push(goo(7, 4), goo(1, 4), goo(6, 2));
     stageCharge(s, 0, 6, 4, { timer: 1, range: 3 });
     const log = step(s);
     // In the order of the blast cells: centre, then up, right, down, left.
@@ -1514,10 +1594,7 @@ describe('enemies · blasts wipe puddles', () => {
     ]);
     // Out of reach along the row, and behind a wall.
     expect(s.acid).toEqual([{ cx: 10, cy: 4, timer: ENEMY.acidSpreadTicks - 1 }]);
-    expect(s.goo).toEqual([
-      { cx: 1, cy: 4 },
-      { cx: 6, cy: 2 },
-    ]);
+    expect(s.goo).toEqual([goo(1, 4, ENEMY.gooRiseTicks - 1), goo(6, 2, ENEMY.gooRiseTicks - 1)]);
   });
 
   it('the flames that linger wipe nothing: only the explosion does, as it goes off', () => {
@@ -1526,7 +1603,7 @@ describe('enemies · blasts wipe puddles', () => {
     teleport(s, 1, 1, 7);
     stageCharge(s, 0, 6, 4, { timer: 1, range: 1 });
     step(s);
-    s.goo.push({ cx: 6, cy: 4 });
+    s.goo.push(goo(6, 4));
     s.acid.push({ cx: 7, cy: 4, timer: ENEMY.acidSpreadTicks });
     const log = run(s, SIM.flameTicks);
     expect(eventsOf(log, 'puddleCleared')).toEqual([]);
@@ -1550,10 +1627,10 @@ describe('enemies · blasts wipe puddles', () => {
     expect(s.acid).toHaveLength(1);
   });
 
-  it('a later blast wipes the goo of a slime, and the floor is clean again', () => {
+  it('a later blast wipes the goo of a slime, and the floor is clean again: no slime rises', () => {
     const s = newGame(HALL, { players: 2 });
     teleport(s, 1, 1, 7);
-    s.goo.push({ cx: 5, cy: 4 });
+    s.goo.push(goo(5, 4));
     stageCharge(s, 1, 3, 4, { timer: 1, range: 2 });
     teleport(s, 0, 1, 1);
     step(s);
@@ -1562,6 +1639,8 @@ describe('enemies · blasts wipe puddles', () => {
     teleport(s, 0, 5, 4);
     step(s);
     expect(player(s, 0).slowed).toBe(false);
+    expect(eventsOf(run(s, ENEMY.gooRiseTicks), 'slimeRisen')).toEqual([]);
+    expect(s.enemies).toEqual([]);
   });
 });
 

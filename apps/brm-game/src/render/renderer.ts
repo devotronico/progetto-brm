@@ -235,7 +235,7 @@ export class StageRenderer implements GameRenderer {
     this.enemies = new EnemiesView(this.scene, this.effects, this.rng);
     this.acid = new AcidPuddles(this.scene, this.effects, this.rng);
     this.slimes = new SlimesView(this.scene, this.effects, this.rng);
-    this.goo = new GooPuddles(this.scene, this.effects);
+    this.goo = new GooPuddles(this.scene, this.effects, this.rng);
     this.mummies = new MummiesView(this.scene, this.effects, this.rng);
     this.spikes = new SpikeFloors(this.scene, this.effects);
     this.aliens = new AliensView(this.scene, this.effects, this.rng);
@@ -610,7 +610,7 @@ export class StageRenderer implements GameRenderer {
       this.enemies.update(alpha, dt, time, arena);
       this.acid.update(alpha, dt, time);
       this.slimes.update(alpha, dt, time, arena);
-      this.goo.update(dt, time);
+      this.goo.update(alpha, dt, time);
       this.mummies.update(alpha, dt, time, arena);
       this.spikes.update(dt);
       this.aliens.update(alpha, dt, time, arena);

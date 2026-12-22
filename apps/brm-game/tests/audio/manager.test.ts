@@ -105,6 +105,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
     },
   ],
   playerSlowed: [{ type: 'playerSlowed', player: 1, cx: 3, cy: 4 }],
+  slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
   playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],
   playerCured: [{ type: 'playerCured', player: 2 }],
   acidSpread: [

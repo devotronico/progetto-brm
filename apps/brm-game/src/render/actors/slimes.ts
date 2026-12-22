@@ -1,8 +1,9 @@
 /**
  * The slimes and their goo: one jelly puppet per living slime, hopping and
  * wobbling from the state (position, heading, split) and from visual time; the
- * halves of a split slime pop out smaller. The goo puddles, one InstancedMesh for
- * all of them, stay until the round ends.
+ * halves of a split slime pop out smaller, and a slime rising out of its puddle
+ * grows out of it. The goo puddles, one InstancedMesh for all of them, swell and
+ * bubble before a slime rises out of them.
  */
 import {
   Color,
@@ -34,8 +35,15 @@ const FACING_YAW: readonly number[] = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
 const HOP_RATE = TAU / 0.5;
 const WHOLE_SCALE = 1.05;
 const HALF_SCALE = 0.74;
+/** Size a slime rising out of its puddle starts from, before it grows whole. */
+const RISE_SCALE = 0.2;
 const PUDDLE_SIZE = 1.1;
 const PUDDLE_POP_SECONDS = 0.3;
+/** A puddle about to give its slime back swells over its last ticks (2 s) … */
+const RISE_WARN_TICKS = 120;
+/** … by this much at most, wobbling faster and bubbling. */
+const RISE_SWELL = 0.2;
+const RISE_BUBBLE_RATE = 9;
 
 const _matrix = new Matrix4();
 const _fall = new Matrix4();
@@ -168,6 +176,16 @@ export class SlimesView {
         if (arena) this.effects.slimeBurst(arena.cellX(event.x), arena.cellZ(event.y), true);
         continue;
       }
+      if (event.type === 'slimeRisen') {
+        // It grows out of its puddle, with a wobble.
+        const risen = this.live.get(event.enemyId);
+        if (risen) {
+          risen.size = RISE_SCALE;
+          risen.jolt = 1;
+        }
+        if (arena) this.effects.slimeRise(arena.cellX(event.cx), arena.cellZ(event.cy));
+        continue;
+      }
       if (event.type !== 'enemyDied') continue;
       const actor = this.live.get(event.enemyId);
       if (!actor || actor.riding) continue;
@@ -298,24 +316,26 @@ export class SlimesView {
   }
 }
 
-/** The slime puddles of the state, one instance each; they never dry up. */
+/** The slime puddles of the state, one instance each; they swell and bubble before their slime rises. */
 export class GooPuddles {
   private readonly scene: Scene;
   private readonly effects: Effects;
+  private readonly rng: Rng;
   private readonly texture: CanvasTexture;
   private readonly material: MeshBasicMaterial;
   private readonly geometry = new PlaneGeometry(PUDDLE_SIZE, PUDDLE_SIZE).rotateX(-Math.PI / 2);
   private mesh: InstancedMesh | null = null;
   private capacity = 0;
-  /** Puddles shown, with the visual time each appeared at. */
-  private cells: { cx: number; cy: number; born: number }[] = [];
+  /** Puddles shown, with the ticks left before their slime and the visual time each appeared at. */
+  private cells: { cx: number; cy: number; timer: number; born: number }[] = [];
   private time = 0;
   private cols = 1;
   private rows = 1;
 
-  constructor(scene: Scene, effects: Effects) {
+  constructor(scene: Scene, effects: Effects, rng: Rng) {
     this.scene = scene;
     this.effects = effects;
+    this.rng = rng;
     this.texture = paintingToTexture(paintGooPuddle(128));
     this.material = new MeshBasicMaterial({
       map: this.texture,
@@ -352,9 +372,11 @@ export class GooPuddles {
   /** `settled`: puddles already on the floor when the round (re)starts appear without popping. */
   sync(state: GameState, events: readonly GameEvent[], arena: ArenaView | null, settled = false): void {
     const kept: typeof this.cells = [];
-    for (const { cx, cy } of state.goo) {
+    for (const { cx, cy, timer } of state.goo) {
       const old = this.cells.find((c) => c.cx === cx && c.cy === cy);
-      kept.push(old ?? { cx, cy, born: settled ? -Infinity : this.time });
+      // New on the floor, or spilled afresh (its wait went back up: another slime burst on it): it pops up.
+      const born = old && timer <= old.timer ? old.born : settled ? -Infinity : this.time;
+      kept.push({ cx, cy, timer, born });
     }
     this.cells = kept;
     if (!arena) return;
@@ -373,26 +395,32 @@ export class GooPuddles {
     };
   }
 
-  probe(): { cx: number; cy: number }[] {
-    return this.cells.map(({ cx, cy }) => ({ cx, cy }));
+  /** The puddles on the floor (for the sandbox checks), with the ticks left before their slime. */
+  probe(): { cx: number; cy: number; timer: number }[] {
+    return this.cells.map(({ cx, cy, timer }) => ({ cx, cy, timer }));
   }
 
-  update(dt: number, time: number): void {
+  update(alpha: number, dt: number, time: number): void {
     this.time += dt;
     const mesh = this.mesh;
     if (!mesh) return;
     const ox = (this.cols - 1) / 2;
     const oz = (this.rows - 1) / 2;
     let count = 0;
-    for (const { cx, cy, born } of this.cells) {
+    for (const { cx, cy, timer, born } of this.cells) {
       const seed = hash2(cx, cy);
       const pop = easeOutBack(clamp01((this.time - born) / PUDDLE_POP_SECONDS));
-      const wobble = 1 + Math.sin(time * 1.7 + seed * 20) * 0.02;
-      const s = pop * wobble;
+      // About to give its slime back (or waiting for its cell to be free): it swells, wobbles faster and bubbles.
+      const swell = clamp01(1 - (timer - alpha) / RISE_WARN_TICKS);
+      const wobble = 1 + Math.sin(time * (1.7 + 11 * swell) + seed * 20) * (0.02 + 0.04 * swell);
+      const s = pop * wobble * (1 + RISE_SWELL * swell);
       if (s <= 0.001) continue;
       _quat.setFromAxisAngle(_up, seed * TAU);
       _matrix.compose(_pos.set(cx - ox, 0.012, cy - oz), _quat, _scale.set(s, 1, s));
       mesh.setMatrixAt(count++, _matrix);
+      if (swell > 0 && pop > 0.5 && this.rng.next() < dt * RISE_BUBBLE_RATE * swell) {
+        this.effects.gooBubble(cx - ox, cy - oz);
+      }
     }
     mesh.count = count;
     mesh.visible = count > 0;

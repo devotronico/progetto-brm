@@ -37,8 +37,9 @@ import type { AdventureOutcome, ArenaDef, Dir, PlayerInput } from '../sim/types'
  * 7: the robot's mine - a robot leaves a mine that goes off when an automaton comes near, instead of a charge with a fuse.
  * 8: Pulcinella - a sixth enemy, with its crates and its firecracker, and its world, Napoli, second of six: the worlds after it moved up.
  * 9: the zombie's acid - it spreads once and stays; a zombie player dies when its time is up, unless a pickup or a zombie cures it.
+ * 10: the slime's goo - a whole slime rises out of it after 10 s, unless a blast wipes it first.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** Path of the relay's WebSocket, next to the game's page ("…/net"). */
 export const NET_PATH = 'net';

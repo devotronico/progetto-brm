@@ -393,6 +393,34 @@ describe('adventure · end of a map', () => {
     expect(s.adventure!.outcome).toBe('cleared');
   });
 
+  it('is not cleared while a slime puddle is left: its slime rises, and the map waits for it too', () => {
+    const s = untouchable(newGame(lair({ generator: { cx: 6, cy: 5, kind: 'slime', hp: 1 } })));
+    s.adventure!.generator.hp = 0;
+    s.grid[generatorCell(s)] = CELL.Empty;
+    s.goo.push({ cx: 3, cy: 3, timer: 2 });
+    step(s);
+    expect(s.phase).toBe('playing');
+    expect(theEvent(step(s), 'slimeRisen')).toMatchObject({ cx: 3, cy: 3 });
+    expect(s.phase).toBe('playing');
+    s.enemies = [];
+    step(s);
+    expect(s.adventure!.outcome).toBe('cleared');
+  });
+
+  it('a slime puddle waits at the limit of the map, ADVENTURE.maxEnemies, like the generator', () => {
+    const s = untouchable(newGame(lair({ generator: { cx: 6, cy: 5, kind: 'slime', hp: 1 } })));
+    // Four whole slimes count for 8: room for one more whole slime, not for two.
+    fill(
+      s,
+      [1, 2, 3, 4].map((k) => enemyAt(k * 2, 9, 'slime')),
+    );
+    s.goo.push({ cx: 3, cy: 3, timer: 1 }, { cx: 9, cy: 3, timer: 1 });
+    expect(eventsOf(run(s, 5), 'slimeRisen').map((e) => [e.cx, e.cy])).toEqual([[3, 3]]);
+    expect(s.goo).toEqual([{ cx: 9, cy: 3, timer: 0 }]);
+    s.enemies.shift();
+    expect(eventsOf(step(s), 'slimeRisen').map((e) => [e.cx, e.cy])).toEqual([[9, 3]]);
+  });
+
   it('is not cleared by killing every enemy while the generator stands', () => {
     const s = untouchable(newGame(lair()));
     run(s, 30);

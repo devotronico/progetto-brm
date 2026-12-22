@@ -386,7 +386,7 @@ export const T = {
     },
     slime: {
       name: 'Slime',
-      effect: 'Morde, si sdoppia, lascia melma.',
+      effect: 'Morde, si sdoppia, rinasce dalla melma.',
     },
     mummy: {
       name: 'Mummia',

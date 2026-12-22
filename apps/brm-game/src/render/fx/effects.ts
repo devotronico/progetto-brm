@@ -1133,6 +1133,33 @@ export class Effects {
     }
   }
 
+  /** A bubble of goo popping on a slime puddle that is about to give a slime back. */
+  gooBubble(x: number, z: number): void {
+    const r = this.rng;
+    this.smoke.emit(DROPLET, x + r.signed() * 0.3, 0.05, z + r.signed() * 0.3, 0, 0.8 + r.next() * 0.8, 0, SLIME, 0.7);
+  }
+
+  /** A whole slime rising out of its puddle: the goo drawn up from the rim in a spurt, and a pink glow. */
+  slimeRise(x: number, z: number): void {
+    const r = this.rng;
+    for (let i = this.n(10); i > 0; i--) {
+      const a = r.next() * TAU;
+      const speed = 0.5 + r.next() * 0.7;
+      this.smoke.emit(
+        DROPLET,
+        x + Math.cos(a) * 0.4,
+        0.06,
+        z + Math.sin(a) * 0.4,
+        -Math.cos(a) * speed,
+        2 + r.next() * 2.2,
+        -Math.sin(a) * speed,
+        r.next() < 0.6 ? SLIME : SLIME_GLOW,
+        1,
+      );
+    }
+    this.lights.flash(x, 0.8, z, SLIME_GLOW, 4 * this.flashScale, 0.3);
+  }
+
   /** A bubble popping on an acid puddle. */
   acidBubble(x: number, z: number): void {
     const r = this.rng;

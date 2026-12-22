@@ -296,6 +296,13 @@ export function playerCured(v: Voice, pan: number): void {
   tone(v, { type: 'sine', from: 1040, to: 1560, duration: 0.2, gain: 0.12, pan, at: 0.12 });
 }
 
+/** A whole slime rising out of its puddle: a slurp sucking the goo up, then a rubbery boing as it stands. */
+export function slimeRisen(v: Voice, pan: number): void {
+  noise(v, { filter: 'bandpass', from: 300, to: 900, q: 3, duration: 0.3, gain: 0.12, pan, attack: 0.08 });
+  tone(v, { type: 'sine', from: 70, via: [150, 0.6], to: 260, duration: 0.34, gain: 0.2, pan, vibrato: [9, 14] });
+  tone(v, { type: 'sine', from: 260, via: [480, 0.3], to: 340, duration: 0.22, gain: 0.16, pan, at: 0.3 });
+}
+
 /** A player stepping into slime: a sticky squelch. */
 export function playerSlowed(v: Voice, pan: number): void {
   noise(v, { filter: 'bandpass', from: 700, to: 300, q: 4, duration: 0.22, gain: 0.16, pan });

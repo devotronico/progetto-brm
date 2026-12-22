@@ -162,8 +162,19 @@ export const ENEMY = {
    * of the blast that split it (SIM.flameTicks), so both halves get away from it.
    */
   splitGuardTicks: 30,
-  /** A player on a slime puddle walks at this share of its speed. Puddles last until the round ends. */
+  /** A player on a slime puddle walks at this share of its speed. */
   gooSlow: 0.5,
+  /**
+   * Ticks after which a whole slime rises out of the puddle a slime left (10 s),
+   * as soon as its cell is free; the puddle is gone. A blast wipes it before then.
+   */
+  gooRiseTicks: 600,
+  /**
+   * Outside the adventure no slime rises out of a puddle while the map holds this
+   * much (enemyLoad, a whole slime counting for two): twelve whole slimes, as many
+   * enemies as a custom map can place. In the adventure the limit is ADVENTURE.maxEnemies.
+   */
+  gooMaxLoad: 24,
   /** No enemy may start closer than this many steps (walking over floor and crates) to a spawn point. */
   spawnDistance: 4,
 } as const;

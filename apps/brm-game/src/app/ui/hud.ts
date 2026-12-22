@@ -189,16 +189,20 @@ export function createHud(): Hud {
     if (view.kind === 'clock') timerCells.forEach((cell, index) => setText(cell, view.text[index] ?? ''));
   }
 
-  /** The goal of the map: enemies on the field, and the generator's hits left as pips. */
+  /**
+   * The goal of the map: enemies on the field, the slime puddles too (a slime
+   * rises out of each), and the generator's hits left as pips.
+   */
   function showGoal(state: GameState): void {
     const generator = state.adventure?.generator;
     if (generator === undefined) return;
-    const key = `${state.enemies.length}/${generator.hp}/${generator.maxHp}`;
+    const enemies = state.enemies.length + state.goo.length;
+    const key = `${enemies}/${generator.hp}/${generator.maxHp}`;
     if (key === shownGoal) return;
     const hit = shownGoal !== '' && generator.hp < Number(shownGoal.split('/')[1]);
     shownGoal = key;
-    setText(goalEnemies, String(state.enemies.length));
-    enemiesItem.classList.toggle('is-clear', state.enemies.length === 0);
+    setText(goalEnemies, String(enemies));
+    enemiesItem.classList.toggle('is-clear', enemies === 0);
     generatorItem.classList.toggle('is-clear', generator.hp <= 0);
     generatorItem.setAttribute(
       'aria-label',

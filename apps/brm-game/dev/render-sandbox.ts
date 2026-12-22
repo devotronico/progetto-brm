@@ -97,8 +97,8 @@ interface StageTools {
   zombie(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** Puts a slime on (cx, cy); `patch` sets its heading, `split` and so on. */
   slime(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
-  /** A slime puddle on (cx, cy). */
-  goo(cx: number, cy: number): void;
+  /** A slime puddle on (cx, cy) whose slime rises in `timer` ticks (default: just spilled). */
+  goo(cx: number, cy: number, timer?: number): void;
   /** Puts a mummy on (cx, cy); `patch` sets its heading, pyramid and so on. */
   mummy(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
   /** A floor of spikes on (cx, cy). */
@@ -569,8 +569,8 @@ function boot(): void {
     acid(cx, cy, timer = ENEMY.acidSpreadTicks) {
       target.acid.push({ cx, cy, timer });
     },
-    goo(cx, cy) {
-      target.goo.push({ cx, cy });
+    goo(cx, cy, timer = ENEMY.gooRiseTicks) {
+      target.goo.push({ cx, cy, timer });
     },
     mummy(cx, cy, patch = {}) {
       return this.slime(cx, cy, { kind: 'mummy', ...patch });

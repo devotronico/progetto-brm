@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BotDifficulty } from '../../src/contracts';
 import { createBot } from '../../src/sim/bot';
-import { SIM } from '../../src/config';
+import { ENEMY, SIM } from '../../src/config';
 import { inMineCircle, ringOf, stepGame } from '../../src/sim/game';
 import { CELL, NO_OWNER, type BombState, type GameEvent, type GameState, type PlayerInput } from '../../src/sim/types';
 import { dropPickup, FIELD, newGame, player, setCell, setCrate, stageCharge, teleport } from '../sim/helpers';
@@ -330,7 +330,7 @@ describe.each(DIFFICULTIES)('a %s bot among zombies', (difficulty) => {
     teleport(state, 0, 4, 5);
     teleport(state, 1, 11, 9);
     player(state, 0).range = 9;
-    for (let cx = 2; cx <= 11; cx++) state.goo.push({ cx, cy: 5 });
+    for (let cx = 2; cx <= 11; cx++) state.goo.push({ cx, cy: 5, timer: ENEMY.gooRiseTicks });
     const log = drive(state, difficulty, 480);
     expect(log.filter((e) => e.type === 'playerDied' && e.player === 0)).toEqual([]);
   });

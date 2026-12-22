@@ -1,7 +1,8 @@
 /**
  * The slimes and their goo: whole and split slimes next to the automata, a blast
  * that splits one (both halves on stage, smaller), a second one that bursts the
- * halves into goo, goo that stays, a blast that wipes goo and acid, an automaton squelching into it, and a slime
+ * halves into goo, a puddle that swells and gives a whole slime back, growing out of it,
+ * a blast that wipes goo and acid, an automaton squelching into it, and a slime
  * riding a collapsing slab down. Checks the stage against the state.
  *
  *   node scripts/shot.mjs --url "dev/render-sandbox.html?paused=1" --script dev/render-flows/slimes.mjs --out .shots/qa-stage/slimes
@@ -78,6 +79,45 @@ export default async function (ctx) {
   assert(burst.probe.goo.length === 2, 'two goo puddles');
   await run(ctx, (s) => s.play(0.6));
   await snap(ctx, 'goo');
+
+  // Its time nearly up, a puddle swells and bubbles; then a whole slime grows out of it and the puddle is gone.
+  const swelling = await run(ctx, (s) => {
+    s.stage((state, t) => {
+      t.clear(1, 1, 9, 7);
+      t.player(0, { x: 1, y: 1 });
+      t.player(1, { x: 9, y: 7 });
+      t.goo(5, 4, 70);
+      t.goo(3, 4);
+    });
+    s.play(0.9);
+    return s.probe();
+  });
+  assert(swelling.goo.length === 2, 'two goo puddles');
+  assert(
+    swelling.goo.some((g) => g.cx === 5 && g.timer > 0 && g.timer < 20),
+    `the puddle counts down (${swelling.goo.map((g) => g.timer).join(', ')})`,
+  );
+  await snap(ctx, 'swelling');
+  const rising = await run(ctx, (s) => {
+    const events = s.play(0.4);
+    return { risen: events.filter((e) => e.type === 'slimeRisen').length, probe: s.probe() };
+  });
+  assert(rising.risen === 1, `a slime rises (${rising.risen})`);
+  assert(rising.probe.goo.length === 1, 'its puddle is gone, the other stays');
+  assert(
+    rising.probe.slimes.length === 1 && !rising.probe.slimes[0].split && rising.probe.slimes[0].size < 0.95,
+    `a whole slime, still growing (${rising.probe.slimes.map((e) => e.size.toFixed(2)).join(', ')})`,
+  );
+  await snap(ctx, 'rising');
+  const risen = await run(ctx, (s) => {
+    s.play(0.8);
+    return s.probe();
+  });
+  assert(
+    risen.slimes.length === 1 && risen.slimes[0].size > 1,
+    `grown whole (${risen.slimes.map((e) => e.size.toFixed(2)).join(', ')})`,
+  );
+  await snap(ctx, 'risen');
 
   // A blast wipes the puddles it reaches: goo and acid alike.
   const wiped = await run(ctx, (s) => {

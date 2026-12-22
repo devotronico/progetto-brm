@@ -4,7 +4,8 @@
  * Replays the fuse of every charge on the field (and when a robot's mine may be
  * set off; Pulcinella's firecracker only by its fuse) — chain reactions, crates that
  * burn away and let later blasts through, flames that are already burning, rings
- * about to collapse, acid puddles, the enemies walking about, the players
+ * about to collapse, acid puddles, the enemies walking about and the slimes about
+ * to rise out of their puddles, the players
  * turned zombie and the robots' mines — and records for each cell when it will be lethal ("spans",
  * in ticks relative to the state the forecast was built from) and from when it
  * can be walked on. Everything lives in typed arrays owned by the instance, so a
@@ -23,6 +24,7 @@ import {
 } from './game';
 import {
   CELL,
+  DIR,
   DIR_DX,
   DIR_DY,
   type BombState,
@@ -334,7 +336,8 @@ export class BlastForecast {
    * steps, from the moment it could get there at its fastest pace until a while
    * later - and further down the lane it is heading along, where a zombie runs
    * once it has seen somebody. A cell it would reach "right away" still leaves the
-   * time it takes to close the gap to a bite. A player turned zombie is a hunter
+   * time it takes to close the gap to a bite. So is the slime that will rise out
+   * of each slime puddle, from the moment its time is up. A player turned zombie is a hunter
    * too, for as long as it stays one; while the viewer is a zombie itself, acid,
    * zombies and zombie players leave it alone. Portals are kept off like spikes:
    * nobody wants to land who knows where. An alien's laser is lethal down the
@@ -384,6 +387,10 @@ export class BlastForecast {
       // A pyramid is solid for as long as the bot can tell.
       if (e.sheltered) this.openAt[Math.round(e.y) * cols + Math.round(e.x)] = NEVER;
       this.addHunter(state, e.x, e.y, e.dir, TICK_RATE / fastest, sight, e.kind === 'zombie' ? spared : 0, NEVER);
+    }
+    // A whole slime rises out of every slime puddle once its time is up: a hunter from then on.
+    for (const g of state.goo) {
+      this.addHunter(state, g.cx, g.cy, DIR.Down, TICK_RATE / ENEMY.slime.speed, 0, 0, NEVER, g.timer);
     }
     for (const m of state.missiles) this.addMissile(state, m);
     for (const p of state.players) {
@@ -475,7 +482,11 @@ export class BlastForecast {
     }
   }
 
-  /** Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative ticks `floor` and `until`. */
+  /**
+   * Marks the ground a hunter at (x, y) heading `dir` can bite on, between relative
+   * ticks `floor` and `until`; one that shows up only `delay` ticks from now
+   * (a slime rising out of its puddle) bites that much later.
+   */
   private addHunter(
     state: GameState,
     x: number,
@@ -485,11 +496,12 @@ export class BlastForecast {
     lane: number,
     floor: number,
     until: number,
+    delay = 0,
   ): void {
     const { cols, grid } = state;
     const { enemyQueue: queue, enemySteps: steps, enemyFirst: first } = this;
     const span = (cell: number, from: number, to: number): void => {
-      this.addSpan(cell, Math.max(from, floor), Math.min(to, until));
+      this.addSpan(cell, Math.max(from + delay, floor), Math.min(to + delay, until));
     };
     const linger = Math.ceil(perCell * 3);
     const rx = Math.round(x);

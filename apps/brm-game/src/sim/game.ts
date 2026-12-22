@@ -1289,7 +1289,10 @@ function spillPuddle(state: GameState, kind: EnemyState['kind'], cx: number, cy:
     return 'mine';
   }
   if (kind === 'slime') {
-    if (!gooAtCell(state, cx, cy)) state.goo.push({ cx, cy });
+    // A newer slime puddle on the same cell starts the wait for its slime over.
+    const goo = gooAtCell(state, cx, cy);
+    if (goo) goo.timer = ENEMY.gooRiseTicks;
+    else state.goo.push({ cx, cy, timer: ENEMY.gooRiseTicks });
     return 'goo';
   }
   if (kind === 'mummy') {
@@ -1329,6 +1332,34 @@ function spreadAcid(state: GameState, events: GameEvent[]): void {
     }
     if (cells.length > 0) events.push({ type: 'acidSpread', cx: a.cx, cy: a.cy, cells });
   }
+}
+
+/**
+ * Step 5 for the goo (see Puddles in types.ts): every puddle still counting down
+ * gets one tick closer to its slime; at 0 a whole slime rises out of it, and the
+ * puddle is gone, as soon as its cell is free and the map has room for the slime.
+ */
+function raiseSlimes(state: GameState, events: GameEvent[]): void {
+  const room = state.adventure === null ? ENEMY.gooMaxLoad : ADVENTURE.maxEnemies;
+  let load = -1;
+  let kept = 0;
+  const goo = state.goo;
+  for (let i = 0; i < goo.length; i++) {
+    const g = goo[i]!;
+    if (g.timer > 0) g.timer -= 1;
+    if (g.timer === 0) {
+      if (load < 0) load = enemyLoad(state);
+      if (load + 2 <= room && spawnCellFree(state, g.cx, g.cy)) {
+        const slime = newEnemy(state.nextId++, 'slime', g.cx, g.cy, DIR.Down);
+        state.enemies.push(slime);
+        load += 2;
+        events.push({ type: 'slimeRisen', enemyId: slime.id, cx: g.cx, cy: g.cy });
+        continue;
+      }
+    }
+    goo[kept++] = g;
+  }
+  goo.length = kept;
 }
 
 /** A zombie player is itself again; `guard` ticks of invulnerability come with it (see ZOMBIE PLAYERS). */
@@ -1467,6 +1498,17 @@ function hitGenerator(state: GameState, by: number, events: GameEvent[]): void {
   events.push({ type: 'generatorDestroyed', by, cx, cy });
 }
 
+/**
+ * May a new enemy appear on (cx, cy), from the generator or out of a slime
+ * puddle? Floor with no charge, flame or enemy on it, and no living player overlapping it.
+ */
+function spawnCellFree(state: GameState, cx: number, cy: number): boolean {
+  if (getCell(state, cx, cy) !== CELL.Empty) return false;
+  if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy)) return false;
+  if (state.enemies.some((e) => overlapsCell(e.x, e.y, cx, cy))) return false;
+  return !state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy));
+}
+
 /** The generator sends out an enemy when it is time, the map has room and a cell next to it is free. */
 function runGenerator(state: GameState, adventure: AdventureState, events: GameEvent[]): void {
   const generator = adventure.generator;
@@ -1477,10 +1519,7 @@ function runGenerator(state: GameState, adventure: AdventureState, events: GameE
     const dir = ((generator.spawned + k) % 4) as Dir;
     const cx = generator.cx + DIR_DX[dir]!;
     const cy = generator.cy + DIR_DY[dir]!;
-    if (getCell(state, cx, cy) !== CELL.Empty) continue;
-    if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy)) continue;
-    if (state.enemies.some((e) => overlapsCell(e.x, e.y, cx, cy))) continue;
-    if (state.players.some((p) => p.alive && overlapsCell(p.x, p.y, cx, cy))) continue;
+    if (!spawnCellFree(state, cx, cy)) continue;
     const enemy = newEnemy(state.nextId++, generator.kind, cx, cy, dir);
     state.enemies.push(enemy);
     generator.spawned += 1;
@@ -1781,6 +1820,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     state.flames = state.flames.filter((f) => f.timer > 0);
   }
   if (state.acid.length > 0) spreadAcid(state, events);
+  if (state.goo.length > 0) raiseSlimes(state, events);
   for (const e of state.enemies) {
     if (e.guardTicks > 0) e.guardTicks -= 1;
     if (e.powerTicks > 0) e.powerTicks -= 1;
@@ -1946,7 +1986,8 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
 
   // 10. round end
   if (state.phase === 'playing' && adventure !== null) {
-    const cleared = adventure.generator.hp <= 0 && state.enemies.length === 0;
+    // A slime puddle left is a slime to come.
+    const cleared = adventure.generator.hp <= 0 && state.enemies.length === 0 && state.goo.length === 0;
     if (cleared || !state.players.some((p) => p.alive)) {
       adventure.outcome = cleared ? 'cleared' : 'failed';
       state.phase = 'ending';

@@ -168,6 +168,9 @@ class WebAudioManager implements AudioManager {
         case 'playerSlowed':
           sfx.playerSlowed(voice, panOf(event.cx));
           break;
+        case 'slimeRisen':
+          sfx.slimeRisen(voice, panOf(event.cx));
+          break;
         case 'shieldBroken':
           sfx.shieldBroken(voice, panOf(state.players[event.player]?.x ?? span / 2));
           break;
