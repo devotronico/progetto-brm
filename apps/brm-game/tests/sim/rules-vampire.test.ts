@@ -31,6 +31,7 @@ import {
 const { vampire } = ENEMY;
 const WANDER_STEP = vampire.speed / TICK_RATE;
 const CHASE_STEP = vampire.chaseSpeed / TICK_RATE;
+const MIST_STEP = vampire.mistSpeed / TICK_RATE;
 const BAT_STEP = vampire.batSpeed / TICK_RATE;
 const BAT_CHASE_STEP = vampire.batChaseSpeed / TICK_RATE;
 
@@ -150,7 +151,7 @@ describe('vampire · mist', () => {
     expect(theEvent(log, 'vampireMisted')).toMatchObject({ enemyId: e.id, x: 4, y: 4 });
     expect(e.mistTicks).toBe(vampire.mistTicks - 1);
     expect(e.powerTicks).toBe(vampire.powerTicks - 1);
-    expect(Math.abs(e.x - 4)).toBeCloseTo(CHASE_STEP, 9);
+    expect(Math.abs(e.x - 4)).toBeCloseTo(MIST_STEP, 9);
     // Behind a wall it feels it all the same: from (1, 5) to (2, 4), two steps.
     const wall = newGame({ ...HALL, enemies: [placed(1, 5)] }, { players: 2 });
     teleport(wall, 0, 11, 1);
@@ -202,7 +203,9 @@ describe('vampire · mist', () => {
     expect(reformed).toEqual([started + vampire.mistTicks - 1]);
   });
 
-  it('follows the nearest player out of sight, at the pace of a chase', () => {
+  it('follows the nearest player out of sight, a little slower than a vampire in the chase', () => {
+    expect(vampire.mistSpeed).toBeGreaterThan(vampire.speed);
+    expect(vampire.mistSpeed).toBeLessThan(vampire.chaseSpeed);
     const s = hall([6], DIR.Right);
     // The nearest one is round the corner on the left, seven steps away: a vampire would go on to the right.
     teleport(s, 0, 1, 2);
@@ -210,8 +213,8 @@ describe('vampire · mist', () => {
     const log = step(s);
     expect(eventsOf(log, 'enemySpotted')).toEqual([]);
     expect(enemy(s)).toMatchObject({ dir: DIR.Left, chasing: false });
-    expect(enemy(s).x).toBeCloseTo(6 - CHASE_STEP, 9);
-    const died = theEvent(run(s, ticksToCover(7, CHASE_STEP)), 'playerDied');
+    expect(enemy(s).x).toBeCloseTo(6 - MIST_STEP, 9);
+    const died = theEvent(run(s, ticksToCover(7, MIST_STEP)), 'playerDied');
     expect(died).toMatchObject({ player: 0, cause: 'enemy' });
   });
 

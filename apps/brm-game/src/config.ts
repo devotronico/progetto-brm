@@ -116,8 +116,10 @@ export const ENEMY = {
   vampire: {
     /** Tiles per second while it wanders. */
     speed: 1.3,
-    /** Tiles per second while it chases a player it has seen, and all the time as mist. */
+    /** Tiles per second while it chases a player it has seen. */
     chaseSpeed: 2.4,
+    /** Tiles per second as mist, all the time: a little slower than the vampire in the chase. */
+    mistSpeed: 2,
     /** How many cells far it sees, ahead and to its sides, as a bat too. */
     sight: 6,
     /** It turns into mist with a charge at most this many steps away (cells along the grid, walls or not). */

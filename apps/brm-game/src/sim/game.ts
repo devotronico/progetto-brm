@@ -266,10 +266,10 @@ export function mayEnter(state: GameState, e: EnemyState, cx: number, cy: number
   return (cell === CELL.Empty || cell === CELL.Crate) && pyramidAtCell(state, cx, cy) === null;
 }
 
-/** Walking speed of an enemy in tiles per second: some kinds run while they chase, a vampire as long as it is mist. */
+/** Walking speed of an enemy in tiles per second: some kinds run while they chase, the mist of a vampire has a pace of its own. */
 export function enemySpeed(e: EnemyState): number {
   if (e.bat) return e.chasing ? ENEMY.vampire.batChaseSpeed : ENEMY.vampire.batSpeed;
-  if (e.mistTicks > 0) return ENEMY.vampire.chaseSpeed;
+  if (e.mistTicks > 0) return ENEMY.vampire.mistSpeed;
   const tuning = ENEMY[e.kind];
   return e.chasing && 'chaseSpeed' in tuning ? tuning.chaseSpeed : tuning.speed;
 }

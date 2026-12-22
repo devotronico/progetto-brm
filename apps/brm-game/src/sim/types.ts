@@ -289,7 +289,7 @@
  *        `mistTicks` = ENEMY.vampire.mistTicks, powerTicks = ENEMY.vampire.powerTicks
  *        (event vampireMisted), and moves on that same tick.
  *      · While `mistTicks` > 0 flames do not hurt it and it always moves at
- *        chaseSpeed. It chases whom it sees; with nobody in view it follows the
+ *        ENEMY.vampire.mistSpeed. It chases whom it sees; with nobody in view it follows the
  *        nearest living player all the same, along a shortest walk, as Pulcinella
  *        does. It still bites, and what stops a vampire stops the mist.
  *      · `mistTicks` ticks down in step 5; at 0 it is a vampire again (event
