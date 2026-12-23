@@ -44,7 +44,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.75,
   },
   ground: 'crater',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.88, 0.86, 0.96],
   floorTurn: 'checker',

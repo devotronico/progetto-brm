@@ -42,13 +42,27 @@ export interface LightPalette {
 }
 
 /**
- * What lies far below the stage: a village or the sea under the battle arenas,
- * the land of its world under every map of the adventure (fog over the graves,
- * the hedge maze of the villa, a sea of clouds, a snowy valley, the caves of a mine, desert dunes, the craters of an alien planet, the fir forests
- * around the castle, a circuit board).
+ * The ground below the stage (its shader is in grounds.ts, what stands on it in
+ * land/): the fields around a town, the lawns of a park, the streets of a city or
+ * the sea under the battle arenas, the soil of its world under every map of the
+ * adventure (a foggy graveyard, the gravel of a hedge maze, a sea of clouds,
+ * snow, the caves of a mine, sand, an alien planet, the valley of the castle, a
+ * circuit board).
  */
 export type GroundKind =
-  'village' | 'water' | 'mist' | 'maze' | 'clouds' | 'snow' | 'cave' | 'dunes' | 'crater' | 'forest' | 'circuit';
+  | 'town'
+  | 'park'
+  | 'city'
+  | 'water'
+  | 'mist'
+  | 'maze'
+  | 'clouds'
+  | 'snow'
+  | 'cave'
+  | 'dunes'
+  | 'crater'
+  | 'forest'
+  | 'circuit';
 
 export interface ThemeSpec {
   id: ThemeId;
@@ -56,8 +70,6 @@ export interface ThemeSpec {
   light: LightPalette;
   /** What lies far below the stage. */
   ground: GroundKind;
-  /** Height of the water surface (only for `ground: 'water'`). */
-  waterLevel: number;
   /** The two instance tints of the floor checker (linear multipliers of the tile texture). */
   floorTintA: readonly [number, number, number];
   floorTintB: readonly [number, number, number];

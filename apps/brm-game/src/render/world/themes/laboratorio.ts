@@ -43,7 +43,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.6,
   },
   ground: 'circuit',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.88, 0.92, 0.97],
   floorTurn: 'random',

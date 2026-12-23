@@ -391,7 +391,7 @@ export class StageRenderer implements GameRenderer {
     this.scene.add(arena.group);
     this.effects.debris.hasFloorAt = (x, z) => arena.hasFloorAt(x, z);
 
-    this.sky.setTheme(kit.spec);
+    this.sky.setTheme(kit.spec, arena.layout);
     this.lighting.setTheme(kit.spec.light);
     this.lighting.setMood(1, true);
     this.lighting.fit(arena.layout, arena.propHeight);

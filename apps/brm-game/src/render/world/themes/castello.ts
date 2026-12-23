@@ -54,7 +54,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 1.25,
   },
   ground: 'forest',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.8, 0.66, 0.67],
   floorTurn: 'checker',

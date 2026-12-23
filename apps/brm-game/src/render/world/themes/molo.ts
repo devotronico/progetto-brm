@@ -2,6 +2,7 @@
 import { Mesh, type Object3D } from 'three';
 import { paintingToTexture } from '../../core/canvas';
 import { ball, cyl, lathe, mergeParts, part, rbox, shadeVertical, torus, xf } from '../../core/model';
+import { MOLO } from '../land/lands/molo';
 import { paintBarrel, paintDeck, paintPlanks } from '../painters';
 import {
   createTileGeometry,
@@ -28,7 +29,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.5,
   },
   ground: 'water',
-  waterLevel: -2.4,
   floorTintA: [1, 1, 1],
   floorTintB: [0.8, 0.78, 0.8],
   floorTurn: 'checker',
@@ -154,7 +154,7 @@ export function createMoloKit(env: KitEnv): ThemeKit {
     stageDepth: 0.7,
     buildSurroundings(layout: StageLayout, rng: Rng, roundBag: ResourceBag): Object3D[] {
       const parts = [];
-      const depth = -SPEC.waterLevel + 0.9;
+      const depth = MOLO.look.depth + 0.9;
       // Piles under the pier, down into the water.
       const pile = (x: number, z: number): void => {
         parts.push(part(cyl(0.2, 0.22, depth, 10), 0x5e3f24, xf(x, -depth / 2 - 0.1, z)));

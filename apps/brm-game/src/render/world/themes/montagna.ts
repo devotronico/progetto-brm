@@ -44,7 +44,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.7,
   },
   ground: 'snow',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.86, 0.89, 0.95],
   floorTurn: 'random',
@@ -344,23 +343,6 @@ export function createMontagnaKit(env: KitEnv): ThemeKit {
       rim(0, layout.outerZ - 0.06, layout.outerX * 2 + 0.1, 0.2);
       rim(-layout.outerX + 0.06, 0, 0.2, layout.outerZ * 2 + 0.1);
       rim(layout.outerX - 0.06, 0, 0.2, layout.outerZ * 2 + 0.1);
-      // Spurs of rock beside the stage, with a cabin or a fir on their snow.
-      for (const side of [-1, 1]) {
-        for (const [dx, y, z, s] of [
-          [2.7, -1.1, -layout.halfZ * 0.35, 1.15],
-          [2.1, -2.1, layout.halfZ * 0.55, 0.85],
-        ] as const) {
-          const x = side * (layout.outerX + dx);
-          const pz = z + rng.signed() * 0.6;
-          d.solid.push(part(cyl(0.95 * s, 0.35 * s, 3.2 * s, 8), ROCK, xf(x, y - 1.6 * s, pz, 0, rng.next() * TAU, 0)));
-          d.solid.push(part(ball(1.0 * s, 14, 7), SNOW, xf(x, y, pz, 0, 0, 0, 1.02, 0.22, 1.02)));
-          if (s > 1) cabin(d, x - side * 0.1, y + 0.12, pz, 0.7, side * -0.5);
-          else {
-            fir(d, rng, x - 0.3, pz, 0.95, y + 0.1);
-            fir(d, rng, x + 0.28, pz + 0.2, 0.7, y + 0.1);
-          }
-        }
-      }
       return d.build(roundBag, plain, glow, halo, 0.9);
     },
   };
