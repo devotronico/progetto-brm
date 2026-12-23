@@ -24,6 +24,7 @@ import { CELL, type GameState } from '../../sim/types';
 import { clamp01, hash2, lerp, smoothstep, TAU, type Rng } from '../core/math';
 import type { ResourceBag } from '../core/resources';
 import type { Effects } from '../fx/effects';
+import { LandView } from './land/land';
 import { TILE_THICKNESS, type CellModel, type StageLayout, type ThemeKit } from './themeKit';
 
 const APRON = 1.15;
@@ -279,7 +280,7 @@ export class ArenaView {
       outerZ: rows / 2 + APRON,
     };
     this.propHeight = Math.max(kit.borderWall.height, kit.innerWall.height, kit.crate.height);
-    this.waterLevel = kit.spec.ground === 'water' ? kit.spec.waterLevel : Number.NEGATIVE_INFINITY;
+    this.waterLevel = kit.spec.ground === 'water' ? -LandView.depthOf(kit.spec, this.layout) : Number.NEGATIVE_INFINITY;
     this.fallEnd = Math.max(FALL_END, this.waterLevel - 1.2);
     this.debrisPalette = kit.spec.crateDebris.map((hex) => new Color(hex));
     this.hazeColor = new Color(kit.spec.sky.nadir);

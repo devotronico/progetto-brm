@@ -44,7 +44,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.85,
   },
   ground: 'cave',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.8, 0.79, 0.8],
   floorTurn: 'random',
@@ -343,25 +342,6 @@ export function createMinieraKit(env: KitEnv): ThemeKit {
       }
       cart(d, -layout.halfX * 0.45, 0.03, frontZ, 0.52, Math.PI / 2);
       crystals(d, rng, layout.halfX * 0.62, frontZ + 0.08, 0.5);
-      // Spurs of rock beside the stage, with props over a cart, or a forest of crystals.
-      for (const side of [-1, 1]) {
-        for (const [dx, y, z, s] of [
-          [2.7, -1.2, -layout.halfZ * 0.35, 1.2],
-          [2.1, -2.2, layout.halfZ * 0.55, 0.9],
-        ] as const) {
-          const x = side * (layout.outerX + dx);
-          const pz = z + rng.signed() * 0.6;
-          d.solid.push(
-            part(cyl(1.0 * s, 0.4 * s, 3.2 * s, 7), ROCK_DARK, xf(x, y - 1.6 * s, pz, 0, rng.next() * TAU, 0)),
-          );
-          d.solid.push(part(cyl(0.96 * s, 1.0 * s, 0.14, 7), ROCK, xf(x, y + 0.02, pz, 0, rng.next() * TAU, 0)));
-          if (s > 1) cart(d, x, y + 0.1, pz, 1, side * 0.6);
-          else {
-            crystals(d, rng, x, pz, 1.7, y + 0.08);
-            rocks(d, rng, x - side * 0.5, pz + 0.3, 1.5, y + 0.08);
-          }
-        }
-      }
       return d.build(roundBag, plain, glow, halo, 0.9);
     },
   };

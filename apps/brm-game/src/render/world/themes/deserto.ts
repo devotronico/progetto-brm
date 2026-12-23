@@ -2,7 +2,8 @@
  * "Deserto" (world 7 of the adventure, the mummies): a temple court of ancient
  * Egypt at sunset, floating over the dunes. Sandstone slabs carved with
  * hieroglyphs, block walls under a painted cornice, obelisks, painted clay
- * jars; palms, braziers and obelisks on the walkways, pyramids on the sand below.
+ * jars; palms, braziers and obelisks on the walkways. (The pyramids, the oasis
+ * and the ruins below belong to the land, see land/lands/deserto.ts.)
  */
 import type { Object3D } from 'three';
 import { paintingToTexture } from '../../core/canvas';
@@ -42,7 +43,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.55,
   },
   ground: 'dunes',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.92, 0.86, 0.8],
   floorTurn: 'random',
@@ -108,22 +108,6 @@ function obelisk(d: Dressing, x: number, z: number, height: number): void {
     ),
   );
   d.glowing.push(brighten(part(cyl(0, 0.09, 0.14, 4), GOLD, xf(x, 0.12 + height + 0.07, z, 0, Math.PI / 4, 0)), 1.15));
-}
-
-/** A great pyramid standing on the dunes far below the stage. */
-function pyramid(d: Dressing, x: number, y: number, z: number, base: number): void {
-  const height = base * 0.64;
-  d.solid.push(
-    shadeVertical(
-      part(cyl(0, base * 0.707, height, 4), SANDSTONE, xf(x, y + height / 2, z, 0, Math.PI / 4, 0)),
-      y,
-      y + height,
-      0.7,
-    ),
-  );
-  d.solid.push(
-    part(cyl(0, base * 0.707 * 0.12, height * 0.12, 4), GOLD, xf(x, y + height * 0.94, z, 0, Math.PI / 4, 0)),
-  );
 }
 
 export function createDesertoKit(env: KitEnv): ThemeKit {
@@ -285,11 +269,6 @@ export function createDesertoKit(env: KitEnv): ThemeKit {
           ),
         );
       }
-      // Pyramids on the dunes far below.
-      const ground = -4.5;
-      pyramid(d, -(layout.outerX + 7), ground, -(layout.outerZ + 5), 9);
-      pyramid(d, layout.outerX + 9, ground, -(layout.outerZ + 9), 12);
-      pyramid(d, layout.outerX + 3, ground, -(layout.outerZ + 14), 7);
       return d.build(roundBag, plain, glow, halo, 0.9);
     },
   };

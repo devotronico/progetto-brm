@@ -45,7 +45,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.6,
   },
   ground: 'maze',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.66, 0.57, 0.74],
   floorTurn: 'random',

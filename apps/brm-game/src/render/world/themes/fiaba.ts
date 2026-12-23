@@ -2,7 +2,8 @@
  * "Fiaba" (world 4 of the adventure, the slimes): a dreamy fairy-tale castle at
  * dusk, over a sea of pastel clouds. Pastel paving in bright moss, castle walls
  * with merlons, little round towers with pointed roofs, treasure chests; giant
- * spotted mushrooms, banners, corner towers, floating islands and sparkles.
+ * spotted mushrooms, banners, corner towers and sparkles. (The islands floating
+ * below belong to the land, see land/lands/fiaba.ts.)
  */
 import type { Object3D } from 'three';
 import { paintingToTexture } from '../../core/canvas';
@@ -43,7 +44,6 @@ const SPEC: ThemeSpec = {
     rimIntensity: 0.6,
   },
   ground: 'clouds',
-  waterLevel: 0,
   floorTintA: [1, 1, 1],
   floorTintB: [0.9, 0.87, 0.95],
   floorTurn: 'random',
@@ -91,14 +91,6 @@ function tower(d: Dressing, x: number, z: number, radius: number, height: number
     part(rbox(0.26, 0.14, 0.02, 0.005), roof === ROOFS[1] ? ROOFS[0] : ROOFS[1], xf(x + 0.14, top + 0.32, z)),
   );
   d.glowing.push(brighten(part(ball(0.05, 8, 6), GOLD, xf(x, top + 0.02, z)), 1.2));
-}
-
-/** An island of turf and rock floating beside the stage, a tiny tree on it. */
-function island(d: Dressing, rng: Rng, x: number, y: number, z: number, s: number): void {
-  d.solid.push(part(cyl(0.7 * s, 0.05, 1.1 * s, 9), 0x8c7aa8, xf(x, y - 0.55 * s, z, 0, rng.next(), 0)));
-  d.solid.push(part(cyl(0.74 * s, 0.7 * s, 0.14 * s, 12), 0x7fcf8a, xf(x, y + 0.05 * s, z)));
-  d.solid.push(part(cyl(0.04 * s, 0.06 * s, 0.5 * s, 6), 0x8a5a3a, xf(x + 0.15 * s, y + 0.37 * s, z)));
-  d.solid.push(part(ball(0.28 * s, 10, 8), 0xff9ac8, xf(x + 0.15 * s, y + 0.75 * s, z)));
 }
 
 export function createFiabaKit(env: KitEnv): ThemeKit {
@@ -250,11 +242,6 @@ export function createFiabaKit(env: KitEnv): ThemeKit {
           d.glowing.push(brighten(part(ball(0.045, 7, 5), color, xf(fx, 0.12, fz)), 1.5));
           d.halo(fx, 0.14, fz, color, 0.45);
         }
-      }
-      // Islands floating beside the stage.
-      for (const side of [-1, 1]) {
-        island(d, rng, side * (layout.outerX + 2.6), -0.6 + rng.next() * 0.8, -layout.halfZ * 0.4 + rng.signed(), 1.1);
-        island(d, rng, side * (layout.outerX + 1.8), -1.6 + rng.next() * 0.6, layout.halfZ * 0.5 + rng.signed(), 0.7);
       }
       return d.build(roundBag, plain, glow, halo, 0.6);
     },

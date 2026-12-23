@@ -4,13 +4,13 @@
  * yellow tuff with a lit votive niche and a red lucky horn on top, low houses
  * with little iron balconies and lit windows, crates of fireworks; arches of
  * festive lights, laundry hung between the houses, red horns and a stall of
- * nativity figures around the stage, Vesuvius across the bay far below.
- * (The fireworks over the bay belong to the sky, see sky.ts.)
+ * nativity figures around the stage. (The city, Vesuvius and the boats belong
+ * to the land, see land/lands/napoli.ts, the fireworks to the sky, see sky.ts.)
  */
 import { BoxGeometry, Matrix4, PlaneGeometry, type BufferGeometry, type Object3D } from 'three';
 import { paintingToTexture } from '../../core/canvas';
 import type { Rng } from '../../core/math';
-import { ball, cyl, lathe, mergeParts, part, rbox, remapUv, shadeVertical, xf } from '../../core/model';
+import { ball, cyl, mergeParts, part, rbox, remapUv, shadeVertical, xf } from '../../core/model';
 import type { ResourceBag } from '../../core/resources';
 import { paintAshlar, paintBasoli, paintCrateSide, paintFacades, type FacadeWindow } from '../painters';
 import {
@@ -44,9 +44,8 @@ const SPEC: ThemeSpec = {
     rimColor: 0xff6ad0,
     rimIntensity: 0.7,
   },
-  // The bay of Naples: the sky draws it as a night sea along a city of lights (see sky.ts).
+  // The bay of Naples: the sea has its own shader (see grounds.ts), the city stands on it as a land.
   ground: 'water',
-  waterLevel: -7,
   floorTintA: [1, 1, 1],
   floorTintB: [0.9, 0.9, 0.96],
   floorTurn: 'random',
@@ -373,59 +372,6 @@ function fireworkBoxes(d: Dressing, rng: Rng, x: number, z: number): void {
   }
 }
 
-/** Vesuvius across the bay: the cone with its crater and the older ridge of the Somma, towns at its foot. */
-function vesuvius(d: Dressing, x: number, y: number, z: number, scale: number): void {
-  const cone = lathe(
-    [
-      [15, 0],
-      [11, 1.5],
-      [7.6, 3.6],
-      [4.9, 5.8],
-      [3.1, 7.6],
-      [2.4, 8.3],
-      [1.9, 8.15],
-      [1.1, 7.6],
-      [0, 7.5],
-    ],
-    32,
-  );
-  d.solid.push(shadeVertical(part(cone, 0x3a3450, xf(x, y, z, 0, 0, 0, scale)), y, y + 8.3 * scale, 0.5, 1.05));
-  const somma = lathe(
-    [
-      [13, 0],
-      [9.5, 1.6],
-      [6.4, 3.8],
-      [4.6, 5.6],
-      [3.6, 6.1],
-      [2.2, 5.6],
-      [0, 5.4],
-    ],
-    24,
-  );
-  d.solid.push(
-    shadeVertical(
-      part(somma, 0x2e2a44, xf(x - 4.2 * scale, y, z - 3.4 * scale, 0, 0, 0, scale)),
-      y,
-      y + 6.1 * scale,
-      0.5,
-      1,
-    ),
-  );
-  // Towns at its foot: a scatter of warm windows on the lowest slope (radius 11 to 15, height 1.5 to 0).
-  for (let i = 0; i < 26; i++) {
-    const a = 0.9 + (i / 26) * 2.6;
-    const r = 11.4 + ((i * 7) % 5) * 0.75;
-    const lift = (1.5 * (15 - r)) / 4 + 0.12;
-    const color = i % 4 === 0 ? 0xfff2c8 : 0xffb050;
-    d.glowing.push(
-      brighten(
-        part(ball(0.09, 4, 3), color, xf(x + Math.cos(a) * r * scale, y + lift * scale, z + Math.sin(a) * r * scale)),
-        1.5,
-      ),
-    );
-  }
-}
-
 export function createNapoliKit(env: KitEnv): ThemeKit {
   const { bag, anisotropy } = env;
   const floorMap = bag.add(
@@ -691,9 +637,6 @@ export function createNapoliKit(env: KitEnv): ThemeKit {
         }
       }
 
-      // Far below: Vesuvius across the bay.
-      const sea = SPEC.waterLevel;
-      vesuvius(d, layout.outerX + 9, sea, -(layout.outerZ + 24), 1);
       return d.build(roundBag, plain, glow, halo, 0.9);
     },
   };
