@@ -93,6 +93,8 @@ export const T = {
     generator: 'Generatore di nemici',
     generatorHp: (hp: number, max: number): string => `Generatore: ${hp} colpi su ${max}`,
     generatorDown: 'Generatore distrutto',
+    /** On the card of a knocked-out player who can still come back to life. */
+    key: 'Raccogliete la sua chiave per farlo tornare in vita',
     cleared: 'Mappa superata!',
     worldCleared: (name: string): string => `${name}: superato!`,
     failed: 'Tutti KO!',
@@ -354,7 +356,10 @@ export const T = {
       'Conquista la partita vincendo per primo i round stabiliti.',
     ],
     adventureTitle: 'Avventura',
-    adventure: `Fino a 4 giocatori insieme in ${WORLD_COUNT} mondi da ${MAPS_PER_WORLD} mappe: distruggete il generatore e tutti i nemici, attenti alle trappole e ai vostri scoppi. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa ricomincia.`,
+    adventure: `Fino a 4 giocatori insieme in ${WORLD_COUNT} mondi da ${MAPS_PER_WORLD} mappe: distruggete il generatore e tutti i nemici, attenti alle trappole e ai vostri scoppi.`,
+    /** After the picture of the key. */
+    adventureKey:
+      'Chi va KO lascia una chiave: raccoglietela e torna in vita, una volta per mappa. Se cadono tutti, si ricomincia.',
     suddenDeathTitle: 'Finale',
     suddenDeath:
       "Allo scadere del tempo l'anello esterno dell'arena lampeggia e poi crolla, un giro alla volta: corri verso il centro!",

@@ -3,7 +3,8 @@
  * its seat, floating above its head for the first seconds of a round. As the
  * tag fades away the glyph alone stays above the head, small, for the rest of
  * the round: with it the four automata can be told apart without relying on
- * colour (see core/glyphs).
+ * colour (see core/glyphs). While an automaton is dead its glyph floats above its
+ * key, if it left one (adventure).
  */
 import { Sprite, SpriteMaterial, Vector3, type CanvasTexture, type Scene } from 'three';
 import { SIM, TICK_RATE } from '../../config';
@@ -13,6 +14,7 @@ import { createPainting, paintingToTexture, type Painting } from '../core/canvas
 import { paintSeatGlyph } from '../core/glyphs';
 import { clamp01, easeOutBack, smoothstep } from '../core/math';
 import type { SeatColors } from '../core/seats';
+import type { PickupsView } from './pickups';
 import type { PlayersView } from './players';
 
 const CANVAS_WIDTH = 384;
@@ -186,7 +188,7 @@ export class NameTags {
     this.tick = state.tick;
   }
 
-  update(alpha: number, dt: number, players: PlayersView): void {
+  update(alpha: number, dt: number, players: PlayersView, pickups: PickupsView): void {
     this.seconds += dt;
     const age = this.tick + alpha;
     const opacity = 1 - smoothstep(SHOW_TICKS, SHOW_TICKS + FADE_TICKS, age);
@@ -202,16 +204,17 @@ export class NameTags {
         tag.sprite.scale.set(((WORLD_HEIGHT * CANVAS_WIDTH) / CANVAS_HEIGHT) * pop, WORLD_HEIGHT * pop, 1);
       }
       const chip = shown ? 1 - opacity : 1;
-      tag.chip.visible = onStage && chip > 0;
+      const onKey = !onStage && i < this.used && pickups.keyOf(i, _pos);
+      tag.chip.visible = (onStage && chip > 0) || onKey;
       if (tag.chip.visible) {
         tag.chipMaterial.opacity = chip * CHIP_OPACITY;
-        tag.chip.position.set(_pos.x, _pos.y + CHIP_CLEARANCE, _pos.z);
+        tag.chip.position.set(_pos.x, onKey ? _pos.y : _pos.y + CHIP_CLEARANCE, _pos.z);
         tag.chip.scale.set(CHIP_WORLD, CHIP_WORLD, 1);
       }
     }
   }
 
-  /** Per player, is its name tag shown, and is its glyph alone shown above its head (for the sandbox checks)? */
+  /** Per player, is its name tag shown, and is its glyph alone shown above its head or its key (for the sandbox checks)? */
   probe(): { tag: boolean; glyph: boolean }[] {
     return this.tags.slice(0, this.used).map((tag) => ({
       tag: tag.sprite.visible && tag.material.opacity > 0.01 && tag.sprite.scale.y > WORLD_HEIGHT / 2,

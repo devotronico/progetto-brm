@@ -2,7 +2,8 @@
  * Procedural texture painters (Canvas 2D). Every surface pattern of the game is
  * drawn here at start-up: there are no image assets.
  */
-import { PICKUP_KINDS, type PickupKind } from '../../config';
+import { PICKUP_KINDS, type FloorPickupKind, type PickupKind } from '../../config';
+import { SLOT_LOOKS } from '../../contracts';
 import { createPainting, type Painting } from '../core/canvas';
 import { Rng, TAU } from '../core/math';
 
@@ -2219,7 +2220,7 @@ function spark(ctx: Ctx, x: number, y: number, radius: number): void {
 }
 
 /** Icons are drawn in a 100 x 100 box centred on (50, 50). */
-const PICKUP_ICONS: Readonly<Record<PickupKind, (ctx: Ctx) => void>> = {
+const PICKUP_ICONS: Readonly<Record<FloorPickupKind, (ctx: Ctx) => void>> = {
   // One more charge: a firecracker drum with its curly fuse.
   bomb(ctx) {
     ctx.beginPath();
@@ -2342,19 +2343,63 @@ const PICKUP_ICONS: Readonly<Record<PickupKind, (ctx: Ctx) => void>> = {
     ctx.fill();
     ctx.globalAlpha = 1;
   },
+  // Back to life: the key that winds an automaton up, with its two-looped handle. Askew: upright, it looks like a face.
+  revive(ctx) {
+    ctx.translate(50, 50);
+    ctx.rotate(0.7);
+    ctx.translate(-50, -44);
+    ctx.beginPath();
+    ctx.roundRect(42, 34, 16, 66, 4);
+    inkShape(ctx);
+    ctx.beginPath();
+    ctx.roundRect(34, 45, 32, 14, 4);
+    inkShape(ctx);
+    ctx.beginPath();
+    ctx.moveTo(50, 22);
+    ctx.bezierCurveTo(44, 12, 36, 7, 27, 7);
+    ctx.bezierCurveTo(1, 7, 1, 49, 27, 49);
+    ctx.bezierCurveTo(36, 49, 44, 44, 50, 34);
+    ctx.bezierCurveTo(56, 44, 64, 49, 73, 49);
+    ctx.bezierCurveTo(99, 49, 99, 7, 73, 7);
+    ctx.bezierCurveTo(64, 7, 56, 12, 50, 22);
+    ctx.closePath();
+    inkShape(ctx);
+    ctx.fillStyle = ICON_INK;
+    for (const x of [27, 73]) {
+      ctx.beginPath();
+      ctx.arc(x, 28, 11.5, 0, TAU);
+      ctx.fill();
+    }
+  },
 };
 
-/** Number of columns and rows of the pickup atlas; kinds are laid out in PICKUP_KINDS order, row by row. */
-export const PICKUP_ATLAS = { columns: 3, rows: 2 } as const;
+/** The faces of the pickup atlas, row by row: the kinds in PICKUP_KINDS order, then the key of every seat in its colour. */
+const PICKUP_FACES: readonly { kind: FloorPickupKind; color: string }[] = [
+  ...PICKUP_KINDS.map((kind) => ({ kind, color: PICKUP_COLORS[kind] })),
+  ...SLOT_LOOKS.map(({ color }) => ({ kind: 'revive' as const, color })),
+];
+
+/** Colour of every face of the pickup atlas. */
+export const PICKUP_FACE_COLORS: readonly string[] = PICKUP_FACES.map(({ color }) => color);
+
+/** The face of a pickup; the key of a dead automaton (kind 'revive') has the colour of its lobby seat. */
+export function pickupFace(kind: FloorPickupKind, slot = 0): number {
+  if (kind !== 'revive') return PICKUP_KINDS.indexOf(kind);
+  const n = SLOT_LOOKS.length;
+  return PICKUP_KINDS.length + (((Math.trunc(slot) % n) + n) % n);
+}
+
+/** Number of columns and rows of the pickup atlas. */
+export const PICKUP_ATLAS = { columns: 4, rows: 3 } as const;
 
 /**
- * One face per pickup kind: a block face in the kind's colour with a dark rim
+ * One block face per pickup kind, and one per key: its colour with a dark rim
  * and a large cream icon. The same face is used on every side of the block.
  */
 export function paintPickupAtlas(cell: number): Painting {
   const p = createPainting(cell * PICKUP_ATLAS.columns, cell * PICKUP_ATLAS.rows);
   const { ctx } = p;
-  PICKUP_KINDS.forEach((kind, index) => {
+  PICKUP_FACES.forEach(({ kind, color }, index) => {
     const x = (index % PICKUP_ATLAS.columns) * cell;
     const y = Math.floor(index / PICKUP_ATLAS.columns) * cell;
     ctx.save();
@@ -2364,7 +2409,7 @@ export function paintPickupAtlas(cell: number): Painting {
     const rim = cell * 0.085;
     ctx.beginPath();
     ctx.roundRect(rim, rim, cell - 2 * rim, cell - 2 * rim, cell * 0.14);
-    ctx.fillStyle = PICKUP_COLORS[kind];
+    ctx.fillStyle = color;
     ctx.fill();
     const g = ctx.createLinearGradient(0, rim, 0, cell - rim);
     g.addColorStop(0, 'rgba(255,255,255,0.34)');

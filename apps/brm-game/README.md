@@ -140,8 +140,9 @@ Laboratorio dei robot, ognuno con le sue trappole e la sua musica.
   dopo e, finito un mondo, al mondo dopo.
 - Le trappole avvisano prima di colpire: mani dalla tomba, lampadari pericolanti, razzi di Capodanno,
   draghi di pietra, valanghe, carrelli sui binari, sabbie mobili, raggi traenti, lance delle armature, barriere laser.
-- Gli scoppi colpiscono anche i compagni. Chi va KO aspetta la mappa dopo; se cadono tutti, la mappa
-  ricomincia.
+- Gli scoppi colpiscono anche i compagni. Chi va KO lascia una **chiave** del suo colore: se un compagno
+  la raccoglie torna in vita, una volta per mappa. Gli scoppi distruggono anche le chiavi. Se cadono
+  tutti, la mappa ricomincia.
 - Superato un mondo, si sblocca il successivo, e si può ripartire da lì.
 
 ## Regole in breve

@@ -52,9 +52,11 @@ export const SIM = {
   standoffTicks: 1200,
 } as const;
 
-/** Pickup kinds, in a stable order (used for loot tables and UI legends). */
+/** Pickup kinds, in a stable order (used for loot tables and UI legends): what crates hide and custom maps place. */
 export const PICKUP_KINDS = ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield'] as const;
 export type PickupKind = (typeof PICKUP_KINDS)[number];
+/** Every kind that can lie on the floor: in the adventure also the key a dead automaton leaves, which winds it up again. */
+export type FloorPickupKind = PickupKind | 'revive';
 
 /** Enemy kinds, in a stable order (the map editor palette, the stored maps). */
 export const ENEMY_KINDS = [
@@ -342,4 +344,11 @@ export const ADVENTURE = {
   /** The first strike of a trap comes at least this late, and the traps of a map take turns. */
   trapLeadTicks: 90,
   trapStaggerTicks: 53,
+  /**
+   * Ticks between the death of an automaton and its key showing up (1 s): the flames
+   * that took it, and the charges they set off, are over by then and do not destroy it.
+   */
+  reviveDropTicks: 60,
+  /** Invulnerability of an automaton just wound up again (2 s): time to see where it is and to get away. */
+  reviveInvulnTicks: 120,
 } as const;

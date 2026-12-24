@@ -87,6 +87,7 @@ describe('creation · players', () => {
           deathTick: -1,
           deathCause: null,
           killedBy: null,
+          canRevive: false,
         });
         expect(ALL_DIRS).toContain(p.facing);
       });

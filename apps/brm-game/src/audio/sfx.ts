@@ -4,7 +4,7 @@
  */
 import type { SoundName } from '../contracts';
 import type { EnemyKind, TrapKind } from '../config';
-import type { DeathCause, Leftover, PickupKind, PuddleKind } from '../sim/types';
+import type { DeathCause, FloorPickupKind, Leftover, PuddleKind } from '../sim/types';
 import { arpeggio, midiToHz, noise, tone, type Voice } from './synth';
 
 export function bombPlaced(v: Voice, pan: number): void {
@@ -52,20 +52,27 @@ export function crateIgnited(v: Voice, pan: number): void {
   tone(v, { type: 'triangle', from: 310, to: 140, duration: 0.07, gain: 0.2, pan });
 }
 
-export function pickupSpawned(v: Voice, pan: number): void {
+/** A pickup coming to light: two small bells. The key of a dead automaton calls louder: three, like a music box. */
+export function pickupSpawned(v: Voice, pan: number, kind: FloorPickupKind): void {
+  if (kind === 'revive') {
+    arpeggio(v, [76, 83, 88], 0.11, { type: 'sine', gain: 0.14, duration: 0.3, pan });
+    arpeggio(v, [88, 95, 100], 0.11, { type: 'triangle', gain: 0.035, duration: 0.22, pan });
+    return;
+  }
   arpeggio(v, [88, 93], 0.06, { type: 'sine', gain: 0.07, duration: 0.09, pan });
 }
 
-const PICKUP_JINGLES: Readonly<Record<PickupKind, { notes: readonly number[]; type: OscillatorType }>> = {
+const PICKUP_JINGLES: Readonly<Record<FloorPickupKind, { notes: readonly number[]; type: OscillatorType }>> = {
   bomb: { notes: [72, 76, 79], type: 'triangle' },
   range: { notes: [74, 78, 81], type: 'triangle' },
   speed: { notes: [76, 80, 83, 88], type: 'triangle' },
   kick: { notes: [67, 72, 76], type: 'square' },
   pierce: { notes: [69, 73, 76, 81], type: 'sawtooth' },
   shield: { notes: [72, 79, 84], type: 'sine' },
+  revive: { notes: [76, 83, 88], type: 'sine' },
 };
 
-export function pickupCollected(v: Voice, pan: number, kind: PickupKind): void {
+export function pickupCollected(v: Voice, pan: number, kind: FloorPickupKind): void {
   const jingle = PICKUP_JINGLES[kind];
   const soft = jingle.type === 'square' || jingle.type === 'sawtooth';
   arpeggio(v, jingle.notes, 0.055, { type: jingle.type, gain: soft ? 0.13 : 0.2, duration: 0.1, pan });
@@ -690,6 +697,27 @@ export function playerZombified(v: Voice, pan: number): void {
 export function playerCured(v: Voice, pan: number): void {
   tone(v, { type: 'triangle', from: 520, to: 1040, duration: 0.22, gain: 0.2, pan });
   tone(v, { type: 'sine', from: 1040, to: 1560, duration: 0.2, gain: 0.12, pan, at: 0.12 });
+}
+
+/** An automaton back to life: its key turns, click after click, faster and faster, and the spring that had let go comes up again. */
+export function playerRevived(v: Voice, pan: number): void {
+  let at = 0;
+  for (let i = 0; i < 7; i++) {
+    noise(v, { filter: 'bandpass', from: 2300 + i * 260, q: 5, duration: 0.035, gain: 0.3, pan, at });
+    tone(v, { type: 'triangle', from: 300 + i * 55, to: 240 + i * 45, duration: 0.04, gain: 0.14, pan, at });
+    at += 0.085 - i * 0.009;
+  }
+  tone(v, {
+    type: 'triangle',
+    from: 170,
+    via: [420, 0.5],
+    to: 880,
+    duration: 0.42,
+    gain: 0.24,
+    pan,
+    vibrato: [21, 45],
+  });
+  arpeggio(v, [79, 84, 88, 91], 0.06, { type: 'triangle', gain: 0.15, duration: 0.16, pan, at: 0.4 });
 }
 
 /** A whole slime rising out of its puddle: a slurp sucking the goo up, then a rubbery boing as it stands. */

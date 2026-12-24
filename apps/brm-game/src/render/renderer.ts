@@ -703,7 +703,7 @@ export class StageRenderer implements GameRenderer {
       this.generator.update(dt);
       this.traps.update(dt, arena);
       this.flames.update(dt, this.colorOf);
-      this.tags.update(alpha, dt, this.players);
+      this.tags.update(alpha, dt, this.players, this.pickups);
       this.festival?.update(time);
       if (this.winner !== null && this.players.positionOf(this.winner, alpha, _focus)) {
         this.rig.moveFocus(_focus.x, FOCUS_HEIGHT, _focus.z);

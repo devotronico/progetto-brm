@@ -92,6 +92,8 @@ interface StageTools {
     options?: { timer?: number; range?: number; pierce?: boolean },
   ): BombState;
   pickup(kind: PickupKind, cx: number, cy: number): void;
+  /** The key of player `player` on (cx, cy), dropped a while ago; the player is dead already, or goes with it. */
+  key(player: number, cx: number, cy: number): void;
   player(index: number, patch: Partial<PlayerState>): void;
   /** Puts a zombie on (cx, cy); `patch` sets its heading, chase and so on. */
   zombie(cx: number, cy: number, patch?: Partial<EnemyState>): EnemyState;
@@ -554,6 +556,17 @@ function boot(): void {
     },
     pickup(kind, cx, cy) {
       target.pickups.push({ id: target.nextId++, kind, cx, cy, spawnTick: target.tick - 120 });
+    },
+    key(index, cx, cy) {
+      Object.assign(target.players[index]!, { alive: false, canRevive: false, deathTick: target.tick });
+      target.pickups.push({
+        id: target.nextId++,
+        kind: 'revive',
+        player: index,
+        cx,
+        cy,
+        spawnTick: target.tick - 120,
+      });
     },
     player(index, patch) {
       Object.assign(target.players[index]!, patch);

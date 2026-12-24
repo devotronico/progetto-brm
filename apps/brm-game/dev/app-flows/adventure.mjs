@@ -1,6 +1,7 @@
 /**
  * The adventure: menu → "Avventura" → lobby set for it (world row, no CPU) → two keyboards →
- * the first map (its label, the goal on the HUD, the music of the world) → both players lay a
+ * the first map (its label, the goal on the HUD, the music of the world) → a player knocked out by its
+ * own blast, its key on its card and on the floor, the other one brings it back → both players lay a
  * charge and stay on it, knocked out by their own blasts: the map starts again → a map cleared (by hand, through the debug hook): the next one →
  * the last world cleared: the end of the adventure, the worlds unlocked in the lobby.
  *
@@ -106,6 +107,38 @@ export default async function adventure({ page, shot, wait, log }) {
   assertEqual(first.adventure.generator.hp, first.adventure.generator.maxHp, 'generator whole');
   await wait(400);
   await shot('04-playing');
+
+  // The second player lays a charge and stays on it: out, with its key on its card until somebody collects it.
+  const keysShown = () =>
+    page.evaluate(() => [...document.querySelectorAll('.mc-card__key')].map((key) => key.checkVisibility()));
+  assertEqual(await keysShown(), [false, false], 'no key while everybody is alive');
+  // The first one goes out of its reach.
+  await page.evaluate(() => {
+    const state = window.__mc.getState();
+    const other = state.players[1];
+    const cell = state.grid.findIndex((value, i) => {
+      const cx = i % state.cols;
+      const cy = (i - cx) / state.cols;
+      return value === 0 && Math.abs(cx - other.x) > 2 && Math.abs(cy - other.y) > 2;
+    });
+    Object.assign(state.players[0], { x: cell % state.cols, y: Math.floor(cell / state.cols) });
+  });
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__mc.getState().players[1].alive === false, undefined, { timeout: 8000 });
+  await page.waitForFunction(() => window.__mc.getState().pickups.some((pickup) => pickup.kind === 'revive'));
+  await wait(150);
+  assertEqual(await keysShown(), [false, true], 'the key on the card of the player who is out');
+  await shot('04b-key');
+  await page.evaluate(() => {
+    const state = window.__mc.getState();
+    const key = state.pickups.find((pickup) => pickup.kind === 'revive');
+    Object.assign(state.players[0], { x: key.cx, y: key.cy });
+  });
+  await page.waitForFunction(() => window.__mc.getState().players[1].alive);
+  await wait(150);
+  assertEqual(await keysShown(), [false, false], 'back to life: no key any more');
+  assertEqual((await stateOf(page)).players[1].canRevive, false, 'only once per map');
+  await shot('04c-revived');
 
   // Both lay a charge and stay on it: their own blasts knock them out (friendly fire, as in the battle),
   // and the map starts again.

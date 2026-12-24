@@ -109,7 +109,7 @@ class WebAudioManager implements AudioManager {
           sfx.crateIgnited(voice, panOf(event.cx));
           break;
         case 'pickupSpawned':
-          sfx.pickupSpawned(voice, panOf(event.cx));
+          sfx.pickupSpawned(voice, panOf(event.cx), event.kind);
           break;
         case 'pickupCollected':
           sfx.pickupCollected(voice, panOf(event.cx), event.kind);
@@ -212,6 +212,9 @@ class WebAudioManager implements AudioManager {
           break;
         case 'playerZombified':
           sfx.playerZombified(voice, panOf(event.cx));
+          break;
+        case 'playerRevived':
+          sfx.playerRevived(voice, panOf(event.cx));
           break;
         case 'playerCured':
           sfx.playerCured(voice, panOf(state.players[event.player]?.x ?? span / 2));
