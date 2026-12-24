@@ -68,8 +68,9 @@
  *      dies (cause 'spikes', killedBy null). Then portals: every living player
  *      on a portal cell is teleported (see ENEMIES). Then goo: every living player's
  *      `slowed` becomes "a slime puddle on its cell".
- *   8. Pickups: a living player standing on a pickup's cell collects it (a
- *      zombie player is cured).
+ *   8. Pickups: the keys of the players dead for long enough show up (see KEYS);
+ *      then a living player standing on a pickup's cell collects it (a zombie
+ *      player is cured, a key brings its player back to life).
  *   9. Sudden death (ring warnings / collapses).
  *  10. Round end bookkeeping.
  *  Once phase === 'over', stepGame does nothing and returns an empty list.
@@ -506,8 +507,31 @@
  *  - Round end: no time limit and no sudden death. While 'playing', as soon as
  *    the generator is destroyed and no enemy nor slime puddle is left the map is
  *    cleared (outcome 'cleared'; with no ghost left to touch them, souls do not
- *    count); otherwise, as soon as no player is alive it is lost (outcome 'failed'). Either way phase becomes 'ending' for SIM.roundEndTicks
+ *    count); otherwise, as soon as no player is alive it is lost (outcome 'failed'),
+ *    keys on the floor or not. Either way phase becomes 'ending' for SIM.roundEndTicks
  *    ticks, then 'over' with winner null.
+ *
+ * KEYS (pickups of kind 'revive', only on the maps of the adventure)
+ *  - Every player starts a map with `canRevive` set, except one given with
+ *    `out: true`. While 'playing', in step 8, before the pickups are collected and in
+ *    index order: a dead player with `canRevive`, dead for at least
+ *    ADVENTURE.reviveDropTicks ticks, leaves its key (event pickupSpawned) and
+ *    `canRevive` is cleared: one key per player and per map.
+ *  - The key lands on the cell where the player died (rounded position) or, when that
+ *    is not free, on the first free cell of a breadth-first walk from it over floor
+ *    and crates (ALL_DIRS order). Free: Empty, with no charge, flame, pickup, puddle
+ *    (acid, goo, spikes, portal, soul, ice, hole) nor pyramid, out of the reach of
+ *    every charge on the field with a burning fuse and of the circle of every mine no
+ *    flame has set off, not a cell any trap would strike now, and with no Pulcinella
+ *    overlapping it. With no such cell the key waits for one.
+ *  - It is a pickup like any other: a blast, or a Pulcinella walking over it,
+ *    destroys it (event pickupDestroyed), and then its player stays dead until the map ends.
+ *  - A player that collects it gets nothing for itself (a zombie player is cured, as
+ *    by any pickup): `player` is alive again on the centre of the key's cell, facing
+ *    Down, with the maxBombs, range, speedLevel, kick, pierce and kills it died with
+ *    and invulnTicks = ADVENTURE.reviveInvulnTicks (event playerRevived, after
+ *    pickupCollected). It may walk off a charge on that cell, and out of the circle
+ *    of a mine, as if it had been there when they were laid.
  *
  * ROUND END
  *  - While 'playing': as soon as the number of living players is
@@ -519,9 +543,9 @@
  *    immediately as a draw.
  */
 
-import type { EnemyKind, PickupKind, TrapKind } from '../config';
+import type { EnemyKind, FloorPickupKind, PickupKind, TrapKind } from '../config';
 
-export type { EnemyKind, PickupKind, TrapKind };
+export type { EnemyKind, FloorPickupKind, PickupKind, TrapKind };
 
 // ───────────────────────────── basics ─────────────────────────────
 
@@ -767,6 +791,8 @@ export interface PlayerState {
   deathCause: DeathCause | null;
   /** Index of the player whose flame did it (may be the victim itself); null otherwise. */
   killedBy: number | null;
+  /** Adventure: will it leave a key when it dies (see KEYS)? Once per map; never in a battle. */
+  canRevive: boolean;
 }
 
 export interface BombState {
@@ -816,13 +842,21 @@ export interface BurningCrate {
   timer: number;
 }
 
-export interface PickupState {
+interface FloorPickup {
   id: number;
-  kind: PickupKind;
   cx: number;
   cy: number;
   spawnTick: number;
 }
+
+/** The key left by a dead player of the adventure (see KEYS). */
+export interface KeyState extends FloorPickup {
+  kind: 'revive';
+  /** Index of the dead player it brings back to life. */
+  player: number;
+}
+
+export type PickupState = (FloorPickup & { kind: PickupKind }) | KeyState;
 
 export interface EnemyState {
   id: number;
@@ -1086,9 +1120,11 @@ export type GameEvent =
     }
   | { type: 'crateIgnited'; cx: number; cy: number }
   | { type: 'crateDestroyed'; cx: number; cy: number }
-  | { type: 'pickupSpawned'; pickupId: number; kind: PickupKind; cx: number; cy: number }
-  | { type: 'pickupCollected'; pickupId: number; kind: PickupKind; player: number; cx: number; cy: number }
-  | { type: 'pickupDestroyed'; pickupId: number; kind: PickupKind; cx: number; cy: number }
+  | { type: 'pickupSpawned'; pickupId: number; kind: FloorPickupKind; cx: number; cy: number }
+  | { type: 'pickupCollected'; pickupId: number; kind: FloorPickupKind; player: number; cx: number; cy: number }
+  | { type: 'pickupDestroyed'; pickupId: number; kind: FloorPickupKind; cx: number; cy: number }
+  /** `by` collected the key of `player` on (cx, cy): `player` is alive again, right there. */
+  | { type: 'playerRevived'; player: number; by: number; cx: number; cy: number }
   /** A mummy raised its pyramid over itself. */
   | { type: 'mummySheltered'; enemyId: number; cx: number; cy: number }
   /** A mummy came out of its pyramid. */

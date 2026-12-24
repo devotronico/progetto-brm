@@ -57,8 +57,11 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
   ],
   crateIgnited: [{ type: 'crateIgnited', cx: 3, cy: 3 }],
   crateDestroyed: [{ type: 'crateDestroyed', cx: 3, cy: 3 }],
-  pickupSpawned: [{ type: 'pickupSpawned', pickupId: 1, kind: 'bomb', cx: 3, cy: 3 }],
-  pickupCollected: (['bomb', 'range', 'speed', 'kick', 'pierce', 'shield'] as const).map((kind, i) => ({
+  pickupSpawned: [
+    { type: 'pickupSpawned', pickupId: 1, kind: 'bomb', cx: 3, cy: 3 },
+    { type: 'pickupSpawned', pickupId: 2, kind: 'revive', cx: 5, cy: 3 },
+  ],
+  pickupCollected: (['bomb', 'range', 'speed', 'kick', 'pierce', 'shield', 'revive'] as const).map((kind, i) => ({
     type: 'pickupCollected' as const,
     pickupId: 10 + i,
     kind,
@@ -139,6 +142,7 @@ const SAMPLES: { [K in GameEventType]: Extract<GameEvent, { type: K }>[] } = {
   slimeRisen: [{ type: 'slimeRisen', enemyId: 12, cx: 5, cy: 4 }],
   playerZombified: [{ type: 'playerZombified', player: 2, cx: 6, cy: 3 }],
   playerCured: [{ type: 'playerCured', player: 2 }],
+  playerRevived: [{ type: 'playerRevived', player: 1, by: 2, cx: 4, cy: 3 }],
   acidSpread: [
     {
       type: 'acidSpread',

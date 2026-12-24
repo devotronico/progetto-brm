@@ -187,6 +187,8 @@ interface Online {
 
 /** Rumble of a human who has just been knocked out. */
 const KNOCKOUT_RUMBLE = { strength: 0.9, milliseconds: 450 } as const;
+/** … and of one whose automaton is back to life (adventure): softer, it says "your turn again". */
+const REVIVAL_RUMBLE = { strength: 0.5, milliseconds: 220 } as const;
 
 /** Of the steps a frame catches up on, only the last few are heard. */
 const AUDIBLE_STEPS = 3;
@@ -359,10 +361,11 @@ export function createMatchFlow(options: MatchFlowOptions): MatchFlow {
     } else if (event.type === 'suddenDeathStarted') {
       audio.playMusic('finale');
       stage.showFinale();
-    } else if (event.type === 'playerDied' && live) {
+    } else if ((event.type === 'playerDied' || event.type === 'playerRevived') && live) {
       const participant = match?.settings.participants[event.player];
       if (participant?.kind === 'human') {
-        input.rumble(participant.device, KNOCKOUT_RUMBLE.strength, KNOCKOUT_RUMBLE.milliseconds);
+        const rumble = event.type === 'playerDied' ? KNOCKOUT_RUMBLE : REVIVAL_RUMBLE;
+        input.rumble(participant.device, rumble.strength, rumble.milliseconds);
       }
     }
   }

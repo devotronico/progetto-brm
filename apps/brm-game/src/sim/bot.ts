@@ -15,7 +15,7 @@
  * A charge is only laid after a forecast that includes it still leaves a way out.
  * Between two plans the bot just walks the route it chose.
  */
-import { ENEMY, SIM, TICK_RATE, type PickupKind } from '../config';
+import { ENEMY, SIM, TICK_RATE, type FloorPickupKind } from '../config';
 import type { BotController, BotDifficulty } from '../contracts';
 import { BlastForecast, NEVER, type ForecastView, type PlannedCharge } from './bot-forecast';
 import { MinHeap, RouteSearch } from './bot-search';
@@ -1236,7 +1236,7 @@ function settle(me: PlayerState, cx: number, cy: number): PlayerInput {
 }
 
 /** What a pickup is worth to this player, in ticks of walking. */
-function pickupValue(me: PlayerState, kind: PickupKind): number {
+function pickupValue(me: PlayerState, kind: FloorPickupKind): number {
   switch (kind) {
     case 'bomb':
       return me.maxBombs < 4 ? 140 : me.maxBombs < SIM.maxBombs ? 80 : 15;
@@ -1250,6 +1250,9 @@ function pickupValue(me: PlayerState, kind: PickupKind): number {
       return me.pierce ? 15 : 100;
     case 'kick':
       return me.kick ? 15 : 60;
+    case 'revive':
+      // Only in the adventure, which no bot plays.
+      return 0;
   }
 }
 

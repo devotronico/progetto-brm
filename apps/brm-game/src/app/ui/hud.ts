@@ -2,7 +2,9 @@
  * The in-match HUD: one card per participant (seat colour, tag, rounds won, kit,
  * online the voice of whoever speaks) and the round timer in the middle - in the
  * adventure, the goal of the map instead: the map, the enemies on the field and
- * the hits the generator can still take. Built once; a match only re-labels the cards.
+ * the hits the generator can still take. There a knocked-out player's card shows its
+ * key for as long as somebody can bring it back to life. Built once; a match only
+ * re-labels the cards.
  */
 import { SLOT_COUNT, SLOT_LOOKS } from '../../contracts';
 import { ADVENTURE_WORLDS, MAPS_PER_WORLD } from '../../sim/adventure';
@@ -57,6 +59,8 @@ interface Card {
   readonly range: HTMLElement;
   readonly speed: HTMLElement;
   readonly badges: Readonly<Record<Badge, HTMLElement>>;
+  /** Adventure: shown on a knocked-out player who can still come back to life. */
+  readonly key: HTMLElement;
   readonly voice: HTMLElement;
   /** What the card shows now; null until the first update of a round. */
   kit: Kit | null;
@@ -83,6 +87,11 @@ function createCard(): Card {
       return [kind, badge];
     }),
   ) as Record<Badge, HTMLElement>;
+  const key = h(
+    'span',
+    { class: 'mc-card__key', title: T.adventure.key, role: 'img', 'aria-label': T.adventure.key, hidden: true },
+    icon('revive'),
+  );
   const voice = voiceBadge('mc-card__voice', T.voice.speaking);
   voice.hidden = true;
   const kitRow = h(
@@ -99,6 +108,7 @@ function createCard(): Card {
     face,
     h('div', { class: 'mc-card__body' }, h('div', { class: 'mc-card__top' }, tag, score), kitRow),
     h('span', { class: 'mc-card__ko', 'aria-hidden': 'true' }, T.hud.knockedOut),
+    key,
     voice,
   );
   return {
@@ -111,6 +121,7 @@ function createCard(): Card {
     range: range.value,
     speed: speed.value,
     badges,
+    key,
     voice,
     kit: null,
   };
@@ -128,6 +139,12 @@ function kitOf(player: PlayerState): Kit {
     alive: player.alive,
   };
 }
+
+/** Can this knocked-out player still come back to life: is its key on the floor, or about to show up? Only while the map is played. */
+const canComeBack = (state: GameState, player: PlayerState): boolean =>
+  !player.alive &&
+  state.phase === 'playing' &&
+  (player.canRevive || state.pickups.some((pickup) => pickup.kind === 'revive' && pickup.player === player.index));
 
 /** Did a player lose pickups it had, a shield that saved it apart? Only the bat of a vampire takes them (and a new round). */
 const lostPickups = (kit: Kit, previous: Kit): boolean =>
@@ -263,6 +280,7 @@ export function createHud(): Hud {
         setChildren(card.face, portrait(look, participant.kind === 'bot' ? 'cpu' : 'human'));
         setText(card.tag, participantTag(participant));
         card.kit = null;
+        card.key.hidden = true;
         card.el.classList.remove('is-out', 'is-speaking');
         card.voice.hidden = true;
         (index < leftCount ? left : right).append(card.el);
@@ -302,6 +320,8 @@ export function createHud(): Hud {
           replayAnimation(card.kitRow, 'is-losing');
         }
         if (kit.alive !== previous?.alive) card.el.classList.toggle('is-out', !kit.alive);
+        const back = canComeBack(state, player);
+        if (back === card.key.hidden) setVisible(card.key, back);
         card.kit = kit;
       });
       if (adventure) showGoal(state);

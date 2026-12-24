@@ -20,7 +20,7 @@ import {
   CELL,
   type GameEvent,
   type GameState,
-  type PickupKind,
+  type FloorPickupKind,
   type TrapKind,
 } from '../../src/sim/types';
 
@@ -49,13 +49,14 @@ declare global {
   }
 }
 
-const PICKUP_STYLE: Readonly<Record<PickupKind, { color: string; letter: string }>> = {
+const PICKUP_STYLE: Readonly<Record<FloorPickupKind, { color: string; letter: string }>> = {
   bomb: { color: '#ff5a3c', letter: 'M' },
   range: { color: '#ffb81f', letter: 'G' },
   speed: { color: '#35b8f2', letter: 'V' },
   kick: { color: '#55c768', letter: 'C' },
   pierce: { color: '#b678f0', letter: 'P' },
   shield: { color: '#8fa3c4', letter: 'S' },
+  revive: { color: '#fff4dc', letter: 'K' },
 };
 
 const TRAP_STYLE: Readonly<Record<TrapKind, string>> = {

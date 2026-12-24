@@ -38,8 +38,10 @@ export default async function levels({ page, log }) {
       for (let i = 0; i < 12; i++) sfx.explosion(v, 0, 1.2, i);
     });
     out.crateIgnited = await measure(1, (v) => sfx.crateIgnited(v, 0));
-    out.pickupSpawned = await measure(1, (v) => sfx.pickupSpawned(v, 0));
-    for (const kind of ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield']) {
+    out.pickupSpawned = await measure(1, (v) => sfx.pickupSpawned(v, 0, 'bomb'));
+    out.keySpawned = await measure(1, (v) => sfx.pickupSpawned(v, 0, 'revive'));
+    out.playerRevived = await measure(1, (v) => sfx.playerRevived(v, 0));
+    for (const kind of ['bomb', 'range', 'speed', 'kick', 'pierce', 'shield', 'revive']) {
       out[`pickup:${kind}`] = await measure(1, (v) => sfx.pickupCollected(v, 0, kind));
     }
     out.pickupDestroyed = await measure(1, (v) => sfx.pickupDestroyed(v, 0));

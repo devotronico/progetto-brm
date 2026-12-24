@@ -42,6 +42,7 @@ import {
   type GooState,
   type HoleState,
   type IceState,
+  type KeyState,
   type Leftover,
   type MissileState,
   type GameEvent,
@@ -221,6 +222,10 @@ export function overlapsCell(x: number, y: number, cx: number, cy: number): bool
   return Math.abs(x - cx) < 1 && Math.abs(y - cy) < 1;
 }
 
+/** Is this player where the `passThrough` of a charge counts: on it, or in the circle of a mine? */
+const inPassZone = (b: BombState, p: PlayerState): boolean =>
+  b.mine ? inMineCircle(b, p.x, p.y) : overlapsCell(p.x, p.y, b.x, b.y);
+
 /** May this player advance towards the centre of cell (cx, cy)? */
 export function canPlayerEnter(state: GameState, p: PlayerState, cx: number, cy: number): boolean {
   if (!inBounds(state, cx, cy)) return false;
@@ -262,6 +267,14 @@ export function canEnemyEnter(state: GameState, cx: number, cy: number): boolean
   if (!inBounds(state, cx, cy)) return false;
   if (state.grid[cy * state.cols + cx] !== CELL.Empty) return false;
   return bombAtCell(state, cx, cy) === null && pyramidAtCell(state, cx, cy) === null;
+}
+
+/** Is (cx, cy) floor with nothing on it: no charge, pyramid, flame, pickup nor puddle? */
+function clearFloor(state: GameState, cx: number, cy: number): boolean {
+  if (!canEnemyEnter(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
+  if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
+  if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy) || iceAtCell(state, cx, cy)) return false;
+  return holeAtCell(state, cx, cy) === null;
 }
 
 /** Is (cx, cy) floor with no charge on it? */
@@ -523,6 +536,7 @@ export function createGame(config: GameConfig): GameState {
       deathTick: out ? 0 : -1,
       deathCause: null,
       killedBy: null,
+      canRevive: adventure !== null && !out,
     };
   });
 
@@ -1489,11 +1503,7 @@ function blastComing(state: GameState, bomb: BombState, lead: number): boolean {
  * player and no other enemy overlapping it.
  */
 function crateFits(state: GameState, e: EnemyState, cx: number, cy: number): boolean {
-  if (getCell(state, cx, cy) !== CELL.Empty) return false;
-  if (bombAtCell(state, cx, cy) || flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) return false;
-  if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy) || spikesAtCell(state, cx, cy)) return false;
-  if (portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy) || iceAtCell(state, cx, cy)) return false;
-  if (holeAtCell(state, cx, cy)) return false;
+  if (!clearFloor(state, cx, cy)) return false;
   for (const b of state.bombs) {
     if (b.slideDir === null) continue;
     const tx = b.slideDir === DIR.Right ? Math.ceil(b.x) : b.slideDir === DIR.Left ? Math.floor(b.x) : b.x;
@@ -1581,12 +1591,8 @@ function portalLanding(state: GameState): number | null {
   for (let cy = 1; cy < rows - 1; cy++) {
     for (let cx = 1; cx < cols - 1; cx++) {
       const cell = cy * cols + cx;
-      if (threats.has(cell) || !canEnemyEnter(state, cx, cy)) continue;
+      if (threats.has(cell) || !clearFloor(state, cx, cy)) continue;
       if (warning >= 0 && ringOf(cols, rows, cx, cy) === warning) continue;
-      if (flameAtCell(state, cx, cy) || pickupAtCell(state, cx, cy)) continue;
-      if (acidAtCell(state, cx, cy) || gooAtCell(state, cx, cy)) continue;
-      if (spikesAtCell(state, cx, cy) || portalAtCell(state, cx, cy) || soulAtCell(state, cx, cy)) continue;
-      if (iceAtCell(state, cx, cy) || holeAtCell(state, cx, cy)) continue;
       if (mines.some((m) => inMineCircle(m, cx, cy))) continue;
       // Neither on an enemy nor right next to one.
       if (state.enemies.some((e) => Math.abs(Math.round(e.x) - cx) + Math.abs(Math.round(e.y) - cy) <= 1)) continue;
@@ -2076,6 +2082,78 @@ function hurtPlayer(
   }
 }
 
+/**
+ * Where the key of a dead player lands (see KEYS in types.ts), as a cell index: where it
+ * died, or the first free cell on a walk from there over floor and crates; null when nowhere.
+ */
+function keyLanding(state: GameState, adventure: AdventureState, p: PlayerState): number | null {
+  const { cols } = state;
+  // Any charge with its fuse burning would destroy it.
+  const unsafe = threatenedCells(state, SIM.bombFuseTicks, true);
+  for (const trap of adventure.traps) {
+    for (const c of trapCells(state, trap)) unsafe.add(c.cy * cols + c.cx);
+  }
+  const mines = state.bombs.filter(isWaitingMine);
+  const smashers = state.enemies.filter((e) => e.kind === 'pulcinella');
+  const isFree = (cell: number, cx: number, cy: number): boolean =>
+    !unsafe.has(cell) &&
+    clearFloor(state, cx, cy) &&
+    !mines.some((m) => inMineCircle(m, cx, cy)) &&
+    !smashers.some((e) => overlapsCell(e.x, e.y, cx, cy));
+  const start = Math.round(p.y) * cols + Math.round(p.x);
+  const seen = new Set<number>([start]);
+  const queue = [start];
+  for (const cell of queue) {
+    const cx = cell % cols;
+    const cy = (cell - cx) / cols;
+    if (isFree(cell, cx, cy)) return cell;
+    for (const d of ALL_DIRS) {
+      const nx = cx + DIR_DX[d]!;
+      const ny = cy + DIR_DY[d]!;
+      const next = ny * cols + nx;
+      const value = getCell(state, nx, ny);
+      if (seen.has(next) || (value !== CELL.Empty && value !== CELL.Crate)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+/** The players dead for long enough leave their key, once per map (see KEYS in types.ts). */
+function dropKeys(state: GameState, adventure: AdventureState, events: GameEvent[]): void {
+  for (const p of state.players) {
+    if (p.alive || !p.canRevive || state.tick - p.deathTick < ADVENTURE.reviveDropTicks) continue;
+    const cell = keyLanding(state, adventure, p);
+    if (cell === null) continue;
+    p.canRevive = false;
+    const cx = cell % state.cols;
+    const cy = (cell - cx) / state.cols;
+    const key: KeyState = { id: state.nextId++, kind: 'revive', player: p.index, cx, cy, spawnTick: state.tick };
+    state.pickups.push(key);
+    events.push({ type: 'pickupSpawned', pickupId: key.id, kind: key.kind, cx, cy });
+  }
+}
+
+/** The player `by` collected this key: its player is alive again on the key's cell (see KEYS in types.ts). */
+function revivePlayer(state: GameState, key: KeyState, by: number, events: GameEvent[]): void {
+  const p = state.players[key.player];
+  if (!p || p.alive) return;
+  p.alive = true;
+  p.x = key.cx;
+  p.y = key.cy;
+  p.facing = DIR.Down;
+  p.invulnTicks = ADVENTURE.reviveInvulnTicks;
+  p.deathTick = -1;
+  p.deathCause = null;
+  p.killedBy = null;
+  // Whoever collected the key may have laid a charge there on this very tick, or stand in the circle of a mine.
+  for (const b of state.bombs) {
+    if (inPassZone(b, p)) b.passThrough.push(p.index);
+  }
+  events.push({ type: 'playerRevived', player: p.index, by, cx: key.cx, cy: key.cy });
+}
+
 function applyPickup(p: PlayerState, kind: PickupKind): void {
   switch (kind) {
     case 'bomb':
@@ -2265,8 +2343,7 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     if (b.passThrough.length === 0) continue;
     b.passThrough = b.passThrough.filter((i) => {
       const p = state.players[i];
-      if (!p || !p.alive) return false;
-      return b.mine ? inMineCircle(b, p.x, p.y) : overlapsCell(p.x, p.y, b.x, b.y);
+      return p !== undefined && p.alive && inPassZone(b, p);
     });
   }
 
@@ -2416,7 +2493,8 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
     p.slowed = slowed;
   }
 
-  // 8. pickups
+  // 8. the keys of the dead players, then the pickups collected
+  if (adventure !== null && state.phase === 'playing') dropKeys(state, adventure, events);
   if (state.pickups.length > 0) {
     const n = state.players.length;
     const first = state.tick % n;
@@ -2429,8 +2507,9 @@ export function stepGame(state: GameState, inputs: readonly (PlayerInput | null 
       if (at < 0) continue;
       const pk = state.pickups[at]!;
       state.pickups.splice(at, 1);
-      applyPickup(p, pk.kind);
+      if (pk.kind !== 'revive') applyPickup(p, pk.kind);
       events.push({ type: 'pickupCollected', pickupId: pk.id, kind: pk.kind, player: p.index, cx, cy });
+      if (pk.kind === 'revive') revivePlayer(state, pk, p.index, events);
       // Any pickup makes a zombie player itself again.
       if (p.zombieTicks > 0) curePlayer(p, 0, events);
     }

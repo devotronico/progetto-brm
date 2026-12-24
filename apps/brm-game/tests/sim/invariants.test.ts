@@ -317,7 +317,8 @@ class Watcher {
       if (flameCells.has(key)) this.fail(s, 'pickup under a flame');
       if (pickupCells.has(key)) this.fail(s, 'two pickups on one cell');
       pickupCells.add(key);
-      if (!PICKUP_KINDS.includes(pk.kind)) this.fail(s, `pickup kind ${pk.kind}`);
+      // No key in a battle: the dead do not come back.
+      if (pk.kind === 'revive' || !PICKUP_KINDS.includes(pk.kind)) this.fail(s, `pickup kind ${pk.kind}`);
     }
 
     if (checkJson) this.checkJson(s);

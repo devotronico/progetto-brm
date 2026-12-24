@@ -2,7 +2,7 @@
  * The game's own icon set and the tin-automaton portraits, as inline SVG.
  * Everything is drawn here: no external art.
  */
-import type { EnemyKind, PickupKind } from '../../config';
+import type { EnemyKind, FloorPickupKind, PickupKind } from '../../config';
 import type { SlotLook } from '../../contracts';
 import { svg } from './dom';
 
@@ -10,7 +10,7 @@ const INK = '#2a1f3d';
 const CREAM = '#fff4dc';
 
 export type IconName =
-  | PickupKind
+  | FloorPickupKind
   | EnemyKind
   | 'star'
   | 'arrowLeft'
@@ -192,6 +192,14 @@ const ICONS: Readonly<Record<IconName, string>> = {
   shield: `
     <path d="M12 1.8l8.4 3v6.6c0 5-3.4 8.8-8.4 11-5-2.2-8.4-6-8.4-11V4.8z" fill="currentColor"/>
     <path d="M12 4.4v15.2c3.5-1.9 5.9-4.7 5.9-8.2V6.5z" fill="${CREAM}" opacity=".4"/>`,
+  // The key that winds an automaton up again, with its two-looped handle. Askew: upright, it looks like a face.
+  revive: `
+    <g transform="translate(12 12) rotate(40) scale(0.98) translate(-12 -10.4)" fill="none" stroke="currentColor">
+      <path d="M12 7v15" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M9.2 12.6h5.6" stroke-width="2.8" stroke-linecap="round"/>
+      <ellipse cx="6.6" cy="7" rx="4.2" ry="3.9" stroke-width="2.7"/>
+      <ellipse cx="17.4" cy="7" rx="4.2" ry="3.9" stroke-width="2.7"/>
+    </g>`,
   star: `<path d="M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7-6.3-3.4-6.3 3.4 1.3-7-5.2-4.9 7.1-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>`,
   arrowLeft: `<path d="M15.5 4.5L7 12l8.5 7.5z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`,
   arrowRight: `<path d="M8.5 4.5L17 12l-8.5 7.5z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`,

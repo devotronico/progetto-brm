@@ -1,7 +1,7 @@
 /**
  * The players: one tin automaton per participant, animated from the state
  * (position, facing, shield, invulnerability, zombie spell, the ice a snowball shuts it in,
- * the slide on a slab of ice, death) and from visual time
+ * the slide on a slab of ice, death, the return to life of the adventure) and from visual time
  * (walk cycle, idle bob, blinking, squash, tumbling, the victory dance).
  */
 import {
@@ -176,6 +176,8 @@ class Puppet {
 
 /** Seconds the hole of a mole takes to swallow an automaton. */
 const SWALLOW_SECONDS = 0.6;
+/** Seconds an automaton back to life takes to spring up, its key whirring. */
+const RISE_SECONDS = 0.55;
 
 type Phase = 'alive' | 'falling' | 'gone';
 
@@ -224,6 +226,8 @@ interface Actor {
   splashed: boolean;
   /** Falling into the hole of a mole, not with the floor. */
   inHole: boolean;
+  /** Seconds since it came back to life; RISE_SECONDS or more when it stands as usual. */
+  rise: number;
 }
 
 export class PlayersView {
@@ -346,6 +350,7 @@ export class PlayersView {
         fallSpin: 0,
         splashed: false,
         inHole: false,
+        rise: RISE_SECONDS,
       });
     }
   }
@@ -366,6 +371,7 @@ export class PlayersView {
       if (actor.frozen === 0 && p.frozenTicks > 0) actor.frostAge = 0;
       actor.frozen = p.frozenTicks;
       actor.sliding = p.slideDir !== null;
+      if (p.alive && actor.phase !== 'alive') this.revive(actor, arena);
       if (actor.phase === 'alive') {
         if (actor.shield && !p.shield && p.alive) {
           actor.bubble = 0;
@@ -404,6 +410,32 @@ export class PlayersView {
         }
       }
     }
+  }
+
+  /** Wound up again by its key: it springs up where the key was, whatever took it and however far its fall had got. */
+  private revive(actor: Actor, arena: ArenaView): void {
+    const { puppet } = actor;
+    actor.phase = 'alive';
+    actor.prevX = actor.x;
+    actor.prevY = actor.y;
+    actor.speed = 0;
+    actor.yaw = FACING_YAW[actor.facing]!;
+    actor.squash = SQUASH_SECONDS;
+    actor.ghoul = 0;
+    actor.slide = 0;
+    actor.stride = 0;
+    actor.bubble = 0;
+    actor.inHole = false;
+    actor.rise = 0;
+    // A fall tints it and leaves its rig turned over.
+    puppet.skin.color.copy(_white);
+    puppet.rig.position.set(0, 0, 0);
+    puppet.rig.quaternion.identity();
+    puppet.root.visible = true;
+    const wx = arena.cellX(actor.x);
+    const wz = arena.cellZ(actor.y);
+    this.effects.landPuff(wx, wz);
+    this.effects.celebrationBurst(wx, AUTOMATON.centerY, wz, actor.seat.color, actor.seat.light);
   }
 
   private die(actor: Actor, cause: DeathCause | null, arena: ArenaView): void {
@@ -582,7 +614,10 @@ export class PlayersView {
     puppet.root.rotation.y = actor.yaw;
     rig.position.y = hop;
     rig.rotation.set(lean, 0, step * 0.055 * stride + Math.sin(time * 2.1 + actor.seed) * 0.09 * ghoul + wobble * 0.07);
-    rig.scale.set(1 + 0.2 * q, 1 - 0.3 * q, 1 + 0.2 * q);
+    actor.rise = Math.min(RISE_SECONDS, actor.rise + dt);
+    const risen = actor.rise / RISE_SECONDS;
+    const grown = risen < 1 ? Math.max(0.05, easeOutBack(risen)) : 1;
+    rig.scale.set(grown * (1 + 0.2 * q), grown * (1 - 0.3 * q), grown * (1 + 0.2 * q));
 
     feet[0].position.z = step * 0.1 * stride;
     feet[0].position.y = Math.max(0, lift) * 0.055 * stride;
@@ -602,7 +637,7 @@ export class PlayersView {
       Math.sin(time * 1.3 + actor.seed * 3) * 0.035 * (1 - stride) + step * 0.045 * stride,
     );
     if (!iced) {
-      key.rotation.z += dt * (1.1 + 13 * stride + (dancing ? 16 : 0));
+      key.rotation.z += dt * (1.1 + 13 * stride + (dancing ? 16 : 0) + 30 * (1 - risen));
       if (spinner) spinner.rotation.y += dt * (5 + 24 * stride + (dancing ? 26 : 0));
       actor.blinkIn -= dt;
     }
@@ -622,7 +657,8 @@ export class PlayersView {
     }
 
     // Invulnerability after a broken shield: the automaton flickers.
-    rig.visible = actor.invuln === 0 || ((actor.invuln >> 2) & 1) === 0;
+    // In full view while it springs up: the blinking comes after.
+    rig.visible = actor.invuln === 0 || risen < 1 || ((actor.invuln >> 2) & 1) === 0;
     this.effects.blobs.add(wx, wz, 0.74 - hop * 0.8);
   }
 
